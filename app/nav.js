@@ -434,9 +434,8 @@ const Nav = (() => {
   function dimOthers(on) {
     map.setPaintProperty('pistes', 'line-opacity', on ? 0.4 : 0.95);
     map.setPaintProperty('pistes-case', 'line-opacity', on ? 0.3 : 0.85);
-    map.setPaintProperty('lifts', 'line-opacity', on ? 0.3 : 0.85);
     map.setPaintProperty('piste-areas', 'fill-opacity', on ? 0.08 : 0.18);
-    CableLayer.dim = on; CableLayer.rebuild();
+    CableLayer.dim = on; CableLayer.rebuild(); liftGround();
   }
 
   function stop() {

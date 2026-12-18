@@ -1,6 +1,7 @@
 'use strict';
 // SkiNavi Symbole: eigene Linien-Icons (24×24) statt Emojis – für Oberfläche und Kartensymbole
 const ICONS = {
+  calendar: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2',
   hut: 'M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8M10 20v-5h4v5',
   food: 'M7 3v7M4.5 3v4.5a2.5 2.5 0 0 0 5 0V3M7 10v11M17 21V3c-2.2 0-3.5 3-3.5 7.5H17',
   cafe: 'M4 9h12v4.5A5.5 5.5 0 0 1 10.5 19h-1A5.5 5.5 0 0 1 4 13.5zM16 10.5h1.5a2.5 2.5 0 0 1 0 5H16M8 3.5v2.5M12 3.5v2.5',
@@ -36,7 +37,7 @@ const ICONS = {
   star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'
 };
 // Emoji (aus Daten/Suche) → Symbol
-const EMO = { '🛖': 'hut', '🍽️': 'food', '🍔': 'food', '☕': 'cafe', '🍸': 'bar', '🍺': 'beer', '🎿': 'school', '⛷️': 'ski', '🅿️': 'parking', '🚻': 'wc',
+const EMO = { '📅': 'calendar', '🛖': 'hut', '🍽️': 'food', '🍔': 'food', '☕': 'cafe', '🍸': 'bar', '🍺': 'beer', '🎿': 'school', '⛷️': 'ski', '🅿️': 'parking', '🚻': 'wc',
   '🚡': 'lift', '🚶': 'walk', '📍': 'pin', '⛰️': 'peak', '🏘️': 'village', '🚌': 'bus', '◎': 'locate', '🛒': 'shop', '🏨': 'village', '🏠': 'village', 'ℹ️': 'info',
   '💊': 'pin', '⚕️': 'pin', '🏫': 'school', '🕑': 'clock', '📞': 'phone', '🌐': 'web', '☀️': 'terrace', '🍴': 'cuisine', '📐': 'slope', '🏔️': 'mountain' };
 function ico(name, cls) {

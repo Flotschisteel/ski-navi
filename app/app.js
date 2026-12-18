@@ -44,6 +44,7 @@ function set3d(on) {
   if (on) { map.setTerrain({ source: 'dem', exaggeration: 1.3 }); map.easeTo({ pitch: 55, duration: 600 }); }
   else { map.setTerrain(null); map.easeTo({ pitch: 0, bearing: 0, duration: 600 }); }
   $('btn3d').textContent = on ? '2D' : '3D';
+  liftGround();
   localStorage.setItem('skinavi.3d', on ? '1' : '0');
 }
 $('btn3d').onclick = () => set3d(!is3d);
@@ -109,6 +110,7 @@ map.on('load', async () => {
   map.addSource('cables', { type: 'geojson', data: liftCables(segs) });
   buildCables3d(segs).catch(() => {});
   map.addLayer(CableLayer);
+  liftGround();
   map.addLayer({ id: 'lift-pylons', type: 'fill-extrusion', source: 'cables', minzoom: 12.5, filter: ['==', ['get', 't'], 'p'],
     paint: { 'fill-extrusion-color': '#78909c', 'fill-extrusion-base': 0, 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } });
   map.addLayer({ id: 'stations', type: 'circle', source: 'ski', filter: ['==', ['get', 'kind'], 'station'], minzoom: 12,
@@ -538,6 +540,55 @@ document.querySelectorAll('.chip[data-q]').forEach(ch => ch.onclick = async () =
   renderSuggest();
 });
 
+
+// ---------- Events (nur offizielle Quellen, mit Link) ----------
+let EVENTS = null;
+async function loadEvents() { if (!EVENTS) EVENTS = await (await fetch('data/events.json')).json(); return EVENTS; }
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+function eventsOn(day) { // alle Termine an einem Tag (YYYY-MM-DD)
+  const wd = new Date(day + 'T12:00').getDay();
+  return EVENTS.events.filter(e => (e.d && e.d.includes(day)) || (e.frm && day >= e.frm && day <= e.to && (e.daily || e.weekly === wd)));
+}
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], MON = ['Jän', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+async function showEvents(town) {
+  try { await loadEvents(); } catch (e) { toast('Events nicht erreichbar (offline?)'); return; }
+  state.mode = 'events'; $('btnBack').classList.remove('hidden');
+  const towns = ['Alle', 'St. Anton', 'Lech', 'Zürs'], t = town || 'Alle';
+  const days = []; const now = new Date();
+  for (let i = 0; i < 21; i++) { const d = new Date(now); d.setDate(now.getDate() + i); days.push(d); }
+  let html = '', shown = 0, n = 0;
+  for (const d of days) {
+    const k = ymd(d); let list = eventsOn(k).filter(e => t === 'Alle' || e.town === t);
+    // tägliche Dauerangebote nur heute und morgen zeigen, sonst wird die Liste lang
+    if (shown > 1) list = list.filter(e => !e.daily);
+    if (!list.length) { shown++; continue; }
+    list.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+    const lbl = shown === 0 ? 'Heute' : shown === 1 ? 'Morgen' : WD[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()];
+    html += `<div class="evday">${lbl}${shown > 1 ? '' : ` <span>${WD[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]}</span>`}</div>`;
+    for (const e of list) {
+      const i = EVENTS.events.indexOf(e);
+      html += `<div class="ev"><div class="evt">${esc(e.time || 'ganztags / Zeit s. Quelle')}</div><div class="evb"><div class="evn">${esc(e.t)}</div>
+        <div class="evp">${ico('pin')} ${esc(e.place)}</div>${e.info ? `<div class="evi">${esc(e.info)}</div>` : ''}
+        <div class="eva">${e.c ? `<button class="btn sm primary" data-go="${i}">➜ Hin</button>` : `<button class="btn sm" data-find="${i}">Auf Karte</button>`}<a class="btn sm" href="${esc(e.src)}" target="_blank" rel="noopener">Quelle</a></div></div></div>`;
+      n++;
+    }
+    shown++;
+  }
+  sheet(`<h2>${ico('calendar')} Events am Arlberg</h2>
+    <div class="evtabs">${towns.map(x => `<button class="chip ${x === t ? 'on' : ''}" data-town="${x}">${x}</button>`).join('')}</div>
+    ${n ? html : '<div class="sm">In den nächsten 3 Wochen keine Termine in den offiziellen Kalendern gefunden.</div>'}
+    <div class="disc">${esc(EVENTS.note)} Stand ${EVENTS.updated.split('-').reverse().join('.')}.<br>${EVENTS.links.map(l => `<a href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.n)}</a>`).join(' · ')}</div>`);
+  document.querySelectorAll('.evtabs [data-town]').forEach(b => b.onclick = () => showEvents(b.dataset.town));
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const e = EVENTS.events[+b.dataset.go]; showPlace({ name: e.place, sub: e.t, coord: e.c, icon: '📅' }); });
+  document.querySelectorAll('[data-find]').forEach(b => b.onclick = async () => {
+    const e = EVENTS.events[+b.dataset.find];
+    try { const r = (await SkiSearch.searchRemote(e.place + (e.place.includes(e.town) ? '' : ' ' + e.town)))[0] || (await SkiSearch.searchRemote(e.town === 'St. Anton' ? 'St. Anton am Arlberg' : e.town))[0];
+      if (r) showPlace({ ...r, name: e.place, sub: e.t + (r.name !== e.place ? ' · ungefähr: ' + r.name : '') }); else toast('Ort nicht gefunden');
+    } catch (x) { toast('Suche nicht erreichbar (offline?)'); }
+  });
+}
+$('evChip').innerHTML = ico('calendar') + '<span>Events</span>';
+$('evChip').onclick = () => showEvents();
 // ---------- Ort ----------
 function showPlace(p) {
   state.mode = 'place'; state.place = p;
@@ -831,6 +882,13 @@ function renderRoute(fit) {
     const cam = map.cameraForBounds(bb, { padding: pad, bearing: 0, pitch: 0 });
     if (cam) map.easeTo({ center: cam.center, zoom: Math.min(16, cam.zoom - (is3d ? 0.15 : 0)), bearing: 0, pitch: is3d ? 40 : 0, padding: pad, duration: 800 });
   }
+}
+// In 3D hängt das Seil in der Luft; die Linie am Boden ist dann nur noch ein zarter Schatten
+function liftGround() {
+  if (!map.getLayer('lifts')) return;
+  const dim = CableLayer.dim;
+  map.setPaintProperty('lifts', 'line-opacity', is3d ? (dim ? 0.12 : 0.28) : (dim ? 0.3 : 0.85));
+  map.setPaintProperty('lifts-case', 'line-opacity', is3d ? 0.25 : 0.8);
 }
 function highlightLifts(r) {
   CableLayer.hl = new Set(r ? r.edges.filter(e => e.kind === 'lift').map(e => e.seg) : []);

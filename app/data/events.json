@@ -1,0 +1,240 @@
+{
+"updated": "2026-12-18",
+"note": "Nur offizielle Quellen. Termine können sich ändern – im Zweifel beim Veranstalter prüfen.",
+"links": [
+{
+"n": "St. Anton – alle Veranstaltungen",
+"u": "https://www.stantonamarlberg.com/de/veranstaltungen"
+},
+{
+"n": "Lech Zürs – Eventkalender",
+"u": "https://www.lechzuers.com/de/events"
+},
+{
+"n": "Lech Zürs – Wochenprogramm (PDF)",
+"u": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"n": "Ski Arlberg – Events im Skigebiet",
+"u": "https://www.skiarlberg.at/en/events"
+}
+],
+"events": [
+{
+"t": "Adventzauber",
+"d": [
+"2026-12-19",
+"2026-12-20"
+],
+"town": "St. Anton",
+"place": "St. Anton am Arlberg",
+"info": "Winterfest mit Kerzenlicht",
+"src": "https://www.stantonamarlberg.com/en/events"
+},
+{
+"t": "Konzert Wiltener Sängerknaben",
+"d": [
+"2026-12-27"
+],
+"town": "St. Anton",
+"place": "St. Anton am Arlberg",
+"src": "https://www.stantonamarlberg.com/en/events"
+},
+{
+"t": "Abendrodeln am Gampen",
+"d": [
+"2026-12-29"
+],
+"weekly": 4,
+"frm": "2027-01-07",
+"to": "2027-03-11",
+"town": "St. Anton",
+"place": "Gampen",
+"c": [
+10.25077,
+47.13734
+],
+"src": "https://www.stantonamarlberg.com/en/events"
+},
+{
+"t": "Skishow „Schneetreiben – The Snow must go on“",
+"weekly": 3,
+"frm": "2026-12-30",
+"to": "2027-03-10",
+"town": "St. Anton",
+"place": "Zielstadion St. Anton",
+"info": "Nur bei gutem Wetter und Schnee. Show-Lounge-Tickets bis 16 Uhr im Infobüro.",
+"src": "https://www.arlbergerbergbahnen.com/en/winter/events/skishow-schneetreiben-the-snow-must-go-on/termin/1358/"
+},
+{
+"t": "Silvester-Drohnenshow",
+"d": [
+"2026-12-31"
+],
+"town": "St. Anton",
+"place": "St. Anton am Arlberg",
+"src": "https://www.stantonamarlberg.com/en/events"
+},
+{
+"t": "Arlberger Neujahrskonzert",
+"d": [
+"2027-01-03"
+],
+"town": "St. Anton",
+"place": "St. Anton am Arlberg",
+"src": "https://www.stantonamarlberg.com/en/events"
+},
+{
+"t": "Der Weiße Rausch",
+"d": [
+"2027-04-17"
+],
+"town": "St. Anton",
+"place": "St. Anton am Arlberg",
+"info": "Legendäres Rennen zum Saisonende",
+"src": "https://www.skiarlberg.at/en/st-anton/events"
+},
+{
+"t": "Gipfel-Frühstück Rüfikopf",
+"daily": true,
+"frm": "2026-12-11",
+"to": "2027-04-18",
+"time": "09:00–11:00",
+"town": "Lech",
+"place": "Panoramarestaurant Rüfikopf",
+"c": [
+10.16627,
+47.20226
+],
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "Adventsmarkt Lech",
+"d": [
+"2026-12-18",
+"2026-12-19",
+"2026-12-20"
+],
+"time": "15:00–20:00",
+"town": "Lech",
+"place": "Kirchplatz Lech",
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "Christkind kommt nach Lech",
+"d": [
+"2026-12-19"
+],
+"time": "18:00",
+"town": "Lech",
+"place": "Kirchplatz Lech",
+"info": "Mit Kutschengespann, Geschenke für Kinder",
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "20 Jahre Balmalp – Jubiläumsparty mit DJ F.A.B.",
+"d": [
+"2026-12-20"
+],
+"time": "13:00",
+"town": "Lech",
+"place": "Balmalp",
+"c": [
+10.10791,
+47.21068
+],
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "Weihnachtskonzert mit Bläsern und Chor",
+"d": [
+"2026-12-20"
+],
+"time": "17:00",
+"town": "Lech",
+"place": "Lechwelten",
+"info": "Tickets nötig",
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "Adventsmarkt Zürs",
+"d": [
+"2026-12-21",
+"2026-12-22"
+],
+"time": "16:30–18:30",
+"town": "Zürs",
+"place": "Edelweissplatz Zürs",
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "Weihnachtsbläser Zürs",
+"d": [
+"2026-12-21"
+],
+"time": "18:00",
+"town": "Zürs",
+"place": "Zürs",
+"info": "Wochenprogramm nennt auch 17 Uhr – vor Ort prüfen",
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "Santa Claus kommt nach Zürs",
+"d": [
+"2026-12-25"
+],
+"time": "14:30–17:00",
+"town": "Zürs",
+"place": "Edelweissplatz Zürs",
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "Abendgenuss am Rüfikopf",
+"d": [
+"2026-12-25"
+],
+"time": "18:00",
+"town": "Lech",
+"place": "Rüfikopf",
+"c": [
+10.16627,
+47.20226
+],
+"info": "Fondue oder à la carte, Reservierung nötig, Seilbahn bis 21:30",
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "DJ-Sound auf der Rud-Alpe",
+"weekly": 5,
+"frm": "2026-12-18",
+"to": "2026-12-25",
+"time": "ab 13:30",
+"town": "Lech",
+"place": "Rud-Alpe",
+"c": [
+10.13451,
+47.21089
+],
+"info": "Laut Wochenprogramm jeden Freitag",
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+},
+{
+"t": "Klangfeuerwerk Zürs",
+"d": [
+"2027-01-01"
+],
+"town": "Zürs",
+"place": "Flexenarena Zürs",
+"src": "https://www.lechzuers.com/de/events"
+},
+{
+"t": "Neujahrskonzert mit Bergson Phil'",
+"d": [
+"2027-01-04"
+],
+"town": "Lech",
+"place": "Lechwelten",
+"src": "https://www.lechzuers.com/de/events"
+}
+]
+}

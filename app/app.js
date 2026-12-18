@@ -502,6 +502,13 @@ function addWalkLegs(r, a, b, na, nb) {
     const label = !nx ? 'Zu Fuß' : nx.kind === 'lift' ? `Zu Fuß zur ${nx.down ? 'Bergstation' : 'Talstation'} ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`;
     if (r.steps[0] && r.steps[0].kind === 'walk') { const f = r.steps[0]; f.len += lead; f.time += e.cost; f.e0 = 0; f.label = label; f.approach = true; }
     else r.steps.unshift({ key: 'walk:start', kind: 'walk', approach: true, label, name: '', len: lead, time: e.cost, e0: 0 });
+    // kurzes Stück Piste/Weg bis zum ersten Lift auch zu Fuß (wie „Spaziere zur Talstation“)
+    const s1 = r.steps[1], s2 = r.steps[2];
+    if (s1 && s2 && s1.kind !== 'lift' && s2.kind === 'lift' && !s2.down && s1.len < 350) {
+      for (let i = s1.e0; i < s2.e0; i++) r.edges[i] = Object.assign({}, r.edges[i], { kind: 'walk', approach: true });
+      const w = r.steps[0]; w.len += s1.len; w.time += s1.time; w.label = `Zu Fuß zur Talstation ${s2.name || s2.label}`;
+      r.steps.splice(1, 1);
+    }
   }
 }
 function routeFeatures(edges) {
@@ -552,7 +559,10 @@ function renderRoute(fit) {
   if (fit) {
     const bb = new maplibregl.LngLatBounds(); routeLine(r).forEach(c => bb.extend(c));
     const sh = $('sheet').offsetHeight || 300;
-    map.fitBounds(bb, { padding: { top: 150, bottom: sh + 20, left: 40, right: 60 }, duration: 800 });
+    // Kamera wie von oben berechnen (mit Neigung + Gelände rechnet MapLibre falsch), dann leicht gekippt zeigen
+    const pad = { top: 140, bottom: Math.min(sh + 20, innerHeight * 0.5), left: 40, right: 60 };
+    const cam = map.cameraForBounds(bb, { padding: pad, bearing: 0, pitch: 0 });
+    if (cam) map.easeTo({ center: cam.center, zoom: Math.min(16, cam.zoom - (is3d ? 0.15 : 0)), bearing: 0, pitch: is3d ? 40 : 0, padding: pad, duration: 800 });
   }
 }
 function highlightLifts(r) {
@@ -611,6 +621,7 @@ function toBrowse() {
   $('btnBack').classList.add('hidden'); $('btnClear').classList.add('hidden');
   $('dirhead').classList.add('hidden'); $('searchbar').classList.remove('hidden');
   setMarker('goal', null); setMarker('start', null); clearRoute(); hideSheet();
+  map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
 }
 
 // ---------- Tippen / lange drücken auf die Karte ----------

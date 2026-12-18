@@ -115,8 +115,9 @@ map.on('load', async () => {
   map.addSource('alts', { type: 'geojson', data: EMPTY });
   map.addSource('route', { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#9aa0a6', 'line-width': 6, 'line-opacity': 0.8 } });
-  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 10 } });
-  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 6 } });
+  // Route wie bei Google: kräftiger blauer Rand, innen Farbe der Piste (Lift weiß)
+  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 14] } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7] } });
 
   const bb = new maplibregl.LngLatBounds();
   segs.forEach(s => { if (s.kind === 'lift') s.coords.forEach(c => bb.extend(c)); });
@@ -286,7 +287,7 @@ function renderRoute(fit) {
   const cur = alts[state.sel];
   map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.filter((_, i) => i !== state.sel).map(a => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })) });
   map.getSource('route').setData({ type: 'FeatureCollection', features: cur.route.edges.map(e => ({ type: 'Feature',
-    properties: { color: e.kind === 'lift' ? '#3c4043' : e.kind === 'walk' ? '#9b59b6' : (e.kind === 'connection' ? '#1e6ff0' : COLORS[e.diff]) },
+    properties: { color: e.kind === 'lift' ? '#ffffff' : e.kind === 'walk' ? '#c39bd3' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff])) },
     geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) });
 
   const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}" data-i="${i}">

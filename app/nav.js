@@ -74,6 +74,7 @@ const Nav = (() => {
     steps.forEach((s, i) => { s.endDist = i + 1 < steps.length ? steps[i + 1].startDist : total; });
 
     map.stop();
+    dimOthers(true);
     document.body.classList.add('navigating');
     $('nav').classList.remove('hidden'); $('navRecenter').classList.add('hidden');
     $('navMute').textContent = muted ? '🔇' : '🔊';
@@ -182,8 +183,15 @@ const Nav = (() => {
     const opt = state.alts[state.sel] || { maxDiff: 3 };
     const r = SkiGraph.route(G, na[0], nb[0], opt.maxDiff, opt);
     if (!r) { toast('Keine neue Route gefunden'); return; }
-    map.getSource('route').setData({ type: 'FeatureCollection', features: r.edges.map(e => ({ type: 'Feature', properties: { color: e.kind === 'lift' ? '#3c4043' : e.kind === 'walk' ? '#9b59b6' : COLORS[e.diff] || '#1e6ff0' }, geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) });
+    map.getSource('route').setData({ type: 'FeatureCollection', features: r.edges.map(e => ({ type: 'Feature', properties: { color: e.kind === 'lift' ? '#ffffff' : e.kind === 'walk' ? '#c39bd3' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0') }, geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) });
     start(r, false);
+  }
+
+  // Während der Navigation: übrige Pisten/Lifte blasser, Route sticht heraus
+  function dimOthers(on) {
+    map.setPaintProperty('pistes', 'line-opacity', on ? 0.4 : 0.95);
+    map.setPaintProperty('lifts', 'line-opacity', on ? 0.4 : 1);
+    map.setPaintProperty('piste-areas', 'fill-opacity', on ? 0.08 : 0.18);
   }
 
   function stop() {
@@ -195,6 +203,7 @@ const Nav = (() => {
     document.body.classList.remove('navigating');
     $('nav').classList.add('hidden');
     if (camRaf) { cancelAnimationFrame(camRaf); camRaf = null; }
+    dimOthers(false);
     map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     renderRoute(true);
   }

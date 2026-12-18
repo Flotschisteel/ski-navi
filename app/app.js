@@ -633,8 +633,10 @@ async function showAvSheet() {
   sheet('<h2>Lawinenlage & Hangneigung</h2><div class="sub">Lade Lawinenbericht …</div>');
   const ok = await SkiTerrain.loadAvalanche().catch(() => false);
   const seen = new Set(); let rows = '';
-  if (ok) for (const [name, c] of AV_SPOTS) {
+  if (ok) for (let [name, c] of AV_SPOTS) {
     const b = SkiTerrain.bulletinFor(c); if (!b) continue;
+    if (seen.has(b)) continue; seen.add(b);
+    name = AV_SPOTS.filter(x => SkiTerrain.bulletinFor(x[1]) === b).map(x => x[0]).join(' · ');
     const lv = (b.dangerRatings || []).map(r => {
       const l = { low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 }[r.mainValue] || 0;
       const e = r.elevation || {}; const h = e.lowerBound ? `über ${e.lowerBound === 'treeline' ? 'Waldgrenze' : e.lowerBound + ' m'}` : e.upperBound ? `unter ${e.upperBound === 'treeline' ? 'Waldgrenze' : e.upperBound + ' m'}` : 'alle Höhen';
@@ -644,7 +646,12 @@ async function showAvSheet() {
       const e = p.elevation || {}; const h = e.lowerBound ? ` ab ${e.lowerBound} m` : e.upperBound ? ` bis ${e.upperBound} m` : '';
       return `${SkiTerrain.PROB_DE[p.problemType] || p.problemType}${h}${p.aspects ? ' · ' + p.aspects.map(a => a.replace('E', 'O')).join(', ') : ''}`;
     }).join('<br>');
-    rows += `<li><div class="avn">${esc(name)}</div><div>${lv}</div>${pr ? `<div class="muted small">${pr}</div>` : ''}</li>`;
+    const aa = b.avalancheActivity || {}, sp = b.snowpackStructure || {}, td = (b.tendency || [])[0];
+    const more = [aa.comment, sp.comment].filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
+    rows += `<li><div class="avn">${esc(name)}</div><div>${lv}</div>${pr ? `<div class="muted small">${pr}</div>` : ''}
+      ${aa.highlights ? `<div class="avh">${esc(aa.highlights)}</div>` : ''}
+      ${td && td.tendencyType ? `<div class="muted small">Tendenz danach: <b>${SkiTerrain.TEND_DE[td.tendencyType] || td.tendencyType}</b>${td.highlights ? ' · ' + esc(td.highlights) : ''}</div>` : ''}
+      ${more ? `<details class="avd"><summary>Ganzer Bericht</summary>${more}</details>` : ''}</li>`;
   }
   const until = SkiTerrain.bulletins && SkiTerrain.bulletins[0] ? new Date(SkiTerrain.bulletins[0].validTime.endTime) : null;
   const sh = SkiTerrain.shown;
@@ -652,7 +659,7 @@ async function showAvSheet() {
     <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button><button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button></div>
     ${rows ? `<ul class="avl">${rows}</ul>` : ''}
     <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Gefahr pro Hang = Warnstufe × Hangneigung × Ausrichtung/Höhe (vereinfachte Reduktionsmethode). Geöffnete Pisten und Skirouten sichert der Pistendienst; die Einstufung gilt fürs freie Gelände. Vor Ort zählen Sperren und Lawinenwarnlampen.
-    <br><a href="https://avalanche.report" target="_blank" rel="noopener">avalanche.report</a> · <a href="https://lawinen-warnung.eu" target="_blank" rel="noopener">lawinen-warnung.eu</a></div>`);
+    <br>Offizielle Berichte: <a href="https://lawinen.report" target="_blank" rel="noopener">Tirol (St. Anton, Rendl)</a> · <a href="https://lawinen.at" target="_blank" rel="noopener">Vorarlberg über lawinen.at (Lech, Zürs, Stuben, Warth)</a></div>`);
   document.querySelectorAll('.segb').forEach(b => b.onclick = async () => {
     const m = b.dataset.m;
     localStorage.setItem('skinavi.ov', m || 'off');

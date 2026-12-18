@@ -272,3 +272,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 .eva { display: flex; gap: 8px; margin-top: 8px; }
 .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; }
 .sheet h2 .i, #sheet h2 .i { width: 22px; height: 22px; vertical-align: -4px; margin-right: 6px; display: inline-block; color: #7b3fe4; }
+.avh { font-weight: 600; margin-top: 6px; line-height: 1.35; }
+.avd { margin-top: 6px; font-size: 13px; color: var(--muted); }
+.avd summary { color: var(--blue); font-weight: 600; cursor: pointer; }
+.avd p { margin: 6px 0; line-height: 1.45; }

@@ -47,6 +47,7 @@ const SkiTerrain = (() => {
   const LEVEL = { low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 };
   const LEVEL_DE = ['', 'gering', 'mäßig', 'erheblich', 'groß', 'sehr groß'];
   const LEVEL_COL = ['#9e9e9e', '#a6d96a', '#ffe100', '#ff9900', '#ff1a1a', '#7a0000'];
+  const TEND_DE = { increasing: 'steigt', steady: 'bleibt gleich', decreasing: 'sinkt' };
   const PROB_DE = { new_snow: 'Neuschnee', wind_slab: 'Triebschnee', persistent_weak_layers: 'Altschnee', wet_snow: 'Nassschnee', gliding_snow: 'Gleitschnee', favourable_situation: 'günstige Situation' };
   let bulletins = null, avLoading = null;
   // grobe Zuordnung Arlberg → Warnregion (Grenze Tirol/Vorarlberg am Arlbergpass)
@@ -60,7 +61,13 @@ const SkiTerrain = (() => {
     avLoading = (async () => {
       const day = o => { const t = new Date(Date.now() + o * 864e5); return t.toISOString().slice(0, 10); };
       const all = [];
-      for (const d of [day(0), day(1)]) for (const r of ['AT-07', 'AT-08']) {
+      // zuerst die deutschen Original-Berichte der Warndienste (Tirol über avalanche.report, Vorarlberg über lawinen-warnung.eu)
+      for (const u of ['https://static.avalanche.report/bulletins/latest/AT-07_de_CAAMLv6.json', 'https://static.lawinen-warnung.eu/bulletins/latest/AT-08_de_CAAMLv6.json']) {
+        try { const j = await (await fetch(u)).json(); all.push(...(j.bulletins || [])); } catch (e) {}
+      }
+      const covered = id => all.some(b => b.regions.some(r => r.regionID.startsWith(id)) && b.validTime && Date.parse(b.validTime.startTime) <= Date.now() && Date.now() < Date.parse(b.validTime.endTime));
+      if (!covered('AT-07') || !covered('AT-08')) for (const d of [day(0), day(1)]) for (const r of ['AT-07', 'AT-08']) {
+        if (covered(r)) continue;
         try { const j = await (await fetch(`https://static.avalanche.report/eaws_bulletins/${d}/${d}-${r}.json`)).json(); all.push(...(j.bulletins || [])); } catch (e) {}
       }
       const now = Date.now();
@@ -158,6 +165,6 @@ const SkiTerrain = (() => {
   });
   function hideOverlay(map) { if (map.getLayer('terrain-ov')) map.setLayoutProperty('terrain-ov', 'visibility', 'none'); shown = null; }
 
-  return { load, at, profile, loadAvalanche, dangerAt, risk, bulletinFor, overlay, hideOverlay, get shown() { return shown; }, get bulletins() { return bulletins; },
+  return { load, at, profile, loadAvalanche, dangerAt, risk, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get bulletins() { return bulletins; },
     ASP_DE, LEVEL_DE, LEVEL_COL, PROB_DE, RISK_DE, RISK_COL, REGION_DE, regionOf };
 })();

@@ -334,6 +334,27 @@
     return out;
   }
 
+  // Fallback ohne Umkreis-Grenze: die n nächsten Talstationen im großen Netz (Start weit weg vom Skigebiet)
+  function farSeeds(g, c, n) {
+    const { comp, size } = components(g);
+    const out = [];
+    for (let j = 0; j < g.nodes.length; j++) {
+      if (comp[j] === -1 || size[comp[j]] < 500) continue;
+      if (!g.edges[j].some(e => e.kind === 'lift' && !e.down)) continue;
+      const d = dist(c, g.nodes[j]); out.push([j, d * 1.3 / 1.1, d]);
+    }
+    return out.sort((x, y) => x[2] - y[2]).slice(0, n || 6);
+  }
+  function nearestAny(g, c) {
+    const { comp, size } = components(g);
+    let best = null;
+    for (let j = 0; j < g.nodes.length; j++) {
+      if (comp[j] === -1 || size[comp[j]] < 500) continue;
+      const d = dist(c, g.nodes[j]); if (!best || d < best[1]) best = [j, d];
+    }
+    return best;
+  }
+
   // Routenvorschläge wie bei Google Maps: je Schwierigkeit + „wenig Lifte“; doppelte werden zusammengefasst
   const OPTIONS = [
     { id: 'blue', label: 'Nur blau', maxDiff: 1 },
@@ -357,6 +378,6 @@
     return out;
   }
 
-  const api = { extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, dist, DIFF, LIFT_NAMES };
+  const api = { extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };
   if (typeof module !== 'undefined') module.exports = api; else root.SkiGraph = api;
 })(this);

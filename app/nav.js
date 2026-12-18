@@ -339,9 +339,15 @@ const Nav = (() => {
     offCount = 0;
     say('Route wird neu berechnet.');
     const goal = (state.to && state.to.coord) || G.nodes[R.edges[R.edges.length - 1].to];
-    const nb = SkiGraph.nearestNode(G, goal, NEAR_NET_M);
+    if (R.edges.length === 1 && R.edges[0].to === -2) { // reiner Fußweg: neu ab hier
+      const w = walkRoute(p, goal); map.getSource('route').setData(routeFeatures(w.edges)); start(w, false);
+      footPaths([{ route: w, direct: goal }], p).then(ch => { if (ch && R === w && active) { map.getSource('route').setData(routeFeatures(w.edges)); start(w, false); } });
+      return;
+    }
+    const nb = SkiGraph.nearestNode(G, goal, NEAR_NET_M) || SkiGraph.nearestAny(G, goal);
     let seeds = SkiGraph.entrySeeds(G, p, 400);
     if (!seeds.length) seeds = SkiGraph.entrySeeds(G, p, 4000);
+    if (!seeds.length) seeds = SkiGraph.farSeeds(G, p, 6);
     if (!seeds.length || !nb) return;
     const opt = state.alts[state.sel] || { maxDiff: 3 };
     const r = SkiGraph.route(G, seeds.map(x => [x[0], x[1]]), nb[0], opt.maxDiff, opt);

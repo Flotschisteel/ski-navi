@@ -500,13 +500,22 @@ function computeRoute() {
   if (!b) { openPick('to'); return; }
   setMarker('start', a); setMarker('goal', b);
   // Start: alle zu Fuß erreichbaren Einstiege (Talstationen, nahe Pisten) – Dijkstra wählt den schnellsten
+  // Es gibt immer eine Route: notfalls die nächsten Talstationen ohne Umkreis-Grenze, sonst reiner Fußweg
   let seeds = SkiGraph.entrySeeds(G, a, 1500);
   if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, 4000);
   if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, WALK_MAX_M);
-  const nb = SkiGraph.nearestNode(G, b, NEAR_NET_M);
-  if (!seeds.length) { toast('Du bist über 12 km vom Skigebiet entfernt. Wähle einen Start im Skigebiet.'); openPick('from', 'Start wählen'); return; }
-  state.alts = nb ? SkiGraph.alternatives(G, seeds.map(x => [x[0], x[1]]), nb[0]) : [];
+  if (!seeds.length) seeds = SkiGraph.farSeeds(G, a, 6);
+  const nb = SkiGraph.nearestNode(G, b, NEAR_NET_M) || SkiGraph.nearestAny(G, b);
+  const toSeeds = s => s.map(x => [x[0], x[1]]);
+  state.alts = nb && seeds.length ? SkiGraph.alternatives(G, toSeeds(seeds), nb[0]) : [];
+  if (!state.alts.length && nb) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0]); }
   state.alts.forEach(x => addWalkLegs(x.route, a, b, x.route.start, nb[0]));
+  if (seeds.length && seeds[0][2] > WALK_MAX_M) toast(`Du bist ${fmtLen(seeds[0][2])} vom Skigebiet entfernt. Die Anreise ist hier nur grob zu Fuß gerechnet.`);
+  // Ziel zu Fuß schneller als über Lifte/Pisten (z. B. beide im Ort) → reiner Fußweg als Option
+  const direct = SkiGraph.dist(a, b), walkT = direct * 1.3 / WALK_MS;
+  if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time)))) {
+    state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
+  }
   const altsNow = state.alts;
   footPaths(altsNow, a).then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
   const pref = localStorage.getItem('skinavi.opt') || 'black';
@@ -537,7 +546,8 @@ function addWalkLegs(r, a, b, na, nb) {
     r.edges.unshift(e); r.time += e.cost;
     r.steps.forEach(st => { st.e0 += 1; });
     const nx = r.steps.find(st => st.kind !== 'walk');
-    const label = !nx ? `Zu Fuß ${state.to && state.to.name ? 'zur ' + state.to.name : 'zum Ziel'}` : nx.kind === 'lift' ? `Zu Fuß zur ${nx.down ? 'Bergstation' : 'Talstation'} ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`;
+    let label = !nx ? `Zu Fuß ${state.to && state.to.name ? 'zur ' + state.to.name : 'zum Ziel'}` : nx.kind === 'lift' ? `Zu Fuß zur ${nx.down ? 'Bergstation' : 'Talstation'} ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`;
+    if (lead > WALK_MAX_M) label = label.replace(/^Zu Fuß/, `Anreise (${fmtLen(lead)})`);
     if (r.steps[0] && r.steps[0].kind === 'walk') { const f = r.steps[0]; f.len += lead; f.time += e.cost; f.e0 = 0; f.label = label; f.approach = true; }
     else r.steps.unshift({ key: 'walk:start', kind: 'walk', approach: true, label, name: '', len: lead, time: e.cost, e0: 0 });
     // kurzes Stück Piste/Weg bis zum ersten Lift auch zu Fuß (wie „Spaziere zur Talstation“)
@@ -567,16 +577,22 @@ async function footPaths(alts, a) {
   let changed = false;
   for (const x of alts) {
     const r = x.route, e = r.edges[0];
-    if (!e || e.kind !== 'walk' || !e.approach || e.from !== -1 || e.len < 60) continue;
-    const f = await footRoute(a, G.nodes[e.to]);
+    if (!e || e.kind !== 'walk' || !e.approach || e.from !== -1 || e.len < 60 || e.len > 20000) continue;
+    const tgt = e.to === -2 ? x.direct : G.nodes[e.to];
+    const f = await footRoute(a, tgt);
     if (!f || f.len > e.len * 4 + 300) continue; // unplausibel (z. B. Router findet nur Umweg) → Luftlinie lassen
     const dLen = f.len - e.len, dT = f.time - e.cost;
-    e.coords = f.coords.concat([G.nodes[e.to]]); e.len = f.len; e.cost = f.time; e.real = true;
+    e.coords = f.coords.concat([tgt]); e.len = f.len; e.cost = f.time; e.real = true;
     r.time += dT;
     const st = r.steps[0]; if (st && st.kind === 'walk') { st.len += dLen; st.time += dT; }
     changed = true;
   }
   return changed;
+}
+function walkRoute(a, b) {
+  const len = SkiGraph.dist(a, b) * 1.3, t = len / WALK_MS;
+  const e = { kind: 'walk', approach: true, len, cost: t, coords: [a, b], from: -1, to: -2 };
+  return { time: t, edges: [e], steps: [{ key: 'walk:direct', kind: 'walk', approach: true, label: `Zu Fuß zu ${(state.to && state.to.name) || 'Ziel'}`, name: '', len, time: t, e0: 0 }], start: -1 };
 }
 function routeFeatures(edges) {
   return { type: 'FeatureCollection', features: edges.map(e => ({ type: 'Feature',
@@ -590,13 +606,13 @@ function optLabel(id) { return { blue: 'Nur blau', red: 'Bis rot', black: 'Bis s
 function fmtMin(s) { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }
 function fmtLen(m) { return m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m) + ' m'; }
 function edgeCoords(e) { if (e.coords) return e.coords; return e.kind === 'lift' ? (e.down ? G.segs[e.seg].coords.slice().reverse() : G.segs[e.seg].coords) : [G.nodes[e.from], G.nodes[e.to]]; }
-function routeLine(r) { const c = []; r.edges.forEach(e => { const ec = edgeCoords(e); if (c.length) ec.shift(); c.push(...ec); }); return c; }
+function routeLine(r) { const c = []; r.edges.forEach(e => { const ec = edgeCoords(e).slice(); if (c.length) ec.shift(); c.push(...ec); }); return c; }
 
 function renderRoute(fit) {
   const alts = state.alts;
   if (!alts.length) {
     map.getSource('route').setData(EMPTY); map.getSource('alts').setData(EMPTY);
-    sheet('<div class="none">Keine Route gefunden. Liegt Start oder Ziel außerhalb des Pistennetzes?</div>');
+    sheet('<div class="none">Ziel wählen, dann zeige ich dir den Weg.</div>');
     return;
   }
   const cur = alts[state.sel];

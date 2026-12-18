@@ -1,8 +1,7 @@
-// SkiNavi Suche: lokale Lifte/Pisten/Stationen + Orte, Hütten, Restaurants usw. über Photon (OSM)
+// SkiNavi Suche: lokale Lifte/Pisten/Stationen + Orte, Hütten, Restaurants usw. über Nominatim (OSM)
 (function (root) {
   'use strict';
   const BBOX = [10.03, 47.08, 10.34, 47.28]; // W, S, E, N
-  const PHOTON = 'https://photon.komoot.io/api/';
 
   const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
 
@@ -54,29 +53,34 @@
     return scored.slice(0, max || 8).map(x => x[2]);
   }
 
+  // Orte, Hütten, Restaurants … über Nominatim (OpenStreetMap). Sparsam: Cache + längere Pause beim Tippen.
+  const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
+  const cache = new Map();
   let ctrl = null;
-  async function searchPhoton(q, near) {
+  async function searchRemote(q) {
+    const key = norm(q).trim();
+    if (cache.has(key)) return cache.get(key);
     if (ctrl) ctrl.abort();
     ctrl = new AbortController();
-    const p = new URLSearchParams({ q, limit: '15', lang: 'de', bbox: BBOX.join(',') });
-    if (near) { p.set('lat', near[1]); p.set('lon', near[0]); }
-    const r = await fetch(PHOTON + '?' + p, { signal: ctrl.signal });
+    const p = new URLSearchParams({ q, format: 'jsonv2', limit: '15', viewbox: [BBOX[0], BBOX[3], BBOX[2], BBOX[1]].join(','), bounded: '1', 'accept-language': 'de', addressdetails: '1' });
+    const r = await fetch(NOMINATIM + '?' + p, { signal: ctrl.signal });
     if (!r.ok) throw new Error('Suche ' + r.status);
     const j = await r.json();
     const out = [], seen = new Set();
-    for (const f of j.features) {
-      const pr = f.properties, c = f.geometry.coordinates;
-      if (c[0] < BBOX[0] || c[0] > BBOX[2] || c[1] < BBOX[1] || c[1] > BBOX[3]) continue;
-      const t = POI_TYPES[pr.osm_key + ':' + pr.osm_value] || ['📍', pr.osm_value ? pr.osm_value.replace(/_/g, ' ') : 'Ort'];
-      const name = pr.name || [pr.street, pr.housenumber].filter(Boolean).join(' ');
+    for (const f of j) {
+      const c = [+f.lon, +f.lat];
+      const t = POI_TYPES[f.category + ':' + f.type] || ['📍', (f.type || 'Ort').replace(/_/g, ' ')];
+      const a = f.address || {};
+      const name = f.name || [a.road, a.house_number].filter(Boolean).join(' ') || f.display_name.split(',')[0];
       if (!name) continue;
-      const key = name + '|' + c[0].toFixed(3) + c[1].toFixed(3);
-      if (seen.has(key)) continue; seen.add(key);
-      const where = pr.city || pr.locality || pr.district || '';
+      const k = name + '|' + c[0].toFixed(3) + c[1].toFixed(3);
+      if (seen.has(k)) continue; seen.add(k);
+      const where = a.village || a.town || a.hamlet || a.city || a.municipality || '';
       out.push({ name, sub: t[1] + (where && where !== name ? ' · ' + where : ''), icon: t[0], coord: c, kind: 'poi' });
     }
+    cache.set(key, out);
     return out;
   }
 
-  root.SkiSearch = { buildIndex, searchLocal, searchPhoton, norm };
+  root.SkiSearch = { buildIndex, searchLocal, searchRemote, norm };
 })(this);

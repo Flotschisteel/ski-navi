@@ -111,7 +111,10 @@ map.on('load', async () => {
 
   const bb = new maplibregl.LngLatBounds();
   segs.forEach(s => { if (s.kind === 'lift') s.coords.forEach(c => bb.extend(c)); });
-  map.fitBounds(bb, { padding: 30, pitch: is3d ? 55 : 0, bearing: -15, duration: 0 });
+  // Erst von oben einpassen, dann kippen (gekippt eingepasst wäre zu weit weg)
+  map.jumpTo({ pitch: 0, bearing: 0 });
+  map.fitBounds(bb, { padding: 20, duration: 0 });
+  if (is3d) map.jumpTo({ pitch: 50, bearing: -15, zoom: map.getZoom() + 0.5 });
   startGps();
   // Quellenangabe eingeklappt starten (Platz am Handy)
   document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
@@ -163,15 +166,15 @@ q.addEventListener('input', () => {
   renderSuggest();
   clearTimeout(searchTimer);
   const v = q.value.trim();
-  if (v.length >= 2) searchTimer = setTimeout(() => remoteSearch(v), 300);
+  if (v.length >= 3) searchTimer = setTimeout(() => remoteSearch(v), 900);
 });
-q.addEventListener('keydown', e => { if (e.key === 'Enter') { const first = $('suggest').querySelector('li[data-i]'); if (first) first.click(); } if (e.key === 'Escape') goBack(); });
+q.addEventListener('keydown', e => { if (e.key === 'Enter' && q.value.trim().length >= 2) { clearTimeout(searchTimer); remoteSearch(q.value.trim()); } if (e.key === 'Enter') { const first = $('suggest').querySelector('li[data-i]'); if (first) first.click(); } if (e.key === 'Escape') goBack(); });
 $('btnClear').onclick = () => { q.value = ''; $('btnClear').classList.add('hidden'); renderSuggest(); q.focus(); };
 
 let remote = [];
 async function remoteSearch(v) {
   lastQ = v;
-  try { const r = await SkiSearch.searchPhoton(v, me || map.getCenter().toArray()); if (lastQ === v) { remote = r; renderSuggest(); } }
+  try { const r = await SkiSearch.searchRemote(v); if (lastQ === v) { remote = r; renderSuggest(); } }
   catch (e) { if (e.name !== 'AbortError') { remote = []; renderSuggest(); } }
 }
 

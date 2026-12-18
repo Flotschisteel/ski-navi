@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="theme-color" content="#0b3d6e">
+<title>SkiNavi Arlberg</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+<div id="panel">
+  <div id="status">Lade Pisten und Lifte …</div>
+  <div class="row">
+    <button id="btnStartGps" title="Mein Standort als Start">📍 Start = Ich</button>
+    <button id="btnReset">✖ Neu</button>
+    <button id="btnFollow">🧭 Folgen</button>
+  </div>
+  <div class="row filters">
+    <span>Max:</span>
+    <label><input type="radio" name="maxd" value="1"><i class="d1"></i>blau</label>
+    <label><input type="radio" name="maxd" value="2"><i class="d2"></i>rot</label>
+    <label><input type="radio" name="maxd" value="3" checked><i class="d3"></i>schwarz</label>
+    <label><input type="radio" name="maxd" value="4"><i class="d4"></i>Skiroute</label>
+  </div>
+  <div id="hint">Tippe auf die Karte: 1. Start, 2. Ziel.</div>
+  <ol id="steps"></ol>
+</div>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="graph.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

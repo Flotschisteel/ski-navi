@@ -1,0 +1,299 @@
+// SkiNavi: Routing-Graph aus OpenStreetMap (Overpass JSON mit "out body geom").
+// Läuft im Browser und in Node (für Tests).
+(function (root) {
+  'use strict';
+
+  // Schwierigkeitsstufen: 0 Anfänger, 1 blau, 2 rot, 3 schwarz, 4 Skiroute/Freeride
+  const DIFF = { novice: 0, easy: 1, intermediate: 2, advanced: 3, expert: 4, freeride: 4, extreme: 4 };
+  // Fahrgeschwindigkeit in m/s je Stufe (konservativ, inkl. Pausen)
+  const SKI_SPEED = [5, 6, 7, 7, 6];
+  const WALK_SPEED = 1.0;      // Schieben/Gehen zwischen Pisten und Liften
+  const LIFT_WAIT = 120;       // Sekunden Anstehen/Einsteigen pro Lift
+  const LIFT_SPEED = {         // m/s entlang der Seillänge
+    cable_car: 10, gondola: 5, mixed_lift: 5, chair_lift: 4, funicular: 8,
+    drag_lift: 3, 't-bar': 3, 'j-bar': 3, platter: 3, rope_tow: 2, magic_carpet: 1
+  };
+  const DOWNHILL_OK = { cable_car: true, gondola: true, funicular: true, mixed_lift: true };
+  const LIFT_NAMES = {
+    cable_car: 'Seilbahn', gondola: 'Gondel', mixed_lift: 'Kombibahn', chair_lift: 'Sessellift',
+    funicular: 'Standseilbahn', drag_lift: 'Schlepplift', 't-bar': 'Schlepplift', 'j-bar': 'Schlepplift',
+    platter: 'Tellerlift', rope_tow: 'Seillift', magic_carpet: 'Förderband'
+  };
+  const CLIMB_S_PER_M = 30;   // Strafzeit pro Höhenmeter bergauf ohne Lift
+  const ONEWAY_CLIMB_S_PER_M = 5;
+  const MAX_SKI_CLIMB = 4;    // max. Anstieg pro Pistenabschnitt (Höhenmodell ist ungenau)
+  const SNAP_M = 35;           // Knoten verschiedener Wege näher als das werden verbunden
+  const LIFT_SNAP_M = 90;      // Liftstationen suchen Pisten in diesem Umkreis
+
+  function dist(a, b) { // Haversine, Meter
+    const R = 6371000, toR = Math.PI / 180;
+    const dLat = (b[1] - a[1]) * toR, dLon = (b[0] - a[0]) * toR;
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * toR) * Math.cos(b[1] * toR) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(s));
+  }
+
+  function diffOf(tags) {
+    const d = tags && tags['piste:difficulty'];
+    if (d != null && DIFF[d] != null) return DIFF[d];
+    if (tags && tags['piste:grooming'] === 'backcountry') return 4;
+    return null;
+  }
+
+  function nameOf(tags) {
+    if (!tags) return '';
+    return tags['piste:name'] || tags.name || tags['piste:ref'] || tags.ref || '';
+  }
+
+  // Wandelt Overpass-Elemente in "Segmente" (Pisten/Lifte mit Koordinaten) um.
+  function extractSegments(osm) {
+    const segs = [];
+    const seenWays = new Map();
+    const relTags = new Map(); // wayId -> Tags der Piste-Relation
+    for (const el of osm.elements) {
+      if (el.type === 'relation' && el.tags && el.tags['piste:type'] === 'downhill') {
+        for (const m of el.members || []) {
+          if (m.type !== 'way' || !m.geometry) continue;
+          relTags.set(m.ref, el.tags);
+          if (!seenWays.has(m.ref)) seenWays.set(m.ref, { id: m.ref, geometry: m.geometry, tags: {} });
+        }
+      }
+    }
+    for (const el of osm.elements) {
+      if (el.type === 'way' && el.geometry) seenWays.set(el.id, el);
+    }
+    for (const w of seenWays.values()) {
+      const tags = Object.assign({}, relTags.get(w.id) || {}, w.tags || {});
+      let geom = w.geometry;
+      if (geom.length < 2) continue;
+      // Mit Höhendaten: Lifte bergauf, Pisten bergab ausrichten
+      const e0 = geom[0].ele, e1 = geom[geom.length - 1].ele;
+      let nodes = w.nodes || null;
+      const closedRing = geom[0].lon === geom[geom.length - 1].lon && geom[0].lat === geom[geom.length - 1].lat;
+      if (e0 != null && e1 != null && !closedRing) {
+        const up = !!tags.aerialway;
+        if ((up && e1 < e0 - 5) || (!up && tags['piste:type'] === 'downhill' && e1 > e0 + 5)) {
+          geom = geom.slice().reverse();
+          if (nodes) nodes = nodes.slice().reverse();
+        }
+      }
+      const coords = geom.map(p => [p.lon, p.lat]);
+      const eles = geom.map(p => (p.ele == null ? null : p.ele));
+      if (tags.aerialway) {
+        const t = tags.aerialway;
+        if (!LIFT_SPEED[t]) continue; // station, pylon, zip_line, goods …
+        segs.push({ kind: 'lift', id: w.id, liftType: t, name: nameOf(tags), coords, eles, nodes, tags });
+        continue;
+      }
+      const pt = tags['piste:type'];
+      if (!pt) continue;
+      if (pt !== 'downhill' && pt !== 'connection') continue; // Skitouren (Aufstiege) nicht für Liftnavigation
+      const closed = coords.length > 3 && coords[0][0] === coords[coords.length - 1][0] && coords[0][1] === coords[coords.length - 1][1];
+      const area = closed && (tags.area === 'yes' || !tags['piste:oneway']);
+      let d = diffOf(tags);
+      // Skirouten (Arlberg: markiert, aber nicht präpariert) gehören in die eigene Stufe
+      const skiroute = /skiroute/i.test(tags.name || '') || tags['piste:grooming'] === 'backcountry';
+      if (pt === 'downhill' && skiroute) d = 4;
+      if (d == null) d = pt === 'connection' ? 1 : 2;
+      segs.push({
+        kind: pt === 'connection' ? 'connection' : 'piste',
+        id: w.id, name: nameOf(tags), diff: d, coords, eles, nodes, area,
+        oneway: !(area || tags['piste:oneway'] === 'no'), tags
+      });
+    }
+    return segs;
+  }
+
+  // Baut den gerichteten Graphen.
+  function buildGraph(segs) {
+    const nodes = [];        // [lon, lat]
+    const ele = [];          // Höhe je Knoten (m) oder null
+    const keyToId = new Map();
+    const edges = [];        // je Knoten: Liste von {to, cost, seg, kind, diff, len}
+    const nodeSegs = [];     // je Knoten: Set der Segment-Indizes
+    function nid(c, osmId, h) {
+      const k = osmId != null ? 'n' + osmId : c[0].toFixed(7) + ',' + c[1].toFixed(7);
+      let id = keyToId.get(k);
+      if (id == null) { id = nodes.length; nodes.push(c); ele.push(h == null ? null : h); edges.push([]); nodeSegs.push(new Set()); keyToId.set(k, id); }
+      return id;
+    }
+    function add(a, b, e) { edges[a].push(Object.assign({}, e, { from: a, to: b })); }
+
+    segs.forEach((s, si) => {
+      const ids = s.coords.map((c, i) => nid(c, s.nodes ? s.nodes[i] : null, s.eles ? s.eles[i] : null));
+      s.nodeIds = ids;
+      ids.forEach(id => nodeSegs[id].add(si));
+      if (s.kind === 'lift') {
+        // Lift nur als ganze Fahrt Tal -> Berg (Zwischenstationen ignoriert)
+        let len = 0;
+        for (let i = 1; i < s.coords.length; i++) len += dist(s.coords[i - 1], s.coords[i]);
+        const dur = s.tags.duration ? parseDuration(s.tags.duration) : null;
+        const cost = LIFT_WAIT + (dur || len / LIFT_SPEED[s.liftType]);
+        add(ids[0], ids[ids.length - 1], { cost, seg: si, kind: 'lift', len });
+        // Kabinenbahnen nehmen auch talwärts mit (z. B. Flexenbahn Trittkopf -> Alpe Rauz)
+        if (DOWNHILL_OK[s.liftType]) add(ids[ids.length - 1], ids[0], { cost: cost + 60, seg: si, kind: 'lift', len, down: true });
+        return;
+      }
+      const speed = s.kind === 'connection' ? WALK_SPEED * 2 : SKI_SPEED[s.diff];
+      const penalty = s.area ? 1.5 : 1;
+      for (let i = 1; i < ids.length; i++) {
+        const len = dist(s.coords[i - 1], s.coords[i]);
+        const base = penalty * len / speed;
+        // Bergauf ohne Lift: auf Pisten nur kurze Gegenanstiege (Skaten), sonst Kante weglassen
+        const fwd = climb(ids[i - 1], ids[i]), back = climb(ids[i], ids[i - 1]);
+        // Einbahn-Pisten sind schon bergab ausgerichtet: kleine Gegenanstiege (auch DEM-Rauschen) nur verteuern
+        if (s.oneway) add(ids[i - 1], ids[i], { cost: base + fwd * ONEWAY_CLIMB_S_PER_M, seg: si, kind: s.kind, diff: s.diff, len });
+        else if (fwd <= MAX_SKI_CLIMB) add(ids[i - 1], ids[i], { cost: base + fwd * CLIMB_S_PER_M, seg: si, kind: s.kind, diff: s.diff, len });
+        if (!s.oneway && back <= MAX_SKI_CLIMB) add(ids[i], ids[i - 1], { cost: base + back * CLIMB_S_PER_M, seg: si, kind: s.kind, diff: s.diff, len });
+      }
+    });
+
+    // Bergauf auf Ski ist teuer: kleine Wellen (<3 m) frei, darüber 20 s pro Höhenmeter (Aufsteigen/Skaten)
+    function climb(a, b) {
+      if (ele[a] == null || ele[b] == null) return 0;
+      return Math.max(0, ele[b] - ele[a]);
+    }
+    function climbCost(a, b) { return climb(a, b) * CLIMB_S_PER_M; }
+
+    // Räumliches Gitter für Nachbarsuche
+    const CELL = 0.001; // ~75-110 m
+    const grid = new Map();
+    const gk = (x, y) => x + ':' + y;
+    nodes.forEach((c, i) => {
+      const k = gk(Math.floor(c[0] / CELL), Math.floor(c[1] / CELL));
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(i);
+    });
+    function near(c, r) {
+      const out = [], cx = Math.floor(c[0] / CELL), cy = Math.floor(c[1] / CELL);
+      const span = Math.ceil(r / 70);
+      for (let dx = -span; dx <= span; dx++) for (let dy = -span; dy <= span; dy++) {
+        const l = grid.get(gk(cx + dx, cy + dy));
+        if (l) for (const j of l) { const d = dist(c, nodes[j]); if (d <= r) out.push([j, d]); }
+      }
+      return out;
+    }
+
+    // Lücken schließen: kurze Geh-/Schiebe-Verbindungen zwischen verschiedenen Wegen
+    const isLiftEnd = new Set();
+    segs.forEach(s => { if (s.kind === 'lift') { isLiftEnd.add(s.nodeIds[0]); isLiftEnd.add(s.nodeIds[s.nodeIds.length - 1]); } });
+    // Pro Knoten nur zum jeweils nächsten Knoten jedes anderen Wegs verbinden (hält den Graphen klein)
+    for (let i = 0; i < nodes.length; i++) {
+      if (isOnlyLiftMiddle(i)) continue;
+      const r = isLiftEnd.has(i) ? LIFT_SNAP_M : SNAP_M;
+      const best = new Map(); // seg -> [j, d]
+      for (const [j, d] of near(nodes[i], r)) {
+        if (j === i || isOnlyLiftMiddle(j)) continue;
+        let shared = false;
+        for (const s of nodeSegs[i]) if (nodeSegs[j].has(s)) { shared = true; break; }
+        if (shared) continue;
+        for (const s of nodeSegs[j]) { const b = best.get(s); if (!b || d < b[1]) best.set(s, [j, d]); }
+      }
+      const done = new Set();
+      for (const [j, d] of best.values()) {
+        if (done.has(j)) continue; done.add(j);
+        add(i, j, { cost: 10 + d / WALK_SPEED + climbCost(i, j), kind: 'walk', len: d });
+        // Liftstationen haben den größeren Radius: auch den Weg zur Station anlegen
+        if (isLiftEnd.has(i) && d > SNAP_M) add(j, i, { cost: 10 + d / WALK_SPEED + climbCost(j, i), kind: 'walk', len: d });
+      }
+    }
+    function isOnlyLiftMiddle(n) {
+      for (const s of nodeSegs[n]) if (segs[s].kind !== 'lift') return false;
+      return !isLiftEnd.has(n);
+    }
+
+    return { nodes, ele, edges, segs, near };
+  }
+
+  function parseDuration(v) {
+    // "8" (Minuten), "00:08", "PT8M"
+    if (/^\d+(\.\d+)?$/.test(v)) return parseFloat(v) * 60;
+    let m = /^(\d+):(\d+)(?::(\d+))?$/.exec(v);
+    if (m) return m[3] ? (+m[1] * 3600 + +m[2] * 60 + +m[3]) : (+m[1] * 60 + +m[2]);
+    m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(v);
+    if (m) return (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0));
+    return null;
+  }
+
+  // Dijkstra mit Binär-Heap. maxDiff: höchste erlaubte Schwierigkeit.
+  function route(g, from, to, maxDiff) {
+    const n = g.nodes.length;
+    const distA = new Float64Array(n).fill(Infinity);
+    const prev = new Int32Array(n).fill(-1);
+    const prevE = new Array(n);
+    const heap = [];
+    const push = (d, v) => { heap.push([d, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    distA[from] = 0; push(0, from);
+    while (heap.length) {
+      const [d, v] = pop();
+      if (d > distA[v]) continue;
+      if (v === to) break;
+      for (const e of g.edges[v]) {
+        if (e.diff != null && (e.kind === 'piste') && e.diff > maxDiff) continue;
+        const nd = d + e.cost;
+        if (nd < distA[e.to]) { distA[e.to] = nd; prev[e.to] = v; prevE[e.to] = e; push(nd, e.to); }
+      }
+    }
+    if (!isFinite(distA[to])) return null;
+    const path = [], es = [];
+    for (let v = to; v !== -1; v = prev[v]) { path.push(v); if (prevE[v]) es.push(prevE[v]); }
+    path.reverse(); es.reverse();
+    return { time: distA[to], path, edges: es, steps: summarize(g, es) };
+  }
+
+  // Fasst Kanten zu Anweisungen zusammen ("Sessellift X", "Piste 12 rot" …)
+  function summarize(g, es) {
+    const steps = [];
+    for (const e of es) {
+      const s = e.seg != null ? g.segs[e.seg] : null;
+      const kind = e.kind;
+      const key = kind + ':' + (s ? (s.name || s.id) : '') + (e.down ? ':down' : '');
+      const last = steps[steps.length - 1];
+      if (last && last.key === key) { last.len += e.len; last.time += e.cost; continue; }
+      let label;
+      if (kind === 'lift') label = (LIFT_NAMES[s.liftType] || 'Lift') + (s.name ? ' ' + s.name : '') + (e.down ? ' (Talfahrt)' : '');
+      else if (kind === 'walk') label = 'Schieben/Gehen';
+      else if (kind === 'connection') label = 'Verbindungsweg' + (s.name ? ' ' + s.name : '');
+      else label = 'Piste' + (s.name ? ' ' + s.name : '');
+      steps.push({ key, kind, label, diff: kind === 'piste' ? s.diff : null, len: e.len, time: e.cost, segId: s ? s.id : null });
+    }
+    // sehr kurze Geh-Stücke weglassen
+    return steps.filter(st => !(st.kind === 'walk' && st.len < 25));
+  }
+
+  // Schwach zusammenhängende Komponenten, damit Klicks nicht auf isolierten Pistenschnipseln landen
+  function components(g) {
+    if (g._comp) return g._comp;
+    const n = g.nodes.length, comp = new Int32Array(n).fill(-1), und = Array.from({ length: n }, () => []);
+    g.edges.forEach((l, i) => l.forEach(e => { und[i].push(e.to); und[e.to].push(i); }));
+    const size = [];
+    for (let i = 0; i < n; i++) {
+      if (comp[i] !== -1 || und[i].length === 0) continue;
+      const id = size.length; let cnt = 0; const st = [i]; comp[i] = id;
+      while (st.length) { const v = st.pop(); cnt++; for (const w of und[v]) if (comp[w] === -1) { comp[w] = id; st.push(w); } }
+      size.push(cnt);
+    }
+    g._comp = { comp, size };
+    return g._comp;
+  }
+
+  // Nächster sinnvoller Knoten: bevorzugt das große zusammenhängende Netz
+  function nearestNode(g, c, maxR) {
+    const { comp, size } = components(g);
+    const big = j => comp[j] !== -1 && size[comp[j]] > 500;
+    let any = null;
+    for (const r of [50, 150, 400, maxR || 1500]) {
+      let best = null;
+      for (const [j, d] of g.near(c, r)) {
+        if (comp[j] === -1) continue;
+        if (!any || d < any[1]) any = [j, d];
+        if (big(j) && (!best || d < best[1])) best = [j, d];
+      }
+      if (best) return best;
+    }
+    return any;
+  }
+
+  const api = { extractSegments, buildGraph, route, nearestNode, dist, DIFF, LIFT_NAMES };
+  if (typeof module !== 'undefined') module.exports = api; else root.SkiGraph = api;
+})(this);

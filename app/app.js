@@ -67,14 +67,17 @@ async function loadData() {
 }
 
 function toGeoJSON(segs) {
-  return {
-    type: 'FeatureCollection',
-    features: segs.map((s, i) => ({
-      type: 'Feature', id: i,
-      properties: { i, kind: s.kind, diff: s.diff ?? -1, name: s.name || '', area: !!s.area },
-      geometry: { type: 'LineString', coordinates: s.coords }
-    }))
-  };
+  const features = [];
+  segs.forEach((s, i) => {
+    const props = { i, kind: s.kind, diff: s.diff ?? -1, name: s.name || '', area: !!s.area };
+    // Pistenflächen als Fläche, alles andere als Linie
+    features.push({ type: 'Feature', id: i, properties: props, geometry: s.area ? { type: 'Polygon', coordinates: [s.coords] } : { type: 'LineString', coordinates: s.coords } });
+    if (s.kind === 'lift') {
+      features.push({ type: 'Feature', properties: { i, kind: 'station' }, geometry: { type: 'Point', coordinates: s.coords[0] } });
+      features.push({ type: 'Feature', properties: { i, kind: 'station' }, geometry: { type: 'Point', coordinates: s.coords[s.coords.length - 1] } });
+    }
+  });
+  return { type: 'FeatureCollection', features };
 }
 const EMPTY = { type: 'FeatureCollection', features: [] };
 
@@ -89,17 +92,21 @@ map.on('load', async () => {
 
   map.addSource('ski', { type: 'geojson', data: toGeoJSON(segs) });
   const pisteColor = ['match', ['get', 'diff'], 0, COLORS[0], 1, COLORS[1], 2, COLORS[2], 3, COLORS[3], 4, COLORS[4], '#888'];
-  map.addLayer({ id: 'pistes', type: 'line', source: 'ski', filter: ['!=', ['get', 'kind'], 'lift'],
+  map.addLayer({ id: 'piste-areas', type: 'fill', source: 'ski', filter: ['==', ['geometry-type'], 'Polygon'],
+    paint: { 'fill-color': pisteColor, 'fill-opacity': 0.18 } });
+  map.addLayer({ id: 'pistes', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift']],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 13, 3, 16, 6], 'line-opacity': ['case', ['get', 'area'], 0.35, 0.9] } });
-  map.addLayer({ id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
+    paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 13, 3, 16, 6], 'line-opacity': 0.95 } });
+  map.addLayer({ id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
     paint: { 'line-color': '#111', 'line-width': 1, 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'lifts', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
     paint: { 'line-color': '#3c4043', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 15, 3] } });
+  map.addLayer({ id: 'stations', type: 'circle', source: 'ski', filter: ['==', ['get', 'kind'], 'station'], minzoom: 12,
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 5], 'circle-color': '#fff', 'circle-stroke-color': '#3c4043', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'lift-names', type: 'symbol', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'], minzoom: 12.5,
     layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 12, 'text-font': ['Open Sans Semibold'] },
     paint: { 'text-color': '#202124', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
-  map.addLayer({ id: 'piste-names', type: 'symbol', source: 'ski', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'area']], ['!=', ['get', 'name'], '']], minzoom: 14,
+  map.addLayer({ id: 'piste-names', type: 'symbol', source: 'ski', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'name'], '']], minzoom: 14,
     layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Open Sans Semibold'] },
     paint: { 'text-color': pisteColor, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
 
@@ -180,9 +187,11 @@ async function remoteSearch(v) {
 }
 
 let shown = [], suggestOpen = false;
+function syncMode() { document.body.className = document.body.className.replace(/\bmode-\w+/g, '').trim() + ' mode-' + state.mode; }
 function renderSuggest() {
   const ul = $('suggest');
-  if (!suggestOpen) { ul.classList.add('hidden'); return; }
+  syncMode();
+  if (!suggestOpen) { ul.classList.add('hidden'); document.body.classList.remove('sugg'); return; }
   const v = q.value.trim();
   shown = [];
   let html = '';
@@ -195,7 +204,7 @@ function renderSuggest() {
   } else {
     const loc = SkiSearch.searchLocal(INDEX, v, 8);
     const seen = new Set(loc.map(x => SkiSearch.norm(x.name)));
-    const rem = remote.filter(r => SkiSearch.norm(lastQ) === SkiSearch.norm(v) && !seen.has(SkiSearch.norm(r.name)));
+    const rem = remote.filter(r => (r._chip || SkiSearch.norm(lastQ) === SkiSearch.norm(v)) && !seen.has(SkiSearch.norm(r.name)));
     shown.push(...loc, ...rem.slice(0, 10));
   }
   shown.forEach((it, i) => {
@@ -204,6 +213,7 @@ function renderSuggest() {
   if (v && !shown.length) html += '<li class="hdr">Nichts gefunden</li>';
   ul.innerHTML = html;
   ul.classList.toggle('hidden', !html);
+  document.body.classList.toggle('sugg', !!html);
   ul.querySelectorAll('li[data-i]').forEach(li => li.onclick = () => choose(shown[+li.dataset.i]));
 }
 
@@ -220,6 +230,13 @@ function choose(it) {
   showPlace(it);
 }
 
+document.querySelectorAll('.chip').forEach(ch => ch.onclick = async () => {
+  q.value = ch.textContent.replace(/^\S+\s/, ''); suggestOpen = true; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
+  remote = []; lastQ = ch.dataset.q; renderSuggest();
+  try { remote = await SkiSearch.searchRemote(ch.dataset.q); lastQ = q.value; remote.forEach(r => r._chip = true); } catch (e) { toast('Suche nicht erreichbar (offline?)'); }
+  renderSuggest();
+});
+
 // ---------- Ort ----------
 function showPlace(p) {
   state.mode = 'place'; state.place = p;
@@ -227,7 +244,8 @@ function showPlace(p) {
   setMarker('goal', p.coord); setMarker('start', null); clearRoute();
   map.easeTo({ center: p.coord, zoom: Math.max(map.getZoom(), 14), duration: 700 });
   sheet(`<h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div>
-    <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button></div>`);
+    <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}</div>`);
+  if ($('aTop')) $('aTop').onclick = () => { state.to = { name: p.name + ' Bergstation', sub: 'Bergstation', icon: '🚡', coord: p.seg.coords[p.seg.coords.length - 1] }; state.from = null; computeRoute(); };
   $('aRoute').onclick = () => { state.to = p; state.from = null; computeRoute(); };
   $('aStart').onclick = () => { state.from = p; state.to = null; state.mode = 'pick'; state.pick = 'to'; showDirUi(); openPick('to'); };
 }
@@ -297,7 +315,7 @@ function renderRoute(fit) {
 function clearRoute() { if (map.getSource('route')) { map.getSource('route').setData(EMPTY); map.getSource('alts').setData(EMPTY); } state.alts = []; }
 
 // ---------- Kopfbereich ----------
-function showDirUi() {
+function showDirUi() { syncMode();
   const inDir = state.mode === 'dir' || (state.mode === 'pick' && !$('dirhead').classList.contains('hidden') && state.pickOnMap);
   $('dirhead').classList.toggle('hidden', !(state.mode === 'dir' || state.pickOnMap));
   $('searchbar').classList.toggle('hidden', state.mode === 'dir' || !!state.pickOnMap);
@@ -350,7 +368,7 @@ function toBrowse() {
 // ---------- Tippen / lange drücken auf die Karte ----------
 function featureAt(pt) {
   const box = [[pt.x - 10, pt.y - 10], [pt.x + 10, pt.y + 10]];
-  const f = map.queryRenderedFeatures(box, { layers: ['lifts', 'pistes'] });
+  const f = map.queryRenderedFeatures(box, { layers: ['lifts', 'pistes', 'piste-areas'] }).filter(x => x.properties.kind !== 'station');
   return f.find(x => x.properties.kind === 'lift') || f.find(x => x.properties.name) || f[0];
 }
 function placeFromFeature(f, lngLat) {
@@ -358,7 +376,7 @@ function placeFromFeature(f, lngLat) {
   const name = s.name || (s.kind === 'lift' ? SkiGraph.LIFT_NAMES[s.liftType] : 'Piste ohne Namen');
   const sub = s.kind === 'lift' ? (SkiGraph.LIFT_NAMES[s.liftType] || 'Lift') : `Piste · ${DIFF_TXT[s.diff]}`;
   const coord = s.kind === 'lift' ? s.coords[0] : [lngLat.lng, lngLat.lat];
-  return { name, sub: s.kind === 'lift' ? sub + ' · Talstation' : sub, icon: s.kind === 'lift' ? '🚡' : '⛷️', coord };
+  return { name, sub: s.kind === 'lift' ? sub + ' · Talstation' : sub, icon: s.kind === 'lift' ? '🚡' : '⛷️', coord, seg: s };
 }
 function droppedPin(lngLat) { return { name: 'Markierter Ort', sub: `${lngLat.lat.toFixed(5)}, ${lngLat.lng.toFixed(5)}`, icon: '📍', coord: [lngLat.lng, lngLat.lat] }; }
 
@@ -383,11 +401,14 @@ map.on('touchstart', e => { if (e.originalEvent.touches.length !== 1) return; co
 map.on('contextmenu', e => { if (state.mode !== 'dir') showPlace(droppedPin(e.lngLat)); });
 
 // ---------- Blatt unten ----------
-function sheet(html) { $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden'); $('sheetBody').scrollTop = 0; adjustFabs(); }
-function hideSheet() { $('sheet').classList.add('hidden'); adjustFabs(); }
+function sheet(html) { syncMode(); $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden'); $('sheetBody').scrollTop = 0; adjustFabs(); }
+function hideSheet() { syncMode(); $('sheet').classList.add('hidden'); adjustFabs(); }
 function adjustFabs() { const s = $('sheet'); $('fabs').style.bottom = (s.classList.contains('hidden') ? 24 : s.offsetHeight + 12) + 'px'; }
 new ResizeObserver(adjustFabs).observe($('sheet'));
 document.querySelector('.grip').onclick = () => { $('sheet').classList.toggle('expanded'); };
 
 let toastT = null;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), 3500); }
+
+// Offline-Fähigkeit (App + Daten + angesehene Karte)
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

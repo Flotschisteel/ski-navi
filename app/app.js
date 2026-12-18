@@ -31,7 +31,7 @@ map.on('styleimagemissing', e => { if (e.id === 'peak' && !map.hasImage('peak'))
 // Marker kleben sonst an alter Geländehöhe, wenn DEM-Kacheln nach der Bewegung nachladen
 const MARKERS = new Set();
 { const P = maplibregl.Marker.prototype, add = P.addTo, rem = P.remove;
-  P.addTo = function (m) { MARKERS.add(this); return add.call(this, m); };
+  P.addTo = function (m) { const r = add.call(this, m); MARKERS.add(this); return r; }; // addTo ruft intern remove() auf → erst danach merken
   P.remove = function () { MARKERS.delete(this); return rem.call(this); }; }
 let mkT = 0;
 const refreshMarkers = () => { clearTimeout(mkT); mkT = setTimeout(() => MARKERS.forEach(m => { try { m.setLngLat(m.getLngLat()); } catch (e) {} }), 60); };

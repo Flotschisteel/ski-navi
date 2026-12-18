@@ -54,6 +54,8 @@ function set3d(on) {
   localStorage.setItem('skinavi.3d', on ? '1' : '0');
 }
 $('btn3d').onclick = () => set3d(!is3d);
+// MapLibre 4: nach abgebrochenen Kamerafahrten bleibt die Geländehöhe manchmal eingefroren → Kamera im Berg, Karte weiß
+map.on('moveend', () => { setTimeout(() => { if (map._elevationFreeze && !map.isMoving()) { map._elevationFreeze = false; map.triggerRepaint(); } }, 50); });
 // Höhendaten nicht erreichbar (z. B. kein Netz): automatisch auf 2D, damit die Karte sichtbar bleibt
 let demErrors = 0;
 map.on('error', e => {
@@ -204,7 +206,7 @@ function renderSuggest() {
   } else {
     const loc = SkiSearch.searchLocal(INDEX, v, 8);
     // Treffer aus OSM nur weglassen, wenn derselbe Name schon lokal ganz in der Nähe vorkommt
-    const dup = r => loc.some(l => SkiSearch.norm(l.name) === SkiSearch.norm(r.name) && SkiGraph.dist(l.coord, r.coord) < 300);
+    const dup = r => loc.some(l => l.kind === 'lift' && SkiSearch.norm(l.name) === SkiSearch.norm(r.name) && SkiGraph.dist(l.coord, r.coord) < 300);
     const rem = remote.filter(r => (r._chip || SkiSearch.norm(lastQ) === SkiSearch.norm(v)) && !dup(r));
     shown.push(...loc, ...rem.slice(0, 10));
   }

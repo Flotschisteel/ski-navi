@@ -73,11 +73,16 @@ const Nav = (() => {
     steps = route.steps.map((s, i) => Object.assign({}, s, { startDist: i === 0 ? 0 : edgeStart[s.e0] ?? 0 }));
     steps.forEach((s, i) => { s.endDist = i + 1 < steps.length ? steps[i + 1].startDist : total; });
 
+    map.stop();
     document.body.classList.add('navigating');
     $('nav').classList.remove('hidden'); $('navRecenter').classList.add('hidden');
     $('navMute').textContent = muted ? '🔇' : '🔊';
     map.getSource('alts').setData({ type: 'FeatureCollection', features: [] });
-    if (!marker) { const el = document.createElement('div'); el.className = 'nav-me'; marker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }); }
+    if (!marker) {
+      const el = document.createElement('div'); el.className = 'nav-me';
+      el.innerHTML = '<svg viewBox="0 0 48 48" width="48" height="48"><circle cx="24" cy="24" r="21" fill="#fff" opacity=".95"/><path d="M24 7 L37 37 L24 30 L11 37 Z" fill="#1a73e8" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+      marker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'viewport' });
+    }
     marker.setLngLat(line[0]).addTo(map);
     if (typeof meMarker !== 'undefined' && meMarker) meMarker.getElement().style.display = 'none';
     if (!is3d) set3d(true);
@@ -158,6 +163,8 @@ const Nav = (() => {
     const step = () => {
       camRaf = null;
       if (!active || !tracking || !camTarget) return;
+      // MapLibre 4 lässt nach abgebrochenen Animationen die Geländehöhe eingefroren → Kamera landet im Berg
+      if (map._elevationFreeze) map._elevationFreeze = false;
       const c = map.getCenter(), t = camTarget, f = 0.12;
       const nb = map.getBearing() + angDiff(map.getBearing(), t.bearing) * f;
       map.jumpTo({ center: [c.lng + (t.center[0] - c.lng) * f, c.lat + (t.center[1] - c.lat) * f], bearing: nb, pitch: map.getPitch() + (t.pitch - map.getPitch()) * f, zoom: map.getZoom() + (t.zoom - map.getZoom()) * f });

@@ -175,13 +175,13 @@ function liftCables(segs) {
     const H = s.liftType === 'drag_lift' || s.liftType === 't-bar' || s.liftType === 'j-bar' || s.liftType === 'platter' || s.liftType === 'rope_tow' || s.liftType === 'magic_carpet' ? 6 : big ? 28 : 16;
     let walked = 0, nextPylon = 0;
     for (let i = 1; i < s.coords.length; i++) {
-      const A = s.coords[i - 1], B = s.coords[i], L = SkiGraph.dist(A, B), n = Math.max(1, Math.ceil(L / 30));
+      const A = s.coords[i - 1], B = s.coords[i], L = SkiGraph.dist(A, B), n = Math.max(1, Math.ceil(L / 15));
       for (let k = 0; k < n; k++) {
         const t0 = k / n, t1 = (k + 1) / n;
         const a = [A[0] + (B[0] - A[0]) * t0, A[1] + (B[1] - A[1]) * t0], b = [A[0] + (B[0] - A[0]) * t1, A[1] + (B[1] - A[1]) * t1];
-        box(a, b, big ? 3 : 2, { t: 'c', s: si, b: H, h: H + (big ? 3 : 1.6) });
+        box(a, b, big ? 1.4 : 0.9, { t: 'c', s: si, b: H, h: H + (big ? 1.4 : 0.9) });
         walked += L / n;
-        if (walked >= nextPylon) { box(a, [a[0] + 0.00002, a[1]], 2.2, { t: 'p', s: si, h: H }); nextPylon = walked + (big ? 250 : 120); }
+        if (walked >= nextPylon) { box(a, [a[0] + 0.000014, a[1]], 1.2, { t: 'p', s: si, h: H }); nextPylon = walked + (big ? 250 : 120); }
       }
     }
   });

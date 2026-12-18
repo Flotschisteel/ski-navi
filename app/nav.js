@@ -304,7 +304,7 @@ const Nav = (() => {
     map.setPaintProperty('pistes', 'line-opacity', on ? 0.4 : 0.95);
     map.setPaintProperty('lifts', 'line-opacity', on ? 0.2 : 0.45);
     map.setPaintProperty('piste-areas', 'fill-opacity', on ? 0.08 : 0.18);
-    if (map.getLayer('poi')) map.setLayoutProperty('poi', 'visibility', 'visible');
+    if (map.getLayer('lift-cables')) map.setPaintProperty('lift-cables', 'fill-extrusion-opacity', on ? 0.55 : 0.95);
   }
 
   function stop() {

@@ -219,7 +219,7 @@ const Nav = (() => {
       k = nk;
       if (cur.diff === 4) {
         const rk = cur.risk;
-        say(`Achtung: ${target(cur)} ist nicht gesichert.${rk ? ` Lawinenwarnstufe ${rk.level}, Gefahr ${['gering', 'mäßig', 'erhöht', 'hoch'][rk.cls]}.` : ''} Nur bei sicheren Verhältnissen fahren.`);
+        say(`Achtung: ${target(cur)}, nicht präpariert${rk ? `, steilste Stelle ${rk.slope} Grad` : ''}. Nur fahren, wenn sie geöffnet ist.`);
       } else if (nk > 0) {
         if (cur.kind === 'lift') say(`${cur.label}. Fahrzeit ${fmtMin(cur.time).replace('min', 'Minuten')}. Danach ${instr(next).say}.`);
         else if (next.type !== 'end' && toNext > ANNOUNCE_M) say(`${target(cur)}. In ${roundDist(toNext)} ${instr(next).say}.`);

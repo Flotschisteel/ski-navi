@@ -384,7 +384,7 @@ async function showAvSheet() {
   sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? 'Lawinenwarndienste Tirol & Vorarlberg' + (until ? ` · gültig bis ${until.toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '') : 'Lawinenbericht gerade nicht erreichbar'}</div>
     <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button><button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button></div>
     ${rows ? `<ul class="avl">${rows}</ul>` : ''}
-    <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Gefahr pro Hang = Warnstufe × Hangneigung × Ausrichtung/Höhe (vereinfachte Reduktionsmethode). Geöffnete Pisten sichert der Pistendienst; die Einstufung gilt fürs freie Gelände und für Skirouten. Vor Ort zählen Sperren und Lawinenwarnlampen.
+    <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Gefahr pro Hang = Warnstufe × Hangneigung × Ausrichtung/Höhe (vereinfachte Reduktionsmethode). Geöffnete Pisten und Skirouten sichert der Pistendienst; die Einstufung gilt fürs freie Gelände. Vor Ort zählen Sperren und Lawinenwarnlampen.
     <br><a href="https://avalanche.report" target="_blank" rel="noopener">avalanche.report</a> · <a href="https://lawinen-warnung.eu" target="_blank" rel="noopener">lawinen-warnung.eu</a></div>`);
   document.querySelectorAll('.segb').forEach(b => b.onclick = async () => {
     const m = b.dataset.m;
@@ -414,7 +414,7 @@ async function slopeInfo(p) {
   const rk = SkiTerrain.risk(pr.c, pr);
   const free = p.seg.diff === 4;
   const html = `<ul class="info"><li><span>📐</span><span>Steilste Stelle <b>${pr.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[pr.asp]} · ${pr.ele.toLocaleString('de-AT')} m<br><span class="muted">Durchschnitt ${pr.avg}°</span></span></li>
-    ${rk ? `<li><span>🏔️</span><span>Lawinenwarnstufe <b>${rk.level} (${SkiTerrain.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}<br>${free ? `Gefahr am steilsten Punkt: <b style="color:${SkiTerrain.RISK_COL[rk.cls]}">${SkiTerrain.RISK_DE[rk.cls]}</b> (Skiroute, nicht gesichert)` : '<span class="muted">Geöffnete Piste: vom Pistendienst gesichert</span>'}</span></li>` : ''}</ul>`;
+    ${rk ? `<li><span>🏔️</span><span>Lawinenwarnstufe <b>${rk.level} (${SkiTerrain.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}<br><span class="muted">${free ? 'Skiroute: markiert und gesichert, aber nicht präpariert.' : 'Geöffnete Piste: vom Pistendienst gesichert.'} Gilt nur bei Öffnung.</span><br>Freies Gelände so steil daneben: <b style="color:${SkiTerrain.RISK_COL[rk.cls]}">Gefahr ${SkiTerrain.RISK_DE[rk.cls]}</b></span></li>` : ''}</ul>`;
   const el = document.createElement('div'); el.innerHTML = html; $('sheetBody').appendChild(el);
 }
 // Skirouten einer Route bewerten (Warnung in Routenwahl und Navigation)
@@ -479,13 +479,13 @@ function renderRoute(fit) {
   const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}" data-i="${i}">
       <div class="time">${fmtMin(a.route.time)}</div>
       <div class="lbl">${esc(a.labels.join(' · '))}</div>
-      <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]}` : ''} · ${a.lifts} Lifte</div>${a.avRisk && a.avRisk.cls >= 2 ? `<div class="avwarn" style="color:${SkiTerrain.RISK_COL[a.avRisk.cls]}">⚠ Lawinengefahr ${SkiTerrain.RISK_DE[a.avRisk.cls]}</div>` : ''}</button>`).join('');
+      <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]}` : ''} · ${a.lifts} Lifte</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
   const r = cur.route;
   const len = r.edges.filter(e => e.kind !== 'lift').reduce((s, e) => s + e.len, 0);
   const steps = r.steps.map(s => {
     const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : `d${s.diff ?? 1}`;
     const ic = s.kind === 'lift' ? '↑' : s.kind === 'walk' ? '🚶' : '↘';
-    const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Ungesichert · Lawinenstufe ${s.risk.level} · steilste Stelle ${s.risk.slope}° · Gefahr ${SkiTerrain.RISK_DE[s.risk.cls]}</div>` : '';
+    const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Skiroute: markiert und gesichert, nicht präpariert · steilste Stelle ${s.risk.slope}° · Lawinenstufe ${s.risk.level}</div>` : '';
     return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div>${rw}</span></li>`;
   }).join('');
   sheet(`<div class="actions" style="margin:2px 0 8px"><button class="btn primary" id="aGo">▲ Starten</button><button class="btn" id="aSim">Vorschau</button></div>

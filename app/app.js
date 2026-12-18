@@ -22,34 +22,12 @@ const state = {
 // ---------- Karte ----------
 const map = new maplibregl.Map({
   container: 'map',
-  style: {
-    version: 8,
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
-    sources: {
-      topo: {
-        type: 'raster', tileSize: 256, maxzoom: 17,
-        tiles: ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://b.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://c.tile.opentopomap.org/{z}/{x}/{y}.png'],
-        attribution: '© OpenStreetMap-Mitwirkende, SRTM | OpenTopoMap (CC-BY-SA) | Pisten: OpenSkiMap'
-      },
-      dem: {
-        type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14,
-        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-        attribution: 'Höhen: Mapzen/AWS Terrain Tiles'
-      },
-      hill: { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 13, tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'] }
-    },
-    // Winterlook: Karte entsättigt und aufgehellt (Schnee), Relief mit bläulichen Schatten
-    layers: [
-      { id: 'snowbase', type: 'background', paint: { 'background-color': '#f4f8fc' } },
-      { id: 'topo', type: 'raster', source: 'topo', paint: { 'raster-saturation': -0.95, 'raster-brightness-min': 0.34, 'raster-contrast': -0.05, 'raster-opacity': 0.92 } },
-      { id: 'relief', type: 'hillshade', source: 'hill', paint: { 'hillshade-shadow-color': '#2f4f7a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5b7fa8', 'hillshade-exaggeration': 0.55, 'hillshade-illumination-direction': 315 } }
-    ],
-    sky: { 'sky-color': '#5aa2e6', 'horizon-color': '#e9f3ff', 'fog-color': '#f1f6fc', 'sky-horizon-blend': 0.55, 'horizon-fog-blend': 0.55, 'fog-ground-blend': 0.92 }
-  },
+  style: BASEMAP_STYLE,
   center: [10.2, 47.17], zoom: 11.3, pitch: 55, bearing: -15, maxPitch: 80,
   attributionControl: { compact: true }
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+map.on('styleimagemissing', e => { if (e.id === 'peak' && !map.hasImage('peak')) addPeakIcon(map); });
 
 let is3d = true;
 function set3d(on) {
@@ -92,7 +70,7 @@ const EMPTY = { type: 'FeatureCollection', features: [] };
 map.on('load', async () => {
   set3d(localStorage.getItem('skinavi.3d') !== '0');
   let osm;
-  try { osm = await loadData(); } catch (e) { toast('Daten konnten nicht geladen werden: ' + e.message); return; }
+  try { osm = await loadData(); } catch (e) { $('splash').classList.add('done'); toast('Daten konnten nicht geladen werden: ' + e.message); return; }
   const segs = SkiGraph.extractSegments(osm);
   G = SkiGraph.buildGraph(segs);
   G.LIFT_NAMES = SkiGraph.LIFT_NAMES;
@@ -122,10 +100,10 @@ map.on('load', async () => {
   map.addLayer({ id: 'stations', type: 'circle', source: 'ski', filter: ['==', ['get', 'kind'], 'station'], minzoom: 12,
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 5], 'circle-color': '#fff', 'circle-stroke-color': '#3c4043', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'lift-names', type: 'symbol', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'], minzoom: 12.5,
-    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 12, 'text-font': ['Open Sans Semibold'] },
+    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 12, 'text-font': FONT.b },
     paint: { 'text-color': '#202124', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
   map.addLayer({ id: 'piste-names', type: 'symbol', source: 'ski', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'name'], '']], minzoom: 14,
-    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Open Sans Semibold'] },
+    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': FONT.b },
     paint: { 'text-color': pisteColor, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
 
   map.addSource('alts', { type: 'geojson', data: EMPTY });
@@ -142,6 +120,9 @@ map.on('load', async () => {
   map.jumpTo({ pitch: 0, bearing: 0 });
   map.fitBounds(bb, { padding: 20, duration: 0 });
   if (is3d) map.jumpTo({ pitch: 50, bearing: -15, zoom: map.getZoom() + 0.9 });
+  // Beschriftungen (Orte, Gipfel) über Pisten und Lifte legen
+  LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
+  map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 6000);
   startGps();
   SkiTerrain.loadAvalanche().then(ok => { if (ok) updateAvBtn(); }).catch(() => {});
   refreshWx(); setInterval(refreshWx, 15 * 60e3);
@@ -325,7 +306,7 @@ function renderSuggest() {
     shown.push(...loc, ...rem.slice(0, 10));
   }
   shown.forEach((it, i) => {
-    html += `<li data-i="${i}"><span class="ic">${it.icon}</span><span><div class="t">${esc(it.name)}</div><div class="s">${esc(it.sub || '')}</div></span></li>`;
+    html += `<li data-i="${i}"><span class="ic k-${EMO[it.icon] || 'pin'}">${ico(it.icon)}</span><span><div class="t">${esc(it.name)}</div><div class="s">${esc(it.sub || '')}</div></span></li>`;
   });
   if (v && !shown.length) html += '<li class="hdr">Nichts gefunden</li>';
   ul.innerHTML = html;
@@ -347,8 +328,10 @@ function choose(it) {
   showPlace(it);
 }
 
+document.querySelectorAll('.chip[data-q]').forEach(ch => { const [e, ...rest] = ch.textContent.trim().split(' '); ch.dataset.label = rest.join(' '); ch.innerHTML = ico(e) + '<span>' + rest.join(' ') + '</span>'; });
+$('btnLocate').innerHTML = ico('locate');
 document.querySelectorAll('.chip[data-q]').forEach(ch => ch.onclick = async () => {
-  q.value = ch.textContent.replace(/^\S+\s/, ''); suggestOpen = true; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
+  q.value = ch.dataset.label; suggestOpen = true; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
   remote = []; lastQ = ch.dataset.q; renderSuggest();
   try { remote = await SkiSearch.searchRemote(ch.dataset.q); lastQ = q.value; remote.forEach(r => r._chip = true); } catch (e) { toast('Suche nicht erreichbar (offline?)'); }
   renderSuggest();
@@ -361,7 +344,7 @@ function showPlace(p) {
   setMarker('goal', p.coord); setMarker('start', null); clearRoute();
   map.easeTo({ center: p.coord, zoom: Math.max(map.getZoom(), 14), duration: 700 });
   const pd = p.poi || (p.kind === 'poi-local' && p.poi);
-  sheet(`<div class="ptitle"><span class="pic">${p.icon || '📍'}</span><div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div></div></div>
+  sheet(`<div class="ptitle"><span class="pic k-${EMO[p.icon] || 'pin'}">${ico(p.icon || '📍')}</span><div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div></div></div>
     <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}</div>
     ${pd ? SkiPOI.detailsHtml(pd) : ''}`);
   if (p.seg && p.seg.kind !== 'lift') slopeInfo(p);
@@ -441,8 +424,8 @@ async function slopeInfo(p) {
   if (!pr) return;
   const rk = SkiTerrain.risk(pr.c, pr);
   const free = p.seg.diff === 4;
-  const html = `<ul class="info"><li><span>📐</span><span>Steilste Stelle <b>${pr.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[pr.asp]} · ${pr.ele.toLocaleString('de-AT')} m<br><span class="muted">Durchschnitt ${pr.avg}°</span></span></li>
-    ${rk ? `<li><span>🏔️</span><span>Lawinenwarnstufe <b>${rk.level} (${SkiTerrain.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}<br><span class="muted">${free ? 'Skiroute: markiert und gesichert, aber nicht präpariert.' : 'Geöffnete Piste: vom Pistendienst gesichert.'} Gilt nur bei Öffnung.</span><br>Freies Gelände so steil daneben: <b style="color:${SkiTerrain.RISK_COL[rk.cls]}">Gefahr ${SkiTerrain.RISK_DE[rk.cls]}</b></span></li>` : ''}</ul>`;
+  const html = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Steilste Stelle <b>${pr.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[pr.asp]} · ${pr.ele.toLocaleString('de-AT')} m<br><span class="muted">Durchschnitt ${pr.avg}°</span></span></li>
+    ${rk ? `<li><span class="li">${ico('mountain')}</span><span>Lawinenwarnstufe <b>${rk.level} (${SkiTerrain.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}<br><span class="muted">${free ? 'Skiroute: markiert und gesichert, aber nicht präpariert.' : 'Geöffnete Piste: vom Pistendienst gesichert.'} Gilt nur bei Öffnung.</span><br>Freies Gelände so steil daneben: <b style="color:${SkiTerrain.RISK_COL[rk.cls]}">Gefahr ${SkiTerrain.RISK_DE[rk.cls]}</b></span></li>` : ''}</ul>`;
   const el = document.createElement('div'); el.innerHTML = html; $('sheetBody').appendChild(el);
 }
 // Skirouten einer Route bewerten (Warnung in Routenwahl und Navigation)
@@ -542,7 +525,7 @@ function renderRoute(fit) {
   const len = r.edges.filter(e => e.kind !== 'lift').reduce((s, e) => s + e.len, 0);
   const steps = r.steps.map(s => {
     const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : `d${s.diff ?? 1}`;
-    const ic = s.kind === 'lift' ? '↑' : s.kind === 'walk' ? '🚶' : '↘';
+    const ic = ico(s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : 'ski');
     const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Skiroute: markiert und gesichert, nicht präpariert · steilste Stelle ${s.risk.slope}° · Lawinenstufe ${s.risk.level}</div>` : '';
     return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div>${rw}</span></li>`;
   }).join('');

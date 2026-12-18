@@ -1,8 +1,8 @@
 // SkiNavi Service Worker: App + Pistendaten offline, angesehene Kartenkacheln zwischenspeichern
-const VERSION = 'v13';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'graph.js', 'search.js', 'poi.js', 'terrain.js', 'weather.js', 'data/poi.json', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'data/arlberg.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
-const TILE_HOSTS = /(tile\.opentopomap\.org|elevation-tiles-prod|demotiles\.maplibre\.org)/;
-const MAX_TILES = 4000;
+const VERSION = 'v14';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'graph.js', 'search.js', 'poi.js', 'terrain.js', 'weather.js', 'basemap.js', 'icons.js', 'data/poi.json', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'data/arlberg.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
+const TILE_HOSTS = /(elevation-tiles-prod\/terrarium|tiles\.openfreemap\.org\/(planet\/\d|fonts))/;
+const MAX_TILES = 6000;
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open('shell-' + VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   // Kartenkacheln: erst Cache, sonst Netz (und merken)
-  if (TILE_HOSTS.test(url.host)) {
+  if (TILE_HOSTS.test(url.href)) {
     e.respondWith(caches.open('tiles').then(async c => {
       const hit = await c.match(e.request);
       if (hit) return hit;

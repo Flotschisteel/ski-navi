@@ -2,16 +2,16 @@
 // SkiNavi: Hütten, Restaurants, Skischulen usw. auf der Karte (Daten: OpenStreetMap) + eigene Sterne-Bewertung
 const SkiPOI = (() => {
   const CAT = {
-    hut:        { ic: '🛖', t: 'Hütte · Bergrestaurant', c: '#8d4f1f', z: 11.5 },
-    restaurant: { ic: '🍽️', t: 'Restaurant', c: '#e8710a', z: 13 },
-    fast_food:  { ic: '🍔', t: 'Imbiss · SB-Restaurant', c: '#e8710a', z: 13 },
-    cafe:       { ic: '☕', t: 'Café', c: '#a0522d', z: 13 },
-    bar:        { ic: '🍸', t: 'Bar · Après-Ski', c: '#c2185b', z: 13 },
-    pub:        { ic: '🍺', t: 'Lokal · Après-Ski', c: '#c2185b', z: 13 },
-    ski_school: { ic: '🎿', t: 'Skischule', c: '#1a73e8', z: 12.5 },
-    sports:     { ic: '⛷️', t: 'Sportgeschäft · Skiverleih', c: '#1a73e8', z: 14 },
-    parking:    { ic: '🅿️', t: 'Parkplatz', c: '#1a56db', z: 13.5 },
-    toilets:    { ic: '🚻', t: 'WC', c: '#5f6368', z: 14.5 }
+    hut:        { ic: '🛖', i: 'hut', t: 'Hütte · Bergrestaurant', c: '#b4532a', z: 11.5 },
+    restaurant: { ic: '🍽️', i: 'food', t: 'Restaurant', c: '#e0762b', z: 13 },
+    fast_food:  { ic: '🍔', i: 'food', t: 'Imbiss · SB-Restaurant', c: '#e0762b', z: 13 },
+    cafe:       { ic: '☕', i: 'cafe', t: 'Café', c: '#9a6a44', z: 13 },
+    bar:        { ic: '🍸', i: 'bar', t: 'Bar · Après-Ski', c: '#c2185b', z: 13 },
+    pub:        { ic: '🍺', i: 'beer', t: 'Lokal · Après-Ski', c: '#c2185b', z: 13 },
+    ski_school: { ic: '🎿', i: 'school', t: 'Skischule', c: '#1565d8', z: 12.5 },
+    sports:     { ic: '🛒', i: 'shop', t: 'Sportgeschäft · Skiverleih', c: '#3f51b5', z: 14 },
+    parking:    { ic: '🅿️', i: 'parking', t: 'Parkplatz', c: '#2b6fe0', z: 13.5 },
+    toilets:    { ic: '🚻', i: 'wc', t: 'WC', c: '#607089', z: 14.5 }
   };
   const HUT_RE = /h[üu]tte|alm\b|alpe\b|alm$|alpe$|stub|berg|panorama|bodenalpe|sb[- ]|restaurant (galzig|gampen|rendl)|valluga|sonnenkopf|himmeleck/i;
   function catOf(o) {
@@ -30,15 +30,7 @@ const SkiPOI = (() => {
   }
 
   // Symbol je Kategorie: weißer Kreis mit farbigem Rand und Emoji (auf Canvas gezeichnet, keine Fremd-Icons)
-  function icon(cat) {
-    const s = 2, W = 34 * s, cv = document.createElement('canvas'); cv.width = cv.height = W;
-    const x = cv.getContext('2d');
-    x.beginPath(); x.arc(W / 2, W / 2, W / 2 - 3 * s, 0, 7); x.fillStyle = '#fff'; x.shadowColor = '#0006'; x.shadowBlur = 3 * s; x.fill();
-    x.shadowBlur = 0; x.lineWidth = 2.5 * s; x.strokeStyle = CAT[cat].c; x.stroke();
-    x.font = `${17 * s}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText(CAT[cat].ic, W / 2, W / 2 + 1.5 * s);
-    return { width: W, height: W, data: x.getImageData(0, 0, W, W).data };
-  }
+  function icon(cat) { return mapIcon(CAT[cat].i, CAT[cat].c, cat === 'hut' ? 34 : 28); }
 
   function addToMap(map, list) {
     pois = list.map(o => Object.assign({}, o, { cat: catOf(o) })).filter(o => o.cat && (o.n || o.cat === 'toilets' || o.cat === 'parking'));
@@ -47,10 +39,10 @@ const SkiPOI = (() => {
     map.addLayer({ id: 'poi', type: 'symbol', source: 'poi', minzoom: 11.5,
       filter: ['>=', ['zoom'], ['get', 'z']],
       layout: {
-        'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, ['case', ['==', ['get', 'cat'], 'hut'], 1.0, 0.7], 16, ['case', ['==', ['get', 'cat'], 'hut'], 1.3, 0.95]],
+        'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 1.05],
         'icon-allow-overlap': false, 'symbol-sort-key': ['match', ['get', 'cat'], 'hut', 0, 'ski_school', 1, 2],
         'text-field': ['get', 'name'],
-        'text-font': ['Open Sans Semibold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 16, 13],
+        'text-font': FONT.b, 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 16, 13],
         'text-offset': [0, 1.25], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 9
       },
       paint: { 'text-color': ['case', ['==', ['get', 'cat'], 'hut'], '#5a2d0c', '#3b2a1a'], 'text-halo-color': '#fff', 'text-halo-width': 2 } });
@@ -101,8 +93,8 @@ const SkiPOI = (() => {
     if (o.website) rows.push(['🌐', `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>`]);
     const stars = [1, 2, 3, 4, 5].map(n => `<button class="star ${n <= r ? 'on' : ''}" data-n="${n}" aria-label="${n} Sterne">★</button>`).join('');
     const gq = encodeURIComponent(o.n + ' ' + (o['addr:city'] || 'Arlberg'));
-    return `<a class="gbtn" href="https://www.google.com/maps/search/?api=1&query=${gq}" target="_blank" rel="noopener"><span class="gstar">★</span><span><b>Bewertungen auf Google</b><br><span class="muted small">Sterne, Fotos und Rezensionen öffnen</span></span><span class="gchev">›</span></a>
-      ${rows.length ? `<ul class="info">${rows.map(([i, t]) => `<li><span>${i}</span><span>${t}</span></li>`).join('')}</ul>` : ''}`;
+    return `<a class="gbtn" href="https://www.google.com/maps/search/?api=1&query=${gq}" target="_blank" rel="noopener"><span class="gstar">${ico('star')}</span><span><b>Bewertungen auf Google</b><br><span class="muted small">Sterne, Fotos und Rezensionen öffnen</span></span><span class="gchev">›</span></a>
+      ${rows.length ? `<ul class="info">${rows.map(([i, t]) => `<li><span class="li">${ico(i)}</span><span>${t}</span></li>`).join('')}</ul>` : ''}`;
   }
   function bindStars(root, o, map) {
     root.querySelectorAll('.star').forEach(b => b.onclick = () => {

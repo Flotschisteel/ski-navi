@@ -110,8 +110,9 @@ const Nav = (() => {
     if (voiceCache) return voiceCache;
     if (!('speechSynthesis' in window)) return null;
     const want = localStorage.getItem('skinavi.voice');
-    if (want) { const v = speechSynthesis.getVoices().find(x => x.voiceURI === want); if (v) return (voiceCache = v); }
-    const vs = speechSynthesis.getVoices().filter(v => /^de([-_]|$)/i.test(v.lang));
+    const L = I18N.speech, inLang = v => new RegExp('^' + L + '([-_]|$)', 'i').test(v.lang);
+    if (want) { const v = speechSynthesis.getVoices().find(x => x.voiceURI === want); if (v && inLang(v)) return (voiceCache = v); }
+    const vs = speechSynthesis.getVoices().filter(inLang);
     if (!vs.length) return null;
     const score = v => {
       const n = v.name + ' ' + (v.voiceURI || '');
@@ -121,8 +122,8 @@ const Nav = (() => {
       if (/siri/i.test(n)) p += 60;
       if (/neural|natural|online|google/i.test(n)) p += 50;
       if (/compact|eloquence|grandma|grandpa|rocko|shelley|flo|sandy|reed/i.test(n)) p -= 50;
-      if (/^de-(DE|AT)/i.test(v.lang)) p += 5;
-      if (/anna|helena|petra|markus|yannick|viktor|katja|conrad/i.test(n)) p += 3;
+      if (/^(de-(DE|AT)|en-(GB|US)|nl-NL)/i.test(v.lang)) p += 5;
+      if (/anna|helena|petra|markus|yannick|viktor|katja|conrad|serena|daniel|samantha|ava|xander|claire|ellen/i.test(n)) p += 3;
       return p;
     };
     voiceCache = vs.sort((a, b) => score(b) - score(a))[0];
@@ -135,6 +136,7 @@ const Nav = (() => {
   const cps = () => +(localStorage.getItem('skinavi.cps') || 13.5) * +(localStorage.getItem('skinavi.rate') || 1) / +(localStorage.getItem('skinavi.cpsRate') || localStorage.getItem('skinavi.rate') || 1);
   const estSpeech = t => Math.max(1.2, t.length / cps()); // Sekunden
   function say(t, onEnd) {
+    t = I18N.tr(t);
     const tk = talk = { t0: performance.now(), est: estSpeech(t), done: false, len: Math.max(1, t.length), started: false, bnd: null };
     const fin = () => {
       if (tk.done) return;
@@ -152,7 +154,7 @@ const Nav = (() => {
       if (onEnd) onEnd();
     };
     if (muted || !('speechSynthesis' in window)) { tk.started = true; setTimeout(fin, tk.est * 1000); return; }
-    const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; u.rate = +(localStorage.getItem('skinavi.rate') || 1); const v = bestVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+    const u = new SpeechSynthesisUtterance(t); u.lang = I18N.speech; u.rate = +(localStorage.getItem('skinavi.rate') || 1); const v = bestVoice(); if (v) { u.voice = v; u.lang = v.lang; }
     tk.real = true;
     u.onstart = () => { tk.t0 = performance.now(); tk.started = true; };
     u.onboundary = ev => { if (ev.charIndex > 0) tk.bnd = { ci: ev.charIndex, t: performance.now() }; };
@@ -462,11 +464,12 @@ const Nav = (() => {
   function voices() {
     if (!('speechSynthesis' in window)) return [];
     const q = v => (/premium/i.test(v.name) ? 3 : /enhanced|erweitert|siri|neural|natural/i.test(v.name) ? 2 : 1);
-    return speechSynthesis.getVoices().slice().sort((a, b) => (/^de/i.test(b.lang) - /^de/i.test(a.lang)) || (q(b) - q(a)) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name))
+    const L = new RegExp('^' + I18N.speech, 'i');
+    return speechSynthesis.getVoices().slice().sort((a, b) => (L.test(b.lang) - L.test(a.lang)) || (q(b) - q(a)) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name))
       .map(v => ({ uri: v.voiceURI, name: v.name, lang: v.lang, q: q(v) }));
   }
   function setVoice(uri) { if (uri) localStorage.setItem('skinavi.voice', uri); else localStorage.removeItem('skinavi.voice'); voiceCache = null; }
-  function test() { const was = muted; muted = false; say('In 200 Metern links abbiegen, weiter auf Piste Seichböden.'); muted = was; }
+  function test() { const was = muted; muted = false; say('In 200 m links abbiegen auf Piste Seichböden (blau).'); muted = was; }
   function setMuted(m) { muted = !!m; localStorage.setItem('skinavi.mute', muted ? '1' : '0'); if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); }
-  return { start, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
+  return { resetVoice: () => { voiceCache = null; }, start, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
 })();

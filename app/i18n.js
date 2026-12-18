@@ -1,0 +1,218 @@
+'use strict';
+// SkiNavi Sprachen: Deutsch ist die Quelle. Englisch und Niederländisch werden beim Anzeigen (Text im Bildschirm)
+// und beim Sprechen (Ansagen) übersetzt. Eigennamen (Hütten, Pisten, Lifte) bleiben wie sie sind.
+const I18N = (() => {
+  const LANGS = { de: { name: 'Deutsch', speech: 'de' }, en: { name: 'English', speech: 'en' }, nl: { name: 'Nederlands', speech: 'nl' } };
+  const auto = () => { const l = (navigator.language || 'de').slice(0, 2).toLowerCase(); return LANGS[l] ? l : 'de'; };
+  let lang = localStorage.getItem('skinavi.lang') || auto();
+  if (!LANGS[lang]) lang = 'de';
+
+  // [deutsches Muster, Englisch, Niederländisch] – längere Muster zuerst. $1 … = eingesetzte Teile (z. B. Namen, Zahlen).
+  const R = [
+    // ---------- Navigation: Ansagen & Banner ----------
+    ['Du hast dein Ziel erreicht\\.', 'You have reached your destination.', 'U hebt uw bestemming bereikt.'],
+    ['dein Ziel erreicht', 'your destination', 'uw bestemming'],
+    ['Ziel erreicht', 'Arrived', 'Aangekomen'],
+    ['Danach bist du am Ziel\\.', 'Then you have arrived.', 'Daarna bent u er.'],
+    ['Route wird neu berechnet\\.', 'Recalculating route.', 'Route wordt opnieuw berekend.'],
+    ['Route gestartet\\.', 'Route started.', 'Route gestart.'],
+    ['Keine neue Route gefunden', 'No new route found', 'Geen nieuwe route gevonden'],
+    ['Nur fahren, wenn sie geöffnet ist\\.', 'Only ski it when it is open.', 'Alleen skiën als deze open is.'],
+    ['nicht präpariert', 'not groomed', 'niet geprepareerd'],
+    ['steilste Stelle (\\d+) Grad', 'steepest part $1 degrees', 'steilste stuk $1 graden'],
+    ['Achtung: ', 'Caution: ', 'Let op: '],
+    ['Vorschau\\. ', 'Preview. ', 'Voorbeeld. '],
+    ['Fahrzeit (\\d+) h (\\d+) Minuten', 'Ride time $1 h $2 minutes', 'Rittijd $1 u $2 minuten'],
+    ['Fahrzeit (\\d+) Minuten', 'Ride time $1 minutes', 'Rittijd $1 minuten'],
+    ['In (\\d+(?:,\\d)?) km ', 'In $1 kilometers ', 'Over $1 kilometer '],
+    ['In (\\d+) m ', 'In $1 meters ', 'Over $1 meter '],
+    ['In (\\d+) Metern ', 'In $1 meters ', 'Over $1 meter '],
+    ['nach dem Ausstieg ', 'after getting off, ', 'na het uitstappen '],
+    ['Ausstieg: ', 'Get off: ', 'Uitstappen: '],
+    ['geradeaus weiter auf ', 'continue straight onto ', 'rechtdoor verder op '],
+    ['Weiter auf ', 'Continue on ', 'Verder op '],
+    ['(links|rechts) halten, weiter auf ', (m, s) => `keep ${s === 'links' ? 'left' : 'right'}, continue onto `, (m, s) => `${s === 'links' ? 'links' : 'rechts'} aanhouden, verder op `],
+    ['(Links|Rechts) halten', (m, s) => `Keep ${s === 'Links' ? 'left' : 'right'}`, (m, s) => `${s} aanhouden`],
+    ['im Kreisverkehr weiter', 'continue at the roundabout', 'verder op de rotonde'],
+    ['Im Kreisverkehr', 'At the roundabout', 'Op de rotonde'],
+    ['(links|rechts) abbiegen', (m, s) => `turn ${s === 'links' ? 'left' : 'right'}`, (m, s) => `${s === 'links' ? 'links' : 'rechts'}af`],
+    ['(Links|Rechts) abbiegen', (m, s) => `Turn ${s === 'Links' ? 'left' : 'right'}`, (m, s) => `${s === 'Links' ? 'Links' : 'Rechts'}af`],
+    ['([Ll])eicht (links|rechts)', (m, c, s) => `${c === 'L' ? 'S' : 's'}light ${s === 'links' ? 'left' : 'right'}`, (m, c, s) => `${c === 'L' ? 'F' : 'f'}lauw ${s}`],
+    ['([Ss])charf (links|rechts)', (m, c, s) => `${c === 'S' ? 'S' : 's'}harp ${s === 'links' ? 'left' : 'right'}`, (m, c, s) => `${c === 'S' ? 'S' : 's'}cherp ${s}`],
+    ['Geradeaus', 'Straight on', 'Rechtdoor'], ['geradeaus', 'straight on', 'rechtdoor'],
+    ['Wenden', 'Turn around', 'Omkeren'], ['umdrehen', 'turn around', 'omkeren'],
+    ['^Links$', 'Left', 'Links'], ['^Rechts$', 'Right', 'Rechts'],
+    ['^(Links|Rechts) in ', (m, s) => `${s === 'Links' ? 'Left' : 'Right'} onto `, (m, s) => `${s} naar `],
+    ['^(Links|Rechts) auf ', (m, s) => `${s === 'Links' ? 'Left' : 'Right'} onto `, (m, s) => `${s} naar `],
+    [' auf (Piste|Verbindungsweg|Seilbahn|Gondel|Sessellift|Schlepplift)', ' onto $1', ' naar $1'],
+    ['^(Gondel|Seilbahn|Sessellift|Schlepplift|Kombibahn|Tellerlift|Standseilbahn|Förderband|Seillift|Lift)(.*?) nehmen', 'Take $1$2', 'Neem $1$2'],
+    [' nehmen', '', ' nemen'],
+    ['zum (Gondel|Seilbahn|Sessellift|Schlepplift|Kombibahn|Tellerlift|Standseilbahn)', 'to the $1', 'naar de $1'],
+    ['Danach ', 'Then ', 'Daarna '],
+    ['Dann: ', 'Then: ', 'Daarna: '],
+    ['(Talstation|Bergstation) in ', (m, s) => `${s === 'Talstation' ? 'Bottom station' : 'Top station'} in `, (m, s) => `${s === 'Talstation' ? 'Dalstation' : 'Bergstation'} over `],
+    ['Gleich da', 'Almost there', 'Bijna er'],
+    ['Ankunft ca\\. ', 'Arrival approx. ', 'Aankomst ca. '],
+    ['Ankunft ', 'Arrival ', 'Aankomst '],
+    ['zu Fuß weiter', 'continue on foot', 'te voet verder'],
+    ['Zu Fuß zur (Talstation|Bergstation) ', (m, s) => `Walk to the ${s === 'Talstation' ? 'bottom station' : 'top station'} `, (m, s) => `Loop naar de ${s === 'Talstation' ? 'dalstation' : 'bergstation'} `],
+    ['zu Fuß zur (Talstation|Bergstation) ', (m, s) => `walk to the ${s === 'Talstation' ? 'bottom station' : 'top station'} `, (m, s) => `loop naar de ${s === 'Talstation' ? 'dalstation' : 'bergstation'} `],
+    ['[Zz]u Fuß zum Ziel', 'Walk to destination', 'Te voet naar bestemming'],
+    ['[Zz]u Fuß zur ', 'Walk to ', 'Loop naar '], ['[Zz]u Fuß zu ', 'Walk to ', 'Loop naar '],
+    ['Anreise \\(', 'Getting there (', 'Aanreis ('],
+    ['Schieben/Gehen', 'Walk/push', 'Lopen/duwen'],
+    ['Verbindungsweg', 'Link path', 'Verbindingsweg'],
+    ['\\(Talfahrt\\)', '(ride down)', '(afdaling)'],
+    ['(\\d+) Lifte', '$1 lifts', '$1 liften'], ['1 Lift\\b', '1 lift', '1 lift'], ['ohne Lift', 'no lift', 'zonder lift'],
+    [' zu Fuß', ' on foot', ' te voet'], [' Abfahrt', ' skiing', ' afdaling'],
+    // Lifttypen und Schwierigkeit (in Satzteilen)
+    ['\\bSessellift\\b', 'chairlift', 'stoeltjeslift'], ['\\bSchlepplift\\b', 'T-bar', 'sleeplift'], ['\\bTellerlift\\b', 'button lift', 'schotellift'],
+    ['\\bSeilbahn\\b', 'cable car', 'kabelbaan'], ['\\bStandseilbahn\\b', 'funicular', 'kabelspoorbaan'], ['\\bKombibahn\\b', 'combined lift', 'combilift'],
+    ['\\bGondel\\b', 'gondola', 'gondel'], ['\\bFörderband\\b', 'magic carpet', 'loopband'], ['\\bSeillift\\b', 'rope tow', 'touwlift'],
+    ['\\(Anfänger\\)', '(beginner)', '(beginners)'], ['\\(blau\\)', '(blue)', '(blauw)'], ['\\(rot\\)', '(red)', '(rood)'], ['\\(schwarz\\)', '(black)', '(zwart)'], ['\\(Skiroute\\)', '(ski route)', '(skiroute)'],
+    ['\\bPiste ', 'run ', 'piste '], ['^Piste$', 'Run', 'Piste'],
+    // ---------- Routenblatt ----------
+    ['max\\. (blau|rot|schwarz|Anfänger|Skiroute)', (m, d) => 'max. ' + ({ blau: 'blue', rot: 'red', schwarz: 'black', 'Anfänger': 'beginner', Skiroute: 'ski route' })[d], (m, d) => 'max. ' + ({ blau: 'blauw', rot: 'rood', schwarz: 'zwart', 'Anfänger': 'beginners', Skiroute: 'skiroute' })[d]],
+    ['Nur blau', 'Blue only', 'Alleen blauw'], ['Bis rot', 'Up to red', 'Tot rood'], ['Bis schwarz', 'Up to black', 'Tot zwart'],
+    ['Mit Skirouten', 'With ski routes', 'Met skiroutes'], ['Wenig Lifte', 'Fewer lifts', 'Minder liften'], ['Beste Route', 'Best route', 'Beste route'],
+    ['Starten', 'Start', 'Starten'], ['Vorschau', 'Preview', 'Voorbeeld'],
+    ['⚠ Skiroute \\(nicht präpariert\\)', '⚠ Ski route (not groomed)', '⚠ Skiroute (niet geprepareerd)'],
+    ['Skiroute: markiert und gesichert, nicht präpariert', 'Ski route: marked and secured, not groomed', 'Skiroute: gemarkeerd en beveiligd, niet geprepareerd'],
+    ['Skiroute: markiert und gesichert, aber nicht präpariert\\.', 'Ski route: marked and secured, but not groomed.', 'Skiroute: gemarkeerd en beveiligd, maar niet geprepareerd.'],
+    ['Lifte fahren meist nur ca\\. 8:30 bis 16:00\\. Jetzt wohl geschlossen\\.', 'Lifts usually run about 8:30 to 16:00. Probably closed now.', 'Liften draaien meestal ca. 8:30 tot 16:00. Nu waarschijnlijk dicht.'],
+    ['Sind alle Lifte offen\\?', 'Are all lifts open?', 'Zijn alle liften open?'],
+    ['Live-Status ansehen', 'See live status', 'Live-status bekijken'], ['Live-Status', 'Live status', 'Live-status'],
+    ['Lawinenstufe', 'avalanche level', 'lawinegevaar'],
+    ['Ziel wählen, ich führe dich zu Fuß zur Talstation\\.', 'Choose a destination, I will walk you to the bottom station.', 'Kies een bestemming, ik loop met u naar de dalstation.'],
+    ['Ziel wählen, dann zeige ich dir den Weg\\.', 'Choose a destination and I will show you the way.', 'Kies een bestemming, dan wijs ik u de weg.'],
+    ['Ziel wählen', 'Choose destination', 'Bestemming kiezen'],
+    // ---------- Suche, Kopf, Knöpfe ----------
+    ['Wohin\\? Hütte, Lift, Piste, Ort …', 'Where to? Hut, lift, run, place …', 'Waarheen? Hut, lift, piste, plaats …'],
+    ['Mein Standort', 'My location', 'Mijn locatie'], ['^Ziel$', 'Destination', 'Bestemming'],
+    ['Zur Piste', 'To the slopes', 'Naar de piste'], ['^Hütten$', 'Huts', 'Hutten'], ['^Essen$', 'Food', 'Eten'],
+    ['^Skischule$', 'Ski school', 'Skischool'], ['^Parken$', 'Parking', 'Parkeren'], ['^Bus$', 'Bus', 'Bus'],
+    ['Pisten, Lifte, Hütten – Navigation im Schnee', 'Runs, lifts, huts – navigation in the snow', 'Pistes, liften, hutten – navigatie in de sneeuw'],
+    ['Zentrieren', 'Re-center', 'Centreren'],
+    ['Als Start', 'As start', 'Als start'], ['➜ Route', '➜ Route', '➜ Route'], ['Zur Bergstation', 'To top station', 'Naar bergstation'],
+    ['Auf der Karte wählen', 'Choose on map', 'Op kaart kiezen'], ['Tippe auf das Ziel', 'Tap the destination', 'Tik op de bestemming'], ['Tippe auf den Startpunkt', 'Tap the starting point', 'Tik op het startpunt'],
+    ['Markierter Ort', 'Dropped pin', 'Gemarkeerde plek'], ['markierte Stelle', 'dropped pin', 'gemarkeerde plek'],
+    ['Piste ohne Namen', 'Unnamed run', 'Piste zonder naam'],
+    ['Talstation', 'Bottom station', 'Dalstation'], ['Bergstation', 'Top station', 'Bergstation'],
+    ['Suche Standort …', 'Finding your location …', 'Locatie zoeken …'], ['Standort nicht verfügbar: Start wählen', 'Location unavailable: choose start', 'Locatie niet beschikbaar: kies start'],
+    ['Standort nicht verfügbar', 'Location unavailable', 'Locatie niet beschikbaar'], ['Standort geht nur über https', 'Location only works over https', 'Locatie werkt alleen via https'],
+    ['Dieses Gerät liefert keinen Standort', 'This device provides no location', 'Dit apparaat geeft geen locatie'],
+    ['Standort braucht zu lange\\. Nochmal auf ◎ tippen\\.', 'Location is taking too long. Tap ◎ again.', 'Locatie duurt te lang. Tik nogmaals op ◎.'],
+    ['Kein GPS-Signal\\. Kurz ins Freie gehen und nochmal tippen\\.', 'No GPS signal. Step outside and tap again.', 'Geen gps-signaal. Ga even naar buiten en tik opnieuw.'],
+    ['Keine Talstation in 12 km Umkreis', 'No bottom station within 12 km', 'Geen dalstation binnen 12 km'],
+    ['3D-Gelände nicht verfügbar, zeige 2D', '3D terrain unavailable, showing 2D', '3D-terrein niet beschikbaar, toon 2D'],
+    ['Suche nicht erreichbar \\(offline\\?\\)', 'Search unavailable (offline?)', 'Zoeken niet bereikbaar (offline?)'],
+    ['Ort nicht gefunden', 'Place not found', 'Plaats niet gevonden'], ['Suche ', 'Searching ', 'Zoeken '],
+    // ---------- Ort-Details ----------
+    ['Bewertungen auf Google', 'Reviews on Google', 'Beoordelingen op Google'],
+    ['Sterne, Fotos und Rezensionen öffnen', 'Open stars, photos and reviews', 'Sterren, foto’s en recensies openen'],
+    ['(\\d+) m Seehöhe', '$1 m altitude', '$1 m hoogte'],
+    ['Hütte · Bergrestaurant', 'Hut · mountain restaurant', 'Hut · bergrestaurant'], ['Bergrestaurant', 'Mountain restaurant', 'Bergrestaurant'],
+    ['^Hütte$', 'Hut', 'Hut'], ['^Restaurant$', 'Restaurant', 'Restaurant'], ['^Café$', 'Café', 'Café'], ['^Imbiss$', 'Snack bar', 'Snackbar'],
+    ['^Lokal$', 'Pub', 'Kroeg'], ['^Parkplatz$', 'Parking', 'Parkeerplaats'], ['^Bushaltestelle$', 'Bus stop', 'Bushalte'], ['^Gipfel$', 'Peak', 'Top'],
+    ['^Liftstation$', 'Lift station', 'Liftstation'], ['^Ort$', 'Place', 'Plaats'], ['^Sportgeschäft$', 'Sports shop', 'Sportwinkel'], ['^Skiverleih$', 'Ski rental', 'Skiverhuur'],
+    ['Steilste Stelle', 'Steepest part', 'Steilste stuk'], ['Ausrichtung', 'Facing', 'Ligging'], ['Durchschnitt', 'Average', 'Gemiddeld'],
+    ['Lawinenwarnstufe', 'Avalanche danger level', 'Lawinegevarenniveau'],
+    ['Geöffnete Piste: vom Pistendienst gesichert\\.', 'Open run: secured by ski patrol.', 'Open piste: beveiligd door de pistedienst.'],
+    ['Gilt nur bei Öffnung\\.', 'Only applies when open.', 'Geldt alleen als open.'],
+    ['Freies Gelände so steil daneben: ', 'Off-piste this steep nearby: ', 'Vrij terrein zo steil ernaast: '],
+    ['Gefahr (gering|mäßig|erhöht|hoch)', (m, g) => 'danger ' + { gering: 'low', 'mäßig': 'moderate', 'erhöht': 'elevated', hoch: 'high' }[g], (m, g) => 'gevaar ' + { gering: 'laag', 'mäßig': 'matig', 'erhöht': 'verhoogd', hoch: 'hoog' }[g]],
+    ['\\bNordost\\b', 'northeast', 'noordoost'], ['\\bNordwest\\b', 'northwest', 'noordwest'], ['\\bSüdost\\b', 'southeast', 'zuidoost'], ['\\bSüdwest\\b', 'southwest', 'zuidwest'],
+    ['\\bNord\\b', 'north', 'noord'], ['\\bSüd\\b', 'south', 'zuid'], ['\\bOst\\b', 'east', 'oost'], ['\\bWest\\b', 'west', 'west'],
+    // ---------- Lawinen ----------
+    ['Lawinenlage & Hangneigung', 'Avalanche situation & slope angle', 'Lawinesituatie & hellingshoek'],
+    ['Lade Lawinenbericht …', 'Loading avalanche report …', 'Lawinebericht laden …'],
+    ['Lawinenwarndienste Tirol & Vorarlberg', 'Avalanche warning services Tyrol & Vorarlberg', 'Lawinewaarschuwingsdiensten Tirol & Vorarlberg'],
+    ['Lawinenbericht gerade nicht erreichbar', 'Avalanche report not reachable right now', 'Lawinebericht nu niet bereikbaar'],
+    ['gültig bis ', 'valid until ', 'geldig tot '], ['Gefahr pro Hang', 'Danger per slope', 'Gevaar per helling'], ['Hangneigung', 'Slope angle', 'Hellingshoek'], ['^Aus$', 'Off', 'Uit'],
+    ['alle Höhen', 'all elevations', 'alle hoogtes'], ['alle Hangrichtungen', 'all aspects', 'alle hellingrichtingen'], ['über Waldgrenze', 'above treeline', 'boven boomgrens'], ['unter Waldgrenze', 'below treeline', 'onder boomgrens'],
+    ['über (\\d+) m', 'above $1 m', 'boven $1 m'], ['unter (\\d+) m', 'below $1 m', 'onder $1 m'], [' ab (\\d+) m', ' above $1 m', ' boven $1 m'], [' bis (\\d+) m', ' below $1 m', ' onder $1 m'],
+    ['sehr groß', 'very high', 'zeer groot'], ['(^|\\s|\\()groß(?=$|[\\s,.)])', '$1high', '$1groot'], ['\\berheblich\\b', 'considerable', 'aanzienlijk'], ['\\bmäßig\\b', 'moderate', 'matig'], ['\\bgering\\b', 'low', 'gering'],
+    ['Neuschnee', 'New snow', 'Nieuwe sneeuw'], ['Triebschnee', 'Wind slab', 'Ophopingen'], ['Altschnee', 'Persistent weak layers', 'Oude sneeuw'],
+    ['Nassschnee', 'Wet snow', 'Natte sneeuw'], ['Gleitschnee', 'Gliding snow', 'Glijsneeuw'],
+    ['Tendenz danach: ', 'Trend afterwards: ', 'Tendens daarna: '], ['bleibt gleich', 'steady', 'gelijkblijvend'], ['\\bsteigt\\b', 'increasing', 'stijgend'], ['\\bsinkt\\b', 'decreasing', 'dalend'],
+    ['Ganzer Bericht', 'Full report (German)', 'Volledig bericht (Duits)'],
+    ['⚠️ Nur ein Hinweis, keine Freigabe\\..*Lawinenwarnlampen\\.', '⚠️ Only a hint, not a clearance. Danger per slope = danger level × slope angle × aspect/elevation (simplified reduction method). Open runs and ski routes are secured by ski patrol; the rating applies to off-piste terrain. On site, closures and avalanche warning lights count.', '⚠️ Alleen een hint, geen vrijgave. Gevaar per helling = gevarenniveau × hellingshoek × ligging/hoogte (vereenvoudigde reductiemethode). Open pistes en skiroutes worden door de pistedienst beveiligd; de inschatting geldt voor vrij terrein. Ter plaatse gelden afsluitingen en lawinewaarschuwingslampen.'],
+    ['Offizielle Berichte: ', 'Official reports: ', 'Officiële berichten: '],
+    ['Vorarlberg über lawinen\\.at', 'Vorarlberg via lawinen.at', 'Vorarlberg via lawinen.at'],
+    ['^Neigung$', 'Slope', 'Helling'], ['^Gefahr$', 'Danger', 'Gevaar'], ['^erhöht$', 'elevated', 'verhoogd'], ['^hoch$', 'high', 'hoog'],
+    ['Berechne Hangneigung …', 'Calculating slope angle …', 'Hellingshoek berekenen …'], ['Berechne Gefahr pro Hang …', 'Calculating danger per slope …', 'Gevaar per helling berekenen …'],
+    // ---------- Wetter ----------
+    ['Wetter nicht erreichbar', 'Weather unavailable', 'Weer niet bereikbaar'],
+    ['Berg \\(Valluga-Gebiet, 2\\.650 m\\)', 'Mountain (Valluga area, 2,650 m)', 'Berg (Valluga-gebied, 2.650 m)'],
+    ['Tal \\(St\\. Anton, 1\\.300 m\\)', 'Valley (St. Anton, 1,300 m)', 'Dal (St. Anton, 1.300 m)'],
+    ['Nullgradgrenze', 'Freezing level', 'Nulgradengrens'], ['Schneehöhe Berg', 'Snow depth mountain', 'Sneeuwhoogte berg'], ['Neuschnee', 'New snow', 'Verse sneeuw'],
+    ['gefühlt', 'feels like', 'voelt als'], ['Böen', 'gusts', 'windstoten'], ['Sicht', 'visibility', 'zicht'], ['^Heute$', 'Today', 'Vandaag'], ['^Morgen$', 'Tomorrow', 'Morgen'],
+    ['meist sonnig', 'mostly sunny', 'overwegend zonnig'], ['teils bewölkt', 'partly cloudy', 'half bewolkt'], ['\\bsonnig\\b', 'sunny', 'zonnig'], ['\\bbedeckt\\b', 'overcast', 'bewolkt'],
+    ['Raureif-Nebel', 'freezing fog', 'rijpmist'], ['\\bNebel\\b', 'fog', 'mist'], ['starker Schneefall', 'heavy snowfall', 'zware sneeuwval'], ['leichter Schneefall', 'light snowfall', 'lichte sneeuwval'],
+    ['\\bSchneefall\\b', 'snowfall', 'sneeuwval'], ['starke Schneeschauer', 'heavy snow showers', 'zware sneeuwbuien'], ['\\bSchneeschauer\\b', 'snow showers', 'sneeuwbuien'], ['Schneegriesel', 'snow grains', 'motsneeuw'],
+    ['gefrierender Regen', 'freezing rain', 'ijzel'], ['gefrierender Niesel', 'freezing drizzle', 'aanvriezende motregen'], ['leichter Regen', 'light rain', 'lichte regen'], ['starker Regen', 'heavy rain', 'zware regen'],
+    ['Regenschauer', 'rain showers', 'regenbuien'], ['heftige Schauer', 'violent showers', 'hevige buien'], ['\\bRegen\\b', 'rain', 'regen'], ['leichter Niesel', 'light drizzle', 'lichte motregen'], ['starker Niesel', 'heavy drizzle', 'zware motregen'], ['\\bNiesel\\b', 'drizzle', 'motregen'],
+    ['Gewitter mit Hagel', 'thunderstorm with hail', 'onweer met hagel'], ['\\bGewitter\\b', 'thunderstorm', 'onweer'],
+    // ---------- Events ----------
+    ['Events am Arlberg', 'Events at the Arlberg', 'Evenementen aan de Arlberg'], ['^Alle$', 'All', 'Alle'], ['ganztags / Zeit s\\. Quelle', 'all day / see source', 'hele dag / zie bron'],
+    ['Auf Karte', 'On map', 'Op kaart'], ['^Quelle$', 'Source', 'Bron'], ['➜ Hin', '➜ Go', '➜ Erheen'],
+    ['In den nächsten 3 Wochen keine Termine in den offiziellen Kalendern gefunden\\.', 'No dates in the official calendars for the next 3 weeks.', 'Geen data in de officiële agenda’s voor de komende 3 weken.'],
+    ['Nur offizielle Quellen\\. Termine können sich ändern – im Zweifel beim Veranstalter prüfen\\.', 'Official sources only. Dates can change – check with the organiser if in doubt.', 'Alleen officiële bronnen. Data kunnen wijzigen – controleer bij twijfel bij de organisator.'],
+    ['Stand (\\d+\\.\\d+\\.\\d+)', 'As of $1', 'Stand $1'],
+    ['^Heute', 'Today', 'Vandaag'], ['^Morgen', 'Tomorrow', 'Morgen'],
+    ['\\bMo, ', 'Mon, ', 'ma, '], ['\\bDi, ', 'Tue, ', 'di, '], ['\\bMi, ', 'Wed, ', 'wo, '], ['\\bDo, ', 'Thu, ', 'do, '], ['\\bFr, ', 'Fri, ', 'vr, '], ['\\bSa, ', 'Sat, ', 'za, '], ['\\bSo, ', 'Sun, ', 'zo, '],
+    ['(\\d+)\\. (Jän|Feb|Mär|Apr|Mai|Dez)\\b', (m, d, mo) => `${d} ${{ 'Jän': 'Jan', Feb: 'Feb', 'Mär': 'Mar', Apr: 'Apr', Mai: 'May', Dez: 'Dec' }[mo]}`, (m, d, mo) => `${d} ${{ 'Jän': 'jan', Feb: 'feb', 'Mär': 'mrt', Apr: 'apr', Mai: 'mei', Dez: 'dec' }[mo]}`],
+    // ---------- Einstellungen ----------
+    ['^Einstellungen$', 'Settings', 'Instellingen'], ['^Ansagen$', 'Voice guidance', 'Gesproken aanwijzingen'], ['^Stimme$', 'Voice', 'Stem'], ['^Sprache$', 'Language', 'Taal'],
+    ['Automatisch – beste Stimme', 'Automatic – best voice', 'Automatisch – beste stem'], ['Sprechtempo', 'Speaking rate', 'Spreektempo'], ['Probe anhören', 'Play sample', 'Voorbeeld afspelen'],
+    ['Andere Sprachen', 'Other languages', 'Andere talen'],
+    ['Stimmen werden geladen … Einstellungen kurz schließen und neu öffnen\\.', 'Loading voices … close and reopen settings.', 'Stemmen laden … sluit en open instellingen opnieuw.'],
+    ['★ = Premium-Stimme, klingt am echtesten\\..*Danach erscheint sie hier\\.', '★ = premium voice, sounds most natural. On iPhone: Settings › Accessibility › Spoken Content › Voices › English › e.g. “Serena (Premium)”. It then appears here.', '★ = premium-stem, klinkt het meest echt. Op iPhone: Instellingen › Toegankelijkheid › Gesproken materiaal › Stemmen › Nederlands › bijv. „Xander (Premium)”. Daarna verschijnt hij hier.'],
+    ['Daten konnten nicht geladen werden:', 'Data could not be loaded:', 'Gegevens konden niet worden geladen:'],
+    ['Anreise', 'Getting there', 'Aanreis'],
+  ];
+  const RX = R.map(([de, en, nl]) => [new RegExp(de, 'g'), en, nl]);
+  const PROBE = /[A-Za-zÄÖÜäöüß]/;
+  function tr(s) {
+    if (lang === 'de' || !s || !PROBE.test(s)) return s;
+    const k = lang === 'en' ? 1 : 2;
+    let out = s;
+    for (const r of RX) { r[0].lastIndex = 0; if (r[0].test(out)) { r[0].lastIndex = 0; out = out.replace(r[0], r[k]); } }
+    return out;
+  }
+  // Bildschirmtexte übersetzen (Original merken, damit ein Sprachwechsel sauber zurückgeht)
+  const ORIG = new WeakMap();
+  const SKIP = 'script,style,.notranslate,[translate="no"],.maplibregl-ctrl-attrib';
+  function doText(n) {
+    const p = n.parentElement; if (!p || p.closest(SKIP)) return;
+    let o = ORIG.get(n);
+    if (o == null || (n.nodeValue !== o.out)) { o = { de: n.nodeValue, out: null }; }
+    const t = tr(o.de); o.out = t; ORIG.set(n, o);
+    if (n.nodeValue !== t) n.nodeValue = t;
+  }
+  function doAttr(el) {
+    for (const a of ['placeholder', 'aria-label', 'title']) {
+      if (!el.hasAttribute || !el.hasAttribute(a)) continue;
+      const key = 'data-de-' + a;
+      if (!el.hasAttribute(key)) el.setAttribute(key, el.getAttribute(a));
+      const t = tr(el.getAttribute(key)); if (el.getAttribute(a) !== t) el.setAttribute(a, t);
+    }
+  }
+  function walk(root) {
+    if (root.nodeType === 3) { doText(root); return; }
+    if (root.nodeType !== 1 || root.closest && root.closest(SKIP)) return;
+    doAttr(root);
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    let n; while ((n = tw.nextNode())) { if (n.nodeType === 3) doText(n); else doAttr(n); }
+  }
+  let busy = false;
+  const mo = new MutationObserver(list => {
+    if (busy) return; busy = true;
+    try { for (const m of list) { if (m.type === 'characterData') doText(m.target); else m.addedNodes.forEach(walk); } }
+    finally { mo.takeRecords(); busy = false; }
+  });
+  function start() { walk(document.body); mo.observe(document.body, { subtree: true, childList: true, characterData: true }); document.documentElement.lang = lang; }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  function set(l) { if (!LANGS[l]) return; lang = l; localStorage.setItem('skinavi.lang', l); document.documentElement.lang = l; busy = true; try { walk(document.body); } finally { mo.takeRecords(); busy = false; } }
+  return { tr, set, get lang() { return lang; }, LANGS, get speech() { return LANGS[lang].speech; } };
+})();

@@ -510,13 +510,15 @@ function showSettings() {
   const vs = Nav.voices(), cur = Nav.currentVoice(), want = localStorage.getItem('skinavi.voice') || '';
   const rate = +(localStorage.getItem('skinavi.rate') || 1);
   const opt = v => `<option value="${esc(v.uri)}" ${v.uri === want ? 'selected' : ''}>${v.q === 3 ? '★ ' : v.q === 2 ? '☆ ' : ''}${esc(v.name)} (${esc(v.lang)})</option>`;
-  const de = vs.filter(v => /^de/i.test(v.lang)), other = vs.filter(v => !/^de/i.test(v.lang));
+  const LR = new RegExp('^' + I18N.speech, 'i'), de = vs.filter(v => LR.test(v.lang)), other = vs.filter(v => !LR.test(v.lang));
   sheet(`<h2>Einstellungen</h2>
     <div class="set">
+      <div class="setl col"><span>Sprache</span>
+        <select id="setLang" class="notranslate">${Object.entries(I18N.LANGS).map(([k, v]) => `<option value="${k}" ${k === I18N.lang ? 'selected' : ''}>${v.name}</option>`).join('')}</select></div>
       <label class="setl">${ico('speaker')}<span>Ansagen</span><input type="checkbox" id="setOn" ${Nav.muted ? '' : 'checked'} class="sw-in"></label>
       <div class="setl col"><span>Stimme</span>
-        <select id="setVoice"><option value="">Automatisch – beste deutsche${cur && !want ? ` (${esc(cur.name)})` : ''}</option>
-          ${de.length ? `<optgroup label="Deutsch">${de.map(opt).join('')}</optgroup>` : ''}
+        <select id="setVoice"><option value="">Automatisch – beste Stimme${cur && !want ? ` (${esc(cur.name)})` : ''}</option>
+          ${de.length ? `<optgroup label="${I18N.LANGS[I18N.lang].name}">${de.map(opt).join('')}</optgroup>` : ''}
           ${other.length ? `<optgroup label="Andere Sprachen">${other.map(opt).join('')}</optgroup>` : ''}
         </select>
         ${vs.length ? '' : '<div class="sm">Stimmen werden geladen … Einstellungen kurz schließen und neu öffnen.</div>'}
@@ -527,6 +529,7 @@ function showSettings() {
       <div class="disc">★ = Premium-Stimme, klingt am echtesten. Am iPhone laden: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch › z. B. „Anna (Premium)“. Danach erscheint sie hier.</div>
     </div>`);
   $('setVoice').onchange = e => Nav.setVoice(e.target.value);
+  $('setLang').onchange = e => { I18N.set(e.target.value); localStorage.removeItem('skinavi.voice'); Nav.resetVoice(); showSettings(); };
   $('setRate').oninput = e => { localStorage.setItem('skinavi.rate', e.target.value); $('setRateV').textContent = (+e.target.value).toFixed(2).replace('.', ',') + '×'; };
   $('setOn').onchange = e => Nav.setMuted(!e.target.checked);
   $('setTest').onclick = () => Nav.test();
@@ -629,7 +632,7 @@ function updateAvBtn() {
 }
 const AV_SPOTS = [['St. Anton · St. Christoph', [10.24, 47.14]], ['Rendl', [10.27, 47.11]], ['Lech · Zürs', [10.15, 47.19]], ['Warth · Schröcken', [10.17, 47.26]], ['Stuben · Sonnenkopf', [10.13, 47.12]]];
 const ASP_ORDER = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const aspTxt = l => l.length >= 8 ? 'alle Hangrichtungen' : ASP_ORDER.filter(x => l.includes(x)).map(x => x.replace('E', 'O')).join(', ');
+const aspTxt = l => l.length >= 8 ? 'alle Hangrichtungen' : ASP_ORDER.filter(x => l.includes(x)).map(x => I18N.lang === 'en' ? x : x.replace('E', 'O')).join(', ');
 async function showAvSheet() {
   state.mode = 'place'; state.place = null; $('btnBack').classList.remove('hidden'); setMarker('goal', null);
   sheet('<h2>Lawinenlage & Hangneigung</h2><div class="sub">Lade Lawinenbericht …</div>');
@@ -657,7 +660,7 @@ async function showAvSheet() {
   }
   const until = SkiTerrain.bulletins && SkiTerrain.bulletins[0] ? new Date(SkiTerrain.bulletins[0].validTime.endTime) : null;
   const sh = SkiTerrain.shown;
-  sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? 'Lawinenwarndienste Tirol & Vorarlberg' + (until ? ` · gültig bis ${until.toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '') : 'Lawinenbericht gerade nicht erreichbar'}</div>
+  sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? 'Lawinenwarndienste Tirol & Vorarlberg' + (until ? ` · gültig bis ${until.toLocaleString(I18N.lang === 'de' ? 'de-AT' : I18N.lang, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '') : 'Lawinenbericht gerade nicht erreichbar'}</div>
     <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button><button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button></div>
     ${rows ? `<ul class="avl">${rows}</ul>` : ''}
     <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Gefahr pro Hang = Warnstufe × Hangneigung × Ausrichtung/Höhe (vereinfachte Reduktionsmethode). Geöffnete Pisten und Skirouten sichert der Pistendienst; die Einstufung gilt fürs freie Gelände. Vor Ort zählen Sperren und Lawinenwarnlampen.
@@ -690,7 +693,7 @@ async function slopeInfo(p) {
   if (!pr) return;
   const rk = SkiTerrain.risk(pr.c, pr);
   const free = p.seg.diff === 4;
-  const html = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Steilste Stelle <b>${pr.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[pr.asp]} · ${pr.ele.toLocaleString('de-AT')} m<br><span class="muted">Durchschnitt ${pr.avg}°</span></span></li>
+  const html = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Steilste Stelle <b>${pr.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[pr.asp]} · ${pr.ele.toLocaleString(I18N.lang === 'de' ? 'de-AT' : I18N.lang)} m<br><span class="muted">Durchschnitt ${pr.avg}°</span></span></li>
     ${rk ? `<li><span class="li">${ico('mountain')}</span><span>Lawinenwarnstufe <b>${rk.level} (${SkiTerrain.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}<br><span class="muted">${free ? 'Skiroute: markiert und gesichert, aber nicht präpariert.' : 'Geöffnete Piste: vom Pistendienst gesichert.'} Gilt nur bei Öffnung.</span><br>Freies Gelände so steil daneben: <b style="color:${SkiTerrain.RISK_COL[rk.cls]}">Gefahr ${SkiTerrain.RISK_DE[rk.cls]}</b></span></li>` : ''}</ul>`;
   const el = document.createElement('div'); el.innerHTML = html; $('sheetBody').appendChild(el);
 }
@@ -975,7 +978,7 @@ function toBrowse() {
 
 // ---------- Tippen / lange drücken auf die Karte ----------
 function featureAt(pt) {
-  const box = [[pt.x - 10, pt.y - 10], [pt.x + 10, pt.y + 10]];
+  const box = [[pt.x - 16, pt.y - 16], [pt.x + 16, pt.y + 16]];
   if (map.getLayer('poi')) { const pf = map.queryRenderedFeatures(box, { layers: ['poi'] }); if (pf.length) return pf[0]; }
   const f = map.queryRenderedFeatures(box, { layers: ['lifts', 'pistes', 'piste-areas'] }).filter(x => x.properties.kind !== 'station');
   return f.find(x => x.properties.kind === 'lift') || f.find(x => x.properties.name) || f[0];

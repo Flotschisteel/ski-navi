@@ -132,7 +132,7 @@ const SkiTerrain = (() => {
         else {
           const lon = (meta.mx0 + (x + 0.5) / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180;
           const rk = risk([lon, lat], { slope: s, asp: Math.round(px[i + 1] / 32) % 8, ele: px[i + 2] * 20 });
-          if (rk && rk.cls > (subtle ? 1 : 0)) { col = RC[rk.cls]; a = 110 + rk.cls * 35; }
+          if (rk && rk.cls > (subtle ? 2 : 0)) { col = RC[rk.cls]; a = 110 + rk.cls * 35; }
         }
         if (col) { o[i] = col[0]; o[i + 1] = col[1]; o[i + 2] = col[2]; o[i + 3] = a; }
       }
@@ -144,7 +144,7 @@ const SkiTerrain = (() => {
     if (map.getSource('terrain-ov')) map.removeSource('terrain-ov');
     map.addSource('terrain-ov', { type: 'raster', tiles: [`skiov://{z}/{x}/{y}?v=${ovVersion}`], tileSize: 256, minzoom: 9, maxzoom: 16,
       bounds: [meta.corners[0][0], meta.corners[2][1], meta.corners[2][0], meta.corners[0][1]] });
-    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': subtle ? 0.3 : mode === 'risk' ? 0.42 : 0.5, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'piste-areas');
+    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': subtle ? 0.24 : mode === 'risk' ? 0.42 : 0.5, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'piste-areas');
     shown = mode;
   }
   let ovVersion = 0;

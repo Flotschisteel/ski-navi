@@ -19,12 +19,22 @@ maplibregl.addProtocol('skirock', async (params, ctrl) => {
   const H = new Float32Array(65536);
   for (let i = 0; i < 65536; i++) H[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
   const h = (xx, yy) => H[Math.min(255, Math.max(0, yy)) * 256 + Math.min(255, Math.max(0, xx))];
+  // Neigung mit breiterem Kern (±2 px) und weichem Übergang → keine Treppen-Kacheln beim Hineinzoomen
+  const A = new Float32Array(65536), K = 2;
   for (let yy = 0; yy < 256; yy++) for (let xx = 0; xx < 256; xx++) {
-    const dx = (h(xx + 1, yy) - h(xx - 1, yy)) / (2 * mpp), dy = (h(xx, yy + 1) - h(xx, yy - 1)) / (2 * mpp);
-    const s = Math.atan(Math.hypot(dx, dy)) * 57.2958, i = (yy * 256 + xx) * 4;
-    if (s < 33) continue;
-    const t = Math.min(1, (s - 33) / 17);            // 33° → 50°: Schnee → Fels
-    o[i] = 118; o[i + 1] = 128; o[i + 2] = 142; o[i + 3] = Math.round(40 + 150 * t);
+    const dx = (h(xx + K, yy) - h(xx - K, yy)) / (2 * K * mpp), dy = (h(xx, yy + K) - h(xx, yy - K)) / (2 * K * mpp);
+    const s = Math.atan(Math.hypot(dx, dy)) * 57.2958;
+    const t = Math.max(0, Math.min(1, (s - 31) / 19)); // 31° → 50°: Schnee → Fels
+    A[yy * 256 + xx] = t * t * (3 - 2 * t);
+  }
+  for (let yy = 0; yy < 256; yy++) for (let xx = 0; xx < 256; xx++) {
+    let a = 0, n = 0;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const X = xx + ox, Y = yy + oy; if (X < 0 || Y < 0 || X > 255 || Y > 255) continue; a += A[Y * 256 + X]; n++;
+    }
+    a /= n; if (a < 0.02) continue;
+    const i = (yy * 256 + xx) * 4;
+    o[i] = 112; o[i + 1] = 122; o[i + 2] = 138; o[i + 3] = Math.round(185 * a);
   }
   g.putImageData(out, 0, 0);
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));

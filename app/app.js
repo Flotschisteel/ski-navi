@@ -29,8 +29,12 @@ const map = new maplibregl.Map({
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 map.on('styleimagemissing', e => { if (e.id === 'peak' && !map.hasImage('peak')) addPeakIcon(map); });
 // Marker kleben sonst an alter Geländehöhe, wenn DEM-Kacheln nach der Bewegung nachladen
+const MARKERS = new Set();
+{ const P = maplibregl.Marker.prototype, add = P.addTo, rem = P.remove;
+  P.addTo = function (m) { MARKERS.add(this); return add.call(this, m); };
+  P.remove = function () { MARKERS.delete(this); return rem.call(this); }; }
 let mkT = 0;
-const refreshMarkers = () => { clearTimeout(mkT); mkT = setTimeout(() => (map._markers || []).forEach(m => m.setLngLat(m.getLngLat())), 60); };
+const refreshMarkers = () => { clearTimeout(mkT); mkT = setTimeout(() => MARKERS.forEach(m => { try { m.setLngLat(m.getLngLat()); } catch (e) {} }), 60); };
 map.on('idle', refreshMarkers);
 map.on('sourcedata', e => { if (e.sourceId === 'dem' && e.tile) refreshMarkers(); });
 

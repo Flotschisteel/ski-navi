@@ -144,7 +144,7 @@ map.on('load', async () => {
     updateAvBtn();
     // Hanggefahr dezent immer eingezeichnet (außer Flo hat es im ⚠-Menü ausgeschaltet)
     const ov = localStorage.getItem('skinavi.ov') || 'risk';
-    if (ov !== 'off') SkiTerrain.load().then(() => { if (!SkiTerrain.shown) SkiTerrain.overlay(map, ov); }).catch(() => {});
+    if (ov !== 'off') SkiTerrain.load().then(() => { if (!SkiTerrain.shown) SkiTerrain.overlay(map, ov === 'risk' ? 'risk-subtle' : ov); }).catch(() => {});
   }).catch(() => {});
   refreshWx(); setInterval(refreshWx, 15 * 60e3);
   // Quellenangabe eingeklappt starten (Platz am Handy)

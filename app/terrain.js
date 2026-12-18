@@ -108,6 +108,7 @@ const SkiTerrain = (() => {
   let canvas = null, shown = null;
   function overlay(map, mode) {
     if (!px) return;
+    const subtle = mode === 'risk-subtle'; if (subtle) mode = 'risk'; // dauerhaft an: nur erhöhte/hohe Gefahr zeigen
     if (!canvas) { canvas = document.createElement('canvas'); canvas.width = meta.w; canvas.height = meta.h; }
     const cx = canvas.getContext('2d'), out = cx.createImageData(meta.w, meta.h), o = out.data;
     const SL = [[45, [143, 42, 156]], [40, [224, 27, 36]], [35, [240, 138, 36]], [30, [246, 211, 45]]];
@@ -124,7 +125,7 @@ const SkiTerrain = (() => {
         else {
           const lon = (meta.mx0 + (x + 0.5) / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180;
           const rk = risk([lon, lat], { slope: s, asp: Math.round(px[i + 1] / 32) % 8, ele: px[i + 2] * 20 });
-          if (rk && rk.cls > 0) { col = RC[rk.cls]; a = 110 + rk.cls * 35; }
+          if (rk && rk.cls > (subtle ? 1 : 0)) { col = RC[rk.cls]; a = 110 + rk.cls * 35; }
         }
         if (col) { o[i] = col[0]; o[i + 1] = col[1]; o[i + 2] = col[2]; o[i + 3] = a; }
       }
@@ -136,7 +137,7 @@ const SkiTerrain = (() => {
     if (map.getSource('terrain-ov')) map.removeSource('terrain-ov');
     map.addSource('terrain-ov', { type: 'raster', tiles: [`skiov://{z}/{x}/{y}?v=${ovVersion}`], tileSize: 256, minzoom: 9, maxzoom: 16,
       bounds: [meta.corners[0][0], meta.corners[2][1], meta.corners[2][0], meta.corners[0][1]] });
-    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': mode === 'risk' ? 0.32 : 0.5, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'piste-areas');
+    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': subtle ? 0.3 : mode === 'risk' ? 0.42 : 0.5, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'piste-areas');
     shown = mode;
   }
   let ovVersion = 0;

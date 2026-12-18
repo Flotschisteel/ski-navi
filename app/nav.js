@@ -137,7 +137,13 @@ const Nav = (() => {
   function say(t, onEnd) {
     const tk = talk = { t0: performance.now(), est: estSpeech(t), done: false, len: Math.max(1, t.length), started: false, bnd: null };
     const fin = () => {
-      if (tk.done) return; tk.done = true;
+      if (tk.done) return;
+      // Stimme meldet „fertig“, ohne je gesprochen zu haben (stumm, blockiert, keine Audio-Ausgabe):
+      // dann läuft die Vorschau nach der geschätzten Sprechdauer, statt durchzurasen
+      if (tk.real && !tk.started && (performance.now() - tk.t0) / 1000 < tk.est * 0.4) {
+        tk.real = false; tk.started = true; tk.t0 = performance.now(); setTimeout(fin, tk.est * 1000); return;
+      }
+      tk.done = true;
       const dur = (performance.now() - tk.t0) / 1000;
       if (tk.started && tk.real && dur > 0.8 && t.length > 15) { // gelernte Geschwindigkeit nachführen
         const c = t.length / dur, old = +(localStorage.getItem('skinavi.cps') || c);

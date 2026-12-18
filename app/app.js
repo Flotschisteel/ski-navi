@@ -91,7 +91,7 @@ map.on('load', async () => {
   const pisteColor = ['match', ['get', 'diff'], 0, COLORS[0], 1, COLORS[1], 2, COLORS[2], 3, COLORS[3], 4, COLORS[4], '#888'];
   map.addLayer({ id: 'pistes', type: 'line', source: 'ski', filter: ['!=', ['get', 'kind'], 'lift'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 15, 4.5], 'line-opacity': ['case', ['get', 'area'], 0.35, 0.9] } });
+    paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 13, 3, 16, 6], 'line-opacity': ['case', ['get', 'area'], 0.35, 0.9] } });
   map.addLayer({ id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
     paint: { 'line-color': '#111', 'line-width': 1, 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'lifts', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
@@ -114,7 +114,7 @@ map.on('load', async () => {
   // Erst von oben einpassen, dann kippen (gekippt eingepasst wäre zu weit weg)
   map.jumpTo({ pitch: 0, bearing: 0 });
   map.fitBounds(bb, { padding: 20, duration: 0 });
-  if (is3d) map.jumpTo({ pitch: 50, bearing: -15, zoom: map.getZoom() + 0.5 });
+  if (is3d) map.jumpTo({ pitch: 50, bearing: -15, zoom: map.getZoom() + 0.9 });
   startGps();
   // Quellenangabe eingeklappt starten (Platz am Handy)
   document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
@@ -162,6 +162,7 @@ let searchTimer = null, lastQ = '';
 const q = $('q');
 q.addEventListener('focus', () => { suggestOpen = true; renderSuggest(); });
 q.addEventListener('input', () => {
+  suggestOpen = true;
   $('btnClear').classList.toggle('hidden', !q.value);
   renderSuggest();
   clearTimeout(searchTimer);

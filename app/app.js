@@ -566,10 +566,13 @@ async function footRoute(a, b) {
   if (footCache.has(k)) return footCache.get(k);
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
   try {
-    const r = await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`, { signal: ctl.signal });
+    const r = await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson&steps=true`, { signal: ctl.signal });
     const j = await r.json();
     const ro = j.routes && j.routes[0];
-    const res = ro ? { coords: ro.geometry.coordinates, len: ro.distance, time: ro.distance / WALK_MS } : null;
+    // Abbiege-Punkte für Ansagen wie beim Auto-Navi (ohne Start/Ziel und ohne „geradeaus weiter“)
+    const turns = ro ? ((ro.legs && ro.legs[0] && ro.legs[0].steps) || []).map(st => ({ loc: st.maneuver.location, type: st.maneuver.type, mod: st.maneuver.modifier || '', name: st.name || '' }))
+      .filter(t => t.type !== 'depart' && t.type !== 'arrive' && !(/straight/.test(t.mod) && t.type !== 'roundabout')) : [];
+    const res = ro ? { coords: ro.geometry.coordinates, len: ro.distance, time: ro.distance / WALK_MS, turns } : null;
     footCache.set(k, res); return res;
   } catch (e) { return null; } finally { clearTimeout(t); }
 }
@@ -582,7 +585,7 @@ async function footPaths(alts, a) {
     const f = await footRoute(a, tgt);
     if (!f || f.len > e.len * 4 + 300) continue; // unplausibel (z. B. Router findet nur Umweg) → Luftlinie lassen
     const dLen = f.len - e.len, dT = f.time - e.cost;
-    e.coords = f.coords.concat([tgt]); e.len = f.len; e.cost = f.time; e.real = true;
+    e.coords = f.coords.concat([tgt]); e.turns = f.turns; e.len = f.len; e.cost = f.time; e.real = true;
     r.time += dT;
     const st = r.steps[0]; if (st && st.kind === 'walk') { st.len += dLen; st.time += dT; }
     changed = true;

@@ -46,6 +46,12 @@ const Nav = (() => {
   }
 
   // ---------- Anweisungen wie bei Google: Richtung + Ziel ----------
+  const WALK_TURN = {
+    left: { w: 'Links', s: 'links abbiegen', a: -90 }, right: { w: 'Rechts', s: 'rechts abbiegen', a: 90 },
+    'slight left': { w: 'Leicht links', s: 'leicht links', a: -35 }, 'slight right': { w: 'Leicht rechts', s: 'leicht rechts', a: 35 },
+    'sharp left': { w: 'Scharf links', s: 'scharf links', a: -140 }, 'sharp right': { w: 'Scharf rechts', s: 'scharf rechts', a: 140 },
+    uturn: { w: 'Wenden', s: 'umdrehen', a: 180 }, straight: { w: 'Geradeaus', s: 'geradeaus', a: 0 }
+  };
   function turnWord(t) {
     const a = Math.abs(t), side = t > 0 ? 'rechts' : 'links';
     if (a < 22) return { w: 'Geradeaus', s: 'geradeaus' };
@@ -63,6 +69,11 @@ const Nav = (() => {
   function instr(ev) {
     if (!ev) return { text: 'Ziel', say: 'Ziel' };
     if (ev.type === 'end') return { text: 'Ziel erreicht', say: 'dein Ziel erreicht' };
+    if (ev.type === 'walkturn') {
+      const W = WALK_TURN[ev.mod] || WALK_TURN.straight, nm = ev.name ? ` in ${ev.name}` : '';
+      if (ev.kind === 'roundabout' || ev.kind === 'rotary') return { text: `Im Kreisverkehr${nm}`, say: `im Kreisverkehr weiter${nm}` };
+      return { text: `${W.w}${nm}`, say: `${W.s}${nm}` };
+    }
     if (ev.type === 'fork') {
       const side = ev.turn > 0 ? 'rechts' : 'links';
       return { text: `${side === 'rechts' ? 'Rechts' : 'Links'} halten · ${target(ev.step)}`, say: `${side} halten, weiter auf ${target(ev.step)}` };
@@ -82,7 +93,7 @@ const Nav = (() => {
   function arrowSvg(ev) {
     if (!ev || ev.type === 'end') return '<svg viewBox="0 0 48 48"><path d="M14 42 V8" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M14 8 H36 L31 15 L36 22 H14" fill="#fff"/></svg>';
     if (ev.type === 'step' && ev.step.kind === 'lift') return '<svg viewBox="0 0 48 48"><path d="M4 12 L44 4" stroke="#fff" stroke-width="3"/><path d="M24 8 V18" stroke="#fff" stroke-width="3"/><rect x="13" y="18" width="22" height="18" rx="5" fill="#fff"/><rect x="17" y="22" width="6" height="6" rx="1" fill="#0d47a1"/><rect x="25" y="22" width="6" height="6" rx="1" fill="#0d47a1"/></svg>';
-    let t = ev.type === 'fork' ? Math.sign(ev.turn) * 35 : ev.turn;
+    let t = ev.type === 'fork' ? Math.sign(ev.turn) * 35 : ev.type === 'walkturn' ? (WALK_TURN[ev.mod] || WALK_TURN.straight).a : ev.turn;
     if (ev.type === 'step' && ev.prevLift) t = 0;
     t = Math.max(-150, Math.min(150, t));
     const L = 15, x2 = 24 + L * Math.sin(toRad(t)), y2 = 22 - L * Math.cos(toRad(t));
@@ -175,6 +186,18 @@ const Nav = (() => {
     events = events.concat(forks.filter(f => f.step && f.step.kind !== 'lift')).sort((a, b) => a.dist - b.dist);
     // Abzweigungen dicht hintereinander zusammenlegen
     events = events.filter((ev, i) => !(ev.type === 'fork' && i > 0 && ev.dist - events[i - 1].dist < 60));
+    // Fußwege: Abbiegen an Straßen/Gehwegen (vom Fußgänger-Router) als eigene Ansagen
+    route.edges.forEach((e, ei) => {
+      if (!e.turns || !e.coords) return;
+      let acc = 0; const cs = e.coords;
+      const cd = cs.map((c, j) => (acc += j ? SkiGraph.dist(cs[j - 1], c) : 0));
+      e.turns.forEach(t => {
+        let bj = 0, bd = Infinity; cs.forEach((c, j) => { const dd = SkiGraph.dist(c, t.loc); if (dd < bd) { bd = dd; bj = j; } });
+        const dist = edgeStart[ei] + cd[bj];
+        if (bd < 25 && dist > 15 && !events.some(ev => Math.abs(ev.dist - dist) < 20)) events.push({ type: 'walkturn', dist, mod: t.mod, name: t.name, kind: t.type });
+      });
+    });
+    events.sort((a, b) => a.dist - b.dist);
     events.push({ type: 'end', dist: total });
 
     map.stop();
@@ -273,7 +296,7 @@ const Nav = (() => {
       }
     }
     const key = next.type + '@' + Math.round(next.dist);
-    if (!sim && next.type !== 'end' && toNext < ANNOUNCE_M && toNext > 15 && !announced.has(key) && !(cur.kind === 'lift' && d < cur.endDist - 10)) {
+    if (!sim && next.type !== 'end' && toNext < (next.type === 'walkturn' ? 45 : ANNOUNCE_M) && toNext > (next.type === 'walkturn' ? 5 : 15) && !announced.has(key) && !(cur.kind === 'lift' && d < cur.endDist - 10)) {
       announced.add(key); say(`In ${roundDist(toNext)} ${instr(next).say}.`);
     }
     if (next.type === 'end' && (sim ? d >= total - 1 : toNext < 25) && !arrived) {

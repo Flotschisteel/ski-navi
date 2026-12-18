@@ -136,7 +136,7 @@ const SkiTerrain = (() => {
     if (map.getSource('terrain-ov')) map.removeSource('terrain-ov');
     map.addSource('terrain-ov', { type: 'raster', tiles: [`skiov://{z}/{x}/{y}?v=${ovVersion}`], tileSize: 256, minzoom: 9, maxzoom: 16,
       bounds: [meta.corners[0][0], meta.corners[2][1], meta.corners[2][0], meta.corners[0][1]] });
-    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': 0.75, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, 'piste-areas');
+    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': mode === 'risk' ? 0.42 : 0.5, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'piste-areas');
     shown = mode;
   }
   let ovVersion = 0;
@@ -148,7 +148,7 @@ const SkiTerrain = (() => {
     const sx = (tx0 - meta.mx0) / (meta.mx1 - meta.mx0) * meta.w, sw = (tx1 - tx0) / (meta.mx1 - meta.mx0) * meta.w;
     const sy = (ty0 - meta.my0) / (meta.my1 - meta.my0) * meta.h, sh = (ty1 - ty0) / (meta.my1 - meta.my0) * meta.h;
     const t = document.createElement('canvas'); t.width = t.height = 256;
-    const g = t.getContext('2d'); g.imageSmoothingEnabled = z < 14;
+    const g = t.getContext('2d'); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     // Quellbereich auf das Bild begrenzen (Safari zeichnet sonst nichts)
     const cx0 = Math.max(0, sx), cy0 = Math.max(0, sy), cx1 = Math.min(meta.w, sx + sw), cy1 = Math.min(meta.h, sy + sh);
     if (cx1 > cx0 && cy1 > cy0) g.drawImage(canvas, cx0, cy0, cx1 - cx0, cy1 - cy0, (cx0 - sx) / sw * 256, (cy0 - sy) / sh * 256, (cx1 - cx0) / sw * 256, (cy1 - cy0) / sh * 256);

@@ -41,8 +41,8 @@ const map = new maplibregl.Map({
     // Winterlook: Karte entsättigt und aufgehellt (Schnee), Relief mit bläulichen Schatten
     layers: [
       { id: 'snowbase', type: 'background', paint: { 'background-color': '#f4f8fc' } },
-      { id: 'topo', type: 'raster', source: 'topo', paint: { 'raster-saturation': -0.62, 'raster-brightness-min': 0.16, 'raster-contrast': 0.08, 'raster-hue-rotate': 8 } },
-      { id: 'relief', type: 'hillshade', source: 'hill', paint: { 'hillshade-shadow-color': '#2f4f7a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5b7fa8', 'hillshade-exaggeration': 0.38, 'hillshade-illumination-direction': 315 } }
+      { id: 'topo', type: 'raster', source: 'topo', paint: { 'raster-saturation': -0.95, 'raster-brightness-min': 0.34, 'raster-contrast': -0.05, 'raster-opacity': 0.92 } },
+      { id: 'relief', type: 'hillshade', source: 'hill', paint: { 'hillshade-shadow-color': '#2f4f7a', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#5b7fa8', 'hillshade-exaggeration': 0.55, 'hillshade-illumination-direction': 315 } }
     ],
     sky: { 'sky-color': '#5aa2e6', 'horizon-color': '#e9f3ff', 'fog-color': '#f1f6fc', 'sky-horizon-blend': 0.55, 'horizon-fog-blend': 0.55, 'fog-ground-blend': 0.92 }
   },
@@ -132,8 +132,9 @@ map.on('load', async () => {
   map.addSource('route', { type: 'geojson', data: EMPTY });
   map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#9aa0a6', 'line-width': 6, 'line-opacity': 0.8 } });
   // Route wie bei Google: kräftiger blauer Rand, innen Farbe der Piste (Lift weiß)
-  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 14] } });
-  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7] } });
+  map.addLayer({ id: 'route-walk', type: 'line', source: 'route', filter: ['==', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8], 'line-dasharray': [0, 1.7] } });
+  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 14] } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7] } });
 
   const bb = new maplibregl.LngLatBounds();
   segs.forEach(s => { if (s.kind === 'lift') s.coords.forEach(c => bb.extend(c)); });
@@ -143,6 +144,7 @@ map.on('load', async () => {
   if (is3d) map.jumpTo({ pitch: 50, bearing: -15, zoom: map.getZoom() + 0.9 });
   startGps();
   SkiTerrain.loadAvalanche().then(ok => { if (ok) updateAvBtn(); }).catch(() => {});
+  refreshWx(); setInterval(refreshWx, 15 * 60e3);
   // Quellenangabe eingeklappt starten (Platz am Handy)
   document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
 });
@@ -150,7 +152,7 @@ map.on('load', async () => {
 // ---------- Skifahrer-Symbol (eigener Standort + Navigation) ----------
 function skierEl(cls) {
   const el = document.createElement('div'); el.className = 'skier ' + (cls || '');
-  el.innerHTML = `<svg class="cone" viewBox="0 0 64 64"><defs><radialGradient id="cg_${cls}" cx="50%" cy="100%" r="80%"><stop offset="0" stop-color="#1a73e8" stop-opacity=".55"/><stop offset="1" stop-color="#1a73e8" stop-opacity="0"/></radialGradient></defs><path d="M32 32 L14 2 Q32 -4 50 2 Z" fill="url(#cg_${cls})"/></svg>
+  el.innerHTML = `<svg class="cone" viewBox="0 0 64 64" overflow="visible"><defs><linearGradient id="cg_${cls}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#1a73e8" stop-opacity=".5"/><stop offset="1" stop-color="#1a73e8" stop-opacity="0"/></linearGradient></defs><path d="M32 32 L10 -34 Q32 -42 54 -34 Z" fill="url(#cg_${cls})"/><path d="M32 1 L43 17 L21 17 Z" fill="#0b4fc4" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>
   <svg class="body" viewBox="0 0 64 64"><defs><linearGradient id="bg_${cls}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d8bff"/><stop offset="1" stop-color="#0b4fc4"/></linearGradient></defs>
   <circle cx="32" cy="32" r="19" fill="url(#bg_${cls})" stroke="#fff" stroke-width="3.5"/>
   <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
@@ -210,7 +212,8 @@ const GPS_ERR = {
 function onGps(p) {
   const first = !me;
   me = [p.coords.longitude, p.coords.latitude];
-  if (p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 1) meHeading = p.coords.heading;
+  moving = p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 1.5;
+  if (moving) meHeading = p.coords.heading;
   if (!meMarker) { meMarker = new maplibregl.Marker({ element: skierEl('me-skier'), rotationAlignment: 'viewport' }).setLngLat(me).addTo(map); }
   else meMarker.setLngLat(me);
   updateMeHeading();
@@ -231,7 +234,23 @@ function startGps() {
 function updateMeHeading() {
   if (!meMarker) return;
   const cone = meMarker.getElement().querySelector('.cone');
-  if (cone) { cone.style.display = meHeading == null ? 'none' : ''; if (meHeading != null) cone.style.transform = `rotate(${meHeading - map.getBearing()}deg)`; }
+  if (cone) { cone.style.opacity = meHeading == null ? '0' : '1'; if (meHeading != null) cone.style.transform = `rotate(${meHeading - map.getBearing()}deg)`; }
+}
+// Blickrichtung aus dem Kompass (iPhone braucht dafür eine Freigabe beim Tippen)
+let compassOn = false, moving = false;
+function onOrient(e) {
+  let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : (e.absolute && e.alpha != null ? 360 - e.alpha : null);
+  if (h == null || moving) return;
+  h = (h + (screen.orientation && screen.orientation.angle || 0)) % 360;
+  meHeading = meHeading == null ? h : meHeading + (((h - meHeading + 540) % 360) - 180) * 0.3;
+  meHeading = (meHeading + 360) % 360;
+  updateMeHeading();
+}
+function startCompass() {
+  if (compassOn) return;
+  const go = () => { compassOn = true; window.addEventListener('deviceorientationabsolute', onOrient); window.addEventListener('deviceorientation', onOrient); };
+  if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') go(); }).catch(() => {});
+  else go();
 }
 map.on('rotate', updateMeHeading);
 function meInArea() {
@@ -248,6 +267,7 @@ function centerOnMe() {
   }
 }
 $('btnLocate').onclick = () => {
+  startCompass();
   // Auf iOS Abfrage direkt aus dem Tippen heraus starten (sonst kommt die Freigabe-Frage nicht)
   if (!me) {
     wantCenter = true; toast('Suche Standort …');
@@ -327,7 +347,7 @@ function choose(it) {
   showPlace(it);
 }
 
-document.querySelectorAll('.chip').forEach(ch => ch.onclick = async () => {
+document.querySelectorAll('.chip[data-q]').forEach(ch => ch.onclick = async () => {
   q.value = ch.textContent.replace(/^\S+\s/, ''); suggestOpen = true; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
   remote = []; lastQ = ch.dataset.q; renderSuggest();
   try { remote = await SkiSearch.searchRemote(ch.dataset.q); lastQ = q.value; remote.forEach(r => r._chip = true); } catch (e) { toast('Suche nicht erreichbar (offline?)'); }
@@ -351,6 +371,15 @@ function showPlace(p) {
   $('aRoute').onclick = () => { state.to = p; state.from = null; computeRoute(); };
   $('aStart').onclick = () => { state.from = p; state.to = null; state.mode = 'pick'; state.pick = 'to'; showDirUi(); openPick('to'); };
 }
+
+// ---------- Wetter ----------
+function refreshWx() { SkiWeather.load().then(() => { const c = $('wxChip'); c.textContent = SkiWeather.chip(); c.classList.remove('hidden'); }).catch(() => {}); }
+$('wxChip').onclick = async () => {
+  state.mode = 'place'; state.place = null; $('btnBack').classList.remove('hidden'); setMarker('goal', null);
+  sheet('<h2>Wetter am Arlberg</h2><div class="sub">Lade …</div>');
+  try { await SkiWeather.load(); } catch (e) {}
+  sheet('<h2>Wetter am Arlberg</h2>' + SkiWeather.html());
+};
 
 // ---------- Hangneigung & Lawinen ----------
 function updateAvBtn() {
@@ -439,8 +468,9 @@ function computeRoute() {
   if (!a) { openPick('from', me ? 'Du bist außerhalb des Skigebiets: Start wählen' : 'Start wählen'); return; }
   if (!b) { openPick('to'); return; }
   setMarker('start', a); setMarker('goal', b);
-  const na = SkiGraph.nearestNode(G, a), nb = SkiGraph.nearestNode(G, b);
+  const na = SkiGraph.nearestNode(G, a, NEAR_NET_M), nb = SkiGraph.nearestNode(G, b, NEAR_NET_M);
   state.alts = (na && nb) ? SkiGraph.alternatives(G, na[0], nb[0]) : [];
+  state.alts.forEach(x => addWalkLegs(x.route, a, b, na[0], nb[0]));
   const pref = localStorage.getItem('skinavi.opt') || 'black';
   let i = state.alts.findIndex(x => x.id === pref || x.labels.some(l => l === optLabel(pref)));
   state.sel = i >= 0 ? i : 0;
@@ -455,11 +485,35 @@ function computeRoute() {
     }).catch(() => {});
   }
 }
+// Fußweg vom Standort zum Pistennetz (z. B. zur Talstation) und vom Netz zum Ziel, wie Google: gepunktet
+const WALK_MS = 1.1;
+function addWalkLegs(r, a, b, na, nb) {
+  const lead = SkiGraph.dist(a, G.nodes[na]), tail = SkiGraph.dist(G.nodes[nb], b);
+  if (tail > 15) {
+    const e = { kind: 'walk', approach: true, len: tail, cost: tail / WALK_MS, coords: [G.nodes[nb], b], from: nb, to: -1 };
+    r.edges.push(e); r.time += e.cost;
+    r.steps.push({ key: 'walk:goal', kind: 'walk', approach: true, label: 'Zu Fuß zum Ziel', name: '', len: tail, time: e.cost, e0: r.edges.length - 1 });
+  }
+  if (lead > 15) {
+    const e = { kind: 'walk', approach: true, len: lead, cost: lead / WALK_MS, coords: [a, G.nodes[na]], from: -1, to: na };
+    r.edges.unshift(e); r.time += e.cost;
+    r.steps.forEach(st => { st.e0 += 1; });
+    const nx = r.steps.find(st => st.kind !== 'walk');
+    const label = !nx ? 'Zu Fuß' : nx.kind === 'lift' ? `Zu Fuß zur ${nx.down ? 'Bergstation' : 'Talstation'} ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`;
+    if (r.steps[0] && r.steps[0].kind === 'walk') { const f = r.steps[0]; f.len += lead; f.time += e.cost; f.e0 = 0; f.label = label; f.approach = true; }
+    else r.steps.unshift({ key: 'walk:start', kind: 'walk', approach: true, label, name: '', len: lead, time: e.cost, e0: 0 });
+  }
+}
+function routeFeatures(edges) {
+  return { type: 'FeatureCollection', features: edges.map(e => ({ type: 'Feature',
+    properties: { walk: e.kind === 'walk', color: e.kind === 'lift' ? '#ffffff' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
+    geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) };
+}
 function optLabel(id) { return { blue: 'Nur blau', red: 'Bis rot', black: 'Bis schwarz', all: 'Mit Skirouten', fewlifts: 'Wenig Lifte' }[id]; }
 
 function fmtMin(s) { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }
 function fmtLen(m) { return m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m) + ' m'; }
-function edgeCoords(e) { return e.kind === 'lift' ? (e.down ? G.segs[e.seg].coords.slice().reverse() : G.segs[e.seg].coords) : [G.nodes[e.from], G.nodes[e.to]]; }
+function edgeCoords(e) { if (e.coords) return e.coords; return e.kind === 'lift' ? (e.down ? G.segs[e.seg].coords.slice().reverse() : G.segs[e.seg].coords) : [G.nodes[e.from], G.nodes[e.to]]; }
 function routeLine(r) { const c = []; r.edges.forEach(e => { const ec = edgeCoords(e); if (c.length) ec.shift(); c.push(...ec); }); return c; }
 
 function renderRoute(fit) {
@@ -472,9 +526,7 @@ function renderRoute(fit) {
   const cur = alts[state.sel];
   highlightLifts(cur.route);
   map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.filter((_, i) => i !== state.sel).map(a => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })) });
-  map.getSource('route').setData({ type: 'FeatureCollection', features: cur.route.edges.map(e => ({ type: 'Feature',
-    properties: { color: e.kind === 'lift' ? '#ffffff' : e.kind === 'walk' ? '#c39bd3' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff])) },
-    geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) });
+  map.getSource('route').setData(routeFeatures(cur.route.edges));
 
   const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}" data-i="${i}">
       <div class="time">${fmtMin(a.route.time)}</div>

@@ -43,19 +43,35 @@ const SkiPOI = (() => {
   function addToMap(map, list) {
     pois = list.map(o => Object.assign({}, o, { cat: catOf(o) })).filter(o => o.cat && (o.n || o.cat === 'toilets' || o.cat === 'parking'));
     Object.keys(CAT).forEach(c => map.addImage('poi-' + c, icon(c), { pixelRatio: 2 }));
+    for (let n = 1; n <= 5; n++) map.addImage('stars-' + n, starsImg(n), { pixelRatio: 2 });
     map.addSource('poi', { type: 'geojson', data: toGeo() });
     map.addLayer({ id: 'poi', type: 'symbol', source: 'poi', minzoom: 11.5,
       filter: ['>=', ['zoom'], ['get', 'z']],
       layout: {
-        'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.75, 16, 1],
+        'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, ['case', ['==', ['get', 'cat'], 'hut'], 1.0, 0.7], 16, ['case', ['==', ['get', 'cat'], 'hut'], 1.3, 0.95]],
         'icon-allow-overlap': false, 'symbol-sort-key': ['match', ['get', 'cat'], 'hut', 0, 'ski_school', 1, 2],
-        'text-field': ['case', ['>', ['get', 'r'], 0], ['concat', ['get', 'name'], '  ', ['slice', '★★★★★', 0, ['get', 'r']]], ['get', 'name']],
+        'text-field': ['get', 'name'],
         'text-font': ['Open Sans Semibold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 16, 13],
         'text-offset': [0, 1.25], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 9
       },
-      paint: { 'text-color': '#3b2a1a', 'text-halo-color': '#fff', 'text-halo-width': 1.8 } });
+      paint: { 'text-color': ['case', ['==', ['get', 'cat'], 'hut'], '#5a2d0c', '#3b2a1a'], 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+    map.addLayer({ id: 'poi-stars', type: 'symbol', source: 'poi', minzoom: 12, filter: ['>', ['get', 'r'], 0],
+      layout: { 'icon-image': ['concat', 'stars-', ['to-string', ['get', 'r']]], 'icon-anchor': 'bottom', 'icon-offset': [0, -17], 'icon-allow-overlap': true, 'icon-size': 0.9 } });
   }
 
+  // Sterne-Plakette über dem Symbol (Kartenschrift hat kein ★, daher als Bild)
+  function starsImg(n) {
+    const s = 2, W = 5 * 13 * s + 8 * s, H = 16 * s, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const x = cv.getContext('2d');
+    x.fillStyle = '#fff'; x.shadowColor = '#0005'; x.shadowBlur = 2 * s; x.beginPath(); if (x.roundRect) x.roundRect(1 * s, 1 * s, W - 2 * s, H - 2 * s, 7 * s); else x.rect(1 * s, 1 * s, W - 2 * s, H - 2 * s); x.fill(); x.shadowBlur = 0;
+    for (let i = 0; i < 5; i++) {
+      const cx = 4 * s + 6.5 * s + i * 13 * s, cy = H / 2, R = 5.6 * s, r = 2.4 * s;
+      x.beginPath();
+      for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k % 2 ? r : R; x.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a)); }
+      x.closePath(); x.fillStyle = i < n ? '#f5b301' : '#d6dde6'; x.fill();
+    }
+    return { width: W, height: H, data: x.getImageData(0, 0, W, H).data };
+  }
   function indexItems() {
     return pois.filter(o => o.n).map(o => ({ name: o.n, sub: CAT[o.cat].t + (o['addr:city'] ? ' · ' + o['addr:city'] : ''), icon: CAT[o.cat].ic, coord: o.c, kind: 'poi-local', poi: o }));
   }

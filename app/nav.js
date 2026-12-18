@@ -55,7 +55,7 @@ const Nav = (() => {
   }
   function target(s) {
     if (s.kind === 'lift') return s.label;
-    if (s.kind === 'walk') return 'zu Fuß weiter';
+    if (s.kind === 'walk') return s.approach ? s.label : 'zu Fuß weiter';
     if (s.kind === 'connection') return s.name ? `Verbindungsweg ${s.name}` : 'Verbindungsweg';
     return (s.name ? `Piste ${s.name}` : 'Piste') + ` (${DIFF_TXT[s.diff ?? 1]})`;
   }
@@ -73,6 +73,7 @@ const Nav = (() => {
       return { text: `${s.label}${s.down ? '' : ' nehmen'}`, say: `${tw}${s.label} nehmen` };
     }
     if (ev.prevLift) return { text: `Ausstieg: ${target(s)}`, say: `nach dem Ausstieg ${target(s)}` };
+    if (s.kind === 'walk' && s.approach) return { text: s.label, say: s.label.replace(/^Zu/, 'zu') };
     const tw = turnWord(ev.turn);
     if (tw.s === 'geradeaus') return { text: `Weiter auf ${target(s)}`, say: `geradeaus weiter auf ${target(s)}` };
     return { text: `${tw.w} auf ${target(s)}`, say: `${tw.s} auf ${target(s)}` };
@@ -297,7 +298,8 @@ const Nav = (() => {
     const opt = state.alts[state.sel] || { maxDiff: 3 };
     const r = SkiGraph.route(G, na[0], nb[0], opt.maxDiff, opt);
     if (!r) { toast('Keine neue Route gefunden'); return; }
-    map.getSource('route').setData({ type: 'FeatureCollection', features: r.edges.map(e => ({ type: 'Feature', properties: { color: e.kind === 'lift' ? '#ffffff' : e.kind === 'walk' ? '#c39bd3' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0') }, geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) });
+    addWalkLegs(r, p, G.nodes[nb[0]], na[0], nb[0]);
+    map.getSource('route').setData(routeFeatures(r.edges));
     highlightLifts(r);
     start(r, false);
   }

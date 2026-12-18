@@ -142,6 +142,7 @@ map.on('load', async () => {
   map.fitBounds(bb, { padding: 20, duration: 0 });
   if (is3d) map.jumpTo({ pitch: 50, bearing: -15, zoom: map.getZoom() + 0.9 });
   startGps();
+  SkiTerrain.loadAvalanche().then(ok => { if (ok) updateAvBtn(); }).catch(() => {});
   // Quellenangabe eingeklappt starten (Platz am Handy)
   document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
 });
@@ -344,10 +345,89 @@ function showPlace(p) {
     <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}</div>
     ${pd ? SkiPOI.detailsHtml(pd) : ''}`);
   if (pd) SkiPOI.bindStars($('sheetBody'), pd, map);
+  if (p.seg && p.seg.kind !== 'lift') slopeInfo(p);
   if (p.lookup) reverseName(p);
   if ($('aTop')) $('aTop').onclick = () => { state.to = { name: p.name + ' Bergstation', sub: 'Bergstation', icon: '🚡', coord: p.seg.coords[p.seg.coords.length - 1] }; state.from = null; computeRoute(); };
   $('aRoute').onclick = () => { state.to = p; state.from = null; computeRoute(); };
   $('aStart').onclick = () => { state.from = p; state.to = null; state.mode = 'pick'; state.pick = 'to'; showDirUi(); openPick('to'); };
+}
+
+// ---------- Hangneigung & Lawinen ----------
+function updateAvBtn() {
+  const b = $('btnAv');
+  let lvl = 0;
+  for (const c of [[10.23, 47.14], [10.15, 47.19], [10.17, 47.26], [10.13, 47.12], [10.27, 47.11]]) { const d = SkiTerrain.dangerAt(c, 2300, 0); if (d) lvl = Math.max(lvl, d.level); }
+  if (!lvl) return;
+  b.textContent = lvl; b.style.background = SkiTerrain.LEVEL_COL[lvl]; b.style.color = lvl >= 4 ? '#fff' : '#111'; b.classList.add('lvl');
+}
+const AV_SPOTS = [['St. Anton · St. Christoph', [10.24, 47.14]], ['Rendl', [10.27, 47.11]], ['Lech · Zürs', [10.15, 47.19]], ['Warth · Schröcken', [10.17, 47.26]], ['Stuben · Sonnenkopf', [10.13, 47.12]]];
+async function showAvSheet() {
+  state.mode = 'place'; state.place = null; $('btnBack').classList.remove('hidden'); setMarker('goal', null);
+  sheet('<h2>Lawinenlage & Hangneigung</h2><div class="sub">Lade Lawinenbericht …</div>');
+  const ok = await SkiTerrain.loadAvalanche().catch(() => false);
+  const seen = new Set(); let rows = '';
+  if (ok) for (const [name, c] of AV_SPOTS) {
+    const b = SkiTerrain.bulletinFor(c); if (!b) continue;
+    const lv = (b.dangerRatings || []).map(r => {
+      const l = { low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 }[r.mainValue] || 0;
+      const e = r.elevation || {}; const h = e.lowerBound ? `über ${e.lowerBound === 'treeline' ? 'Waldgrenze' : e.lowerBound + ' m'}` : e.upperBound ? `unter ${e.upperBound === 'treeline' ? 'Waldgrenze' : e.upperBound + ' m'}` : 'alle Höhen';
+      return `<span class="lv" style="background:${SkiTerrain.LEVEL_COL[l]};color:${l >= 4 ? '#fff' : '#111'}">${l}</span> ${SkiTerrain.LEVEL_DE[l]} <span class="muted">${h}</span>`;
+    }).join('<br>');
+    const pr = (b.avalancheProblems || []).filter(p => p.problemType !== 'favourable_situation').map(p => {
+      const e = p.elevation || {}; const h = e.lowerBound ? ` ab ${e.lowerBound} m` : e.upperBound ? ` bis ${e.upperBound} m` : '';
+      return `${SkiTerrain.PROB_DE[p.problemType] || p.problemType}${h}${p.aspects ? ' · ' + p.aspects.map(a => a.replace('E', 'O')).join(', ') : ''}`;
+    }).join('<br>');
+    rows += `<li><div class="avn">${esc(name)}</div><div>${lv}</div>${pr ? `<div class="muted small">${pr}</div>` : ''}</li>`;
+  }
+  const until = SkiTerrain.bulletins && SkiTerrain.bulletins[0] ? new Date(SkiTerrain.bulletins[0].validTime.endTime) : null;
+  const sh = SkiTerrain.shown;
+  sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? 'Lawinenwarndienste Tirol & Vorarlberg' + (until ? ` · gültig bis ${until.toLocaleString('de-AT', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '') : 'Lawinenbericht gerade nicht erreichbar'}</div>
+    <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button><button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button></div>
+    ${rows ? `<ul class="avl">${rows}</ul>` : ''}
+    <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Gefahr pro Hang = Warnstufe × Hangneigung × Ausrichtung/Höhe (vereinfachte Reduktionsmethode). Geöffnete Pisten sichert der Pistendienst; die Einstufung gilt fürs freie Gelände und für Skirouten. Vor Ort zählen Sperren und Lawinenwarnlampen.
+    <br><a href="https://avalanche.report" target="_blank" rel="noopener">avalanche.report</a> · <a href="https://lawinen-warnung.eu" target="_blank" rel="noopener">lawinen-warnung.eu</a></div>`);
+  document.querySelectorAll('.segb').forEach(b => b.onclick = async () => {
+    const m = b.dataset.m;
+    document.querySelectorAll('.segb').forEach(x => x.classList.toggle('on', x === b));
+    if (!m) { SkiTerrain.hideOverlay(map); legend(null); return; }
+    toast(m === 'slope' ? 'Berechne Hangneigung …' : 'Berechne Gefahr pro Hang …');
+    await SkiTerrain.load(); await new Promise(r => setTimeout(r, 30));
+    SkiTerrain.overlay(map, m); legend(m);
+    if (map.getZoom() < 13) map.easeTo({ zoom: 13.5, duration: 600 });
+  });
+}
+function legend(m) {
+  const el = $('legend');
+  if (!m) { el.classList.add('hidden'); return; }
+  el.innerHTML = m === 'slope'
+    ? '<b>Neigung</b><span style="background:#f6d32d"></span>30°<span style="background:#f08a24"></span>35°<span style="background:#e01b24"></span>40°<span style="background:#8f2a9c"></span>45°+'
+    : '<b>Gefahr</b><span style="background:#f9a825"></span>mäßig<span style="background:#ef6c00"></span>erhöht<span style="background:#c62828"></span>hoch';
+  el.classList.remove('hidden');
+}
+$('btnAv').onclick = showAvSheet;
+// Piste angetippt: steilste Stelle, Ausrichtung, Lawinen-Hinweis
+async function slopeInfo(p) {
+  await SkiTerrain.load(); await SkiTerrain.loadAvalanche().catch(() => {});
+  if (state.place !== p) return;
+  const pr = SkiTerrain.profile(p.seg.coords);
+  if (!pr) return;
+  const rk = SkiTerrain.risk(pr.c, pr);
+  const free = p.seg.diff === 4;
+  const html = `<ul class="info"><li><span>📐</span><span>Steilste Stelle <b>${pr.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[pr.asp]} · ${pr.ele.toLocaleString('de-AT')} m<br><span class="muted">Durchschnitt ${pr.avg}°</span></span></li>
+    ${rk ? `<li><span>🏔️</span><span>Lawinenwarnstufe <b>${rk.level} (${SkiTerrain.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}<br>${free ? `Gefahr am steilsten Punkt: <b style="color:${SkiTerrain.RISK_COL[rk.cls]}">${SkiTerrain.RISK_DE[rk.cls]}</b> (Skiroute, nicht gesichert)` : '<span class="muted">Geöffnete Piste: vom Pistendienst gesichert</span>'}</span></li>` : ''}</ul>`;
+  const el = document.createElement('div'); el.innerHTML = html; $('sheetBody').appendChild(el);
+}
+// Skirouten einer Route bewerten (Warnung in Routenwahl und Navigation)
+function rateSkiroutes(route) {
+  let worst = null;
+  for (const st of route.steps) {
+    if (st.diff !== 4) continue;
+    const seg = G.segs.find(s => s.name === st.name && s.diff === 4);
+    if (!seg) continue;
+    const pr = SkiTerrain.profile(seg.coords); const rk = pr && SkiTerrain.risk(pr.c, pr);
+    if (rk) { st.risk = rk; if (!worst || rk.cls > worst.cls) worst = rk; }
+  }
+  return worst;
 }
 
 // ---------- Route ----------
@@ -365,6 +445,15 @@ function computeRoute() {
   let i = state.alts.findIndex(x => x.id === pref || x.labels.some(l => l === optLabel(pref)));
   state.sel = i >= 0 ? i : 0;
   renderRoute(true);
+  // Skirouten nachträglich mit Lawinen-Hinweis versehen
+  if (state.alts.some(a => a.route.steps.some(s => s.diff === 4))) {
+    const alts = state.alts;
+    Promise.all([SkiTerrain.load(), SkiTerrain.loadAvalanche().catch(() => {})]).then(() => {
+      if (state.alts !== alts) return;
+      alts.forEach(a => { a.avRisk = rateSkiroutes(a.route); });
+      if (state.mode === 'dir') renderRoute(false);
+    }).catch(() => {});
+  }
 }
 function optLabel(id) { return { blue: 'Nur blau', red: 'Bis rot', black: 'Bis schwarz', all: 'Mit Skirouten', fewlifts: 'Wenig Lifte' }[id]; }
 
@@ -390,13 +479,14 @@ function renderRoute(fit) {
   const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}" data-i="${i}">
       <div class="time">${fmtMin(a.route.time)}</div>
       <div class="lbl">${esc(a.labels.join(' · '))}</div>
-      <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]}` : ''} · ${a.lifts} Lifte</div></button>`).join('');
+      <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]}` : ''} · ${a.lifts} Lifte</div>${a.avRisk && a.avRisk.cls >= 2 ? `<div class="avwarn" style="color:${SkiTerrain.RISK_COL[a.avRisk.cls]}">⚠ Lawinengefahr ${SkiTerrain.RISK_DE[a.avRisk.cls]}</div>` : ''}</button>`).join('');
   const r = cur.route;
   const len = r.edges.filter(e => e.kind !== 'lift').reduce((s, e) => s + e.len, 0);
   const steps = r.steps.map(s => {
     const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : `d${s.diff ?? 1}`;
     const ic = s.kind === 'lift' ? '↑' : s.kind === 'walk' ? '🚶' : '↘';
-    return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div></span></li>`;
+    const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Ungesichert · Lawinenstufe ${s.risk.level} · steilste Stelle ${s.risk.slope}° · Gefahr ${SkiTerrain.RISK_DE[s.risk.cls]}</div>` : '';
+    return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div>${rw}</span></li>`;
   }).join('');
   sheet(`<div class="actions" style="margin:2px 0 8px"><button class="btn primary" id="aGo">▲ Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     <div class="opts">${opts}</div>
@@ -540,6 +630,11 @@ document.querySelector('.grip').onclick = () => { $('sheet').classList.toggle('e
 
 let toastT = null;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), 3500); }
+
+// Kein Seitenzoom (iOS: Doppeltipp/Pinch auf die Oberfläche), Karte zoomt weiter normal
+['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => { const now = Date.now(); if (now - lastTouchEnd < 350 && !e.target.closest('#map')) e.preventDefault(); lastTouchEnd = now; }, { passive: false });
 
 // Offline-Fähigkeit (App + Daten + angesehene Karte)
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

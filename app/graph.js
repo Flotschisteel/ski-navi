@@ -225,7 +225,9 @@
     const heap = [];
     const push = (d, v) => { heap.push([d, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
     const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
-    distA[from] = 0; push(0, from);
+    // from: Knotennummer oder Liste [[Knoten, Startkosten], …] (mehrere Einstiege, z. B. Talstationen zu Fuß erreichbar)
+    if (Array.isArray(from)) for (const [v, c] of from) { if (c < distA[v]) { distA[v] = c; push(c, v); } }
+    else { distA[from] = 0; push(0, from); }
     while (heap.length) {
       const [d, v] = pop();
       if (d > distA[v]) continue;
@@ -241,7 +243,7 @@
     for (let v = to; v !== -1; v = prev[v]) { path.push(v); if (prevE[v]) es.push(prevE[v]); }
     path.reverse(); es.reverse();
     const time = es.reduce((a, e) => a + e.cost, 0);
-    return { time, path, edges: es, steps: summarize(g, es) };
+    return { time, path, edges: es, steps: summarize(g, es), start: path[0] };
   }
 
   // Fasst Kanten zu Anweisungen zusammen ("Sessellift X", "Piste 12 rot" …)
@@ -318,6 +320,20 @@
     return any;
   }
 
+  // Einstiegspunkte zu Fuß: Talstationen (Lift bergauf) im Umkreis, Pisten/Wege nur ganz nah.
+  // Kosten = geschätzte Gehzeit (Luftlinie × 1,3 Umwegfaktor / 1,1 m/s)
+  function entrySeeds(g, c, maxR) {
+    const { comp, size } = components(g);
+    const out = [];
+    for (const [j, d] of g.near(c, maxR)) {
+      if (comp[j] === -1 || size[comp[j]] < 50) continue;
+      const isLiftBottom = g.edges[j].some(e => e.kind === 'lift' && !e.down);
+      if (!isLiftBottom && d > 250) continue;
+      out.push([j, d * 1.3 / 1.1, d]);
+    }
+    return out;
+  }
+
   // Routenvorschläge wie bei Google Maps: je Schwierigkeit + „wenig Lifte“; doppelte werden zusammengefasst
   const OPTIONS = [
     { id: 'blue', label: 'Nur blau', maxDiff: 1 },
@@ -341,6 +357,6 @@
     return out;
   }
 
-  const api = { extractSegments, buildGraph, route, alternatives, nearestNode, dist, DIFF, LIFT_NAMES };
+  const api = { extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, dist, DIFF, LIFT_NAMES };
   if (typeof module !== 'undefined') module.exports = api; else root.SkiGraph = api;
 })(this);

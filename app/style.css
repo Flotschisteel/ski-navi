@@ -238,3 +238,5 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 .btn .i { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; }
 #navDist { font-size: clamp(22px, 7.4vw, 30px); text-wrap: balance; }
 #navDist.long { font-size: clamp(20px, 6.2vw, 26px); }
+.chip.go { background: #1a56db; color: #fff; border-color: #1a56db; }
+.chip.go .i { color: #fff; }

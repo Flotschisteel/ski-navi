@@ -116,10 +116,16 @@ const Nav = (() => {
     return voiceCache;
   }
   if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => { voiceCache = null; });
+  // Letzte Ansage merken: Vorschau fährt jeden Abschnitt genau so lang, wie die Ansage dauert
+  let talk = { t0: 0, est: 0, done: true };
+  const estSpeech = t => Math.max(1.6, t.length / 13.5); // Sekunden, deutsche Systemstimme bei Tempo 1
   function say(t, onEnd) {
-    if (muted || !('speechSynthesis' in window)) { if (onEnd) onEnd(); return; }
+    const tk = talk = { t0: performance.now(), est: estSpeech(t), done: false };
+    const fin = () => { tk.done = true; if (onEnd) onEnd(); };
+    if (muted || !('speechSynthesis' in window)) { setTimeout(fin, tk.est * 1000); return; }
     const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; u.rate = 1.0; const v = bestVoice(); if (v) { u.voice = v; u.lang = v.lang; }
-    if (onEnd) u.onend = u.onerror = onEnd;
+    u.onend = fin;
+    u.onerror = () => setTimeout(fin, Math.max(0, tk.est * 1000 - (performance.now() - tk.t0))); // ohne Stimme: geschätzte Dauer
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   }
   const speaking = () => !muted && 'speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending);
@@ -184,16 +190,28 @@ const Nav = (() => {
     if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {});
     clearInterval(simTimer);
     const first = instr(events[0]);
-    if (sim) { simD = 0; update(line[0]); say(`Vorschau. ${target(steps[0])}. Dann ${first.say}.`); simTimer = setInterval(simTick, 100); }
+    if (sim) { simD = 0; update(line[0]); say(`Vorschau. ${simText(steps[0], events.find(ev => ev.type !== 'end' && ev.dist > steps[0].startDist + 5) || events[events.length - 1]).replace(/^Gehe |^/, '')}`); k = 0; simTimer = setInterval(simTick, 100); }
     else { update(me || line[0]); say(`Route gestartet. ${target(steps[0])}.`); }
   }
 
-  // Vorschau: fährt die Route 30-fach ab und wartet, solange gesprochen wird (Ansage und Fahrt bleiben gleichauf)
+  function simText(cur, next) {
+    const nx = next && next.type !== 'end' ? ` Danach ${instr(next).say}.` : ' Danach bist du am Ziel.';
+    if (cur.kind === 'lift') return `${cur.label}. Fahrzeit ${fmtMin(cur.time).replace('min', 'Minuten')}.${nx}`;
+    if (cur.diff === 4) return `Achtung: ${target(cur)}, nicht präpariert. Nur fahren, wenn sie geöffnet ist.${nx}`;
+    return `${target(cur)}, ${roundDist(cur.endDist - cur.startDist)}.${nx}`;
+  }
+  // Vorschau: jeder Abschnitt (Piste, Lift, Fußweg) dauert genau so lang wie seine Ansage.
+  // Start der Ansage = Start der Fahrt, Ende der Ansage = Ende des Abschnitts.
   function simTick() {
-    if (speaking() && !arrived) return;
-    const s = steps.find(x => simD >= x.startDist && simD < x.endDist) || steps[steps.length - 1];
-    const v = (s.endDist - s.startDist) / Math.max(1, s.time);
-    simD = Math.min(total, simD + v * 0.1 * SIM_SPEED);
+    if (arrived) { clearInterval(simTimer); return; }
+    const s = steps.find(x => simD >= x.startDist - 0.01 && simD < x.endDist) || steps[steps.length - 1];
+    const el = (performance.now() - talk.t0) / 1000;
+    const done = talk.done || el > talk.est * 1.8 + 2;          // Sicherheitsnetz, falls „fertig“ nie kommt
+    const left = s.endDist - simD;
+    if (left <= 0.5) { if (done) { simD = Math.min(total, s.endDist + 0.6); update(pointAt(simD)); } return; }
+    const tLeft = done ? 0.1 : Math.max(0.25, talk.est - el);    // Rest der Ansage
+    const stepM = left * Math.min(1, 0.1 / tLeft);
+    simD = Math.min(total, done ? s.endDist + 0.6 : Math.min(s.endDist - 0.5, simD + stepM));
     update(pointAt(simD));
     if (simD >= total) clearInterval(simTimer);
   }
@@ -205,7 +223,8 @@ const Nav = (() => {
     const pr = project(p);
     if (!pr) return;
     idx = pr.i;
-    if (pr.off > OFF_ROUTE_M && !sim) {
+    const onWalk = steps[Math.max(0, k)] && steps[Math.max(0, k)].kind === 'walk';
+    if (pr.off > (onWalk ? 120 : OFF_ROUTE_M) && !sim) { // zu Fuß im Ort: Gehsteig/Straßenseite nicht gleich „falsch“
       if (++offCount >= 3) return reroute(p);
     } else offCount = 0;
     d = Math.max(sim ? 0 : d - 30, pr.d); // nicht zurückspringen durch GPS-Zittern
@@ -240,7 +259,10 @@ const Nav = (() => {
     $('navRemain').textContent = `${fmtLen(Math.max(0, total - d))} · Ankunft ${eta.getHours()}:${String(eta.getMinutes()).padStart(2, '0')}`;
 
     // Ansagen
-    if (nk !== k) {
+    if (nk !== k && sim) {
+      k = nk;
+      if (nk > 0) say(simText(cur, next));
+    } else if (nk !== k) {
       k = nk;
       if (cur.diff === 4) {
         const rk = cur.risk;
@@ -251,10 +273,10 @@ const Nav = (() => {
       }
     }
     const key = next.type + '@' + Math.round(next.dist);
-    if (next.type !== 'end' && toNext < ANNOUNCE_M && toNext > 15 && !announced.has(key) && !(cur.kind === 'lift' && d < cur.endDist - 10)) {
+    if (!sim && next.type !== 'end' && toNext < ANNOUNCE_M && toNext > 15 && !announced.has(key) && !(cur.kind === 'lift' && d < cur.endDist - 10)) {
       announced.add(key); say(`In ${roundDist(toNext)} ${instr(next).say}.`);
     }
-    if (next.type === 'end' && toNext < 25 && !arrived) {
+    if (next.type === 'end' && (sim ? d >= total - 1 : toNext < 25) && !arrived) {
       arrived = true; say('Du hast dein Ziel erreicht.');
       $('navEta').textContent = 'Ziel erreicht';
     }
@@ -316,16 +338,19 @@ const Nav = (() => {
   function reroute(p) {
     offCount = 0;
     say('Route wird neu berechnet.');
-    const nb = SkiGraph.nearestNode(G, R.edges.length ? G.nodes[R.edges[R.edges.length - 1].to] : p);
-    const na = SkiGraph.nearestNode(G, p);
-    if (!na || !nb) return;
+    const goal = (state.to && state.to.coord) || G.nodes[R.edges[R.edges.length - 1].to];
+    const nb = SkiGraph.nearestNode(G, goal, NEAR_NET_M);
+    let seeds = SkiGraph.entrySeeds(G, p, 400);
+    if (!seeds.length) seeds = SkiGraph.entrySeeds(G, p, 4000);
+    if (!seeds.length || !nb) return;
     const opt = state.alts[state.sel] || { maxDiff: 3 };
-    const r = SkiGraph.route(G, na[0], nb[0], opt.maxDiff, opt);
+    const r = SkiGraph.route(G, seeds.map(x => [x[0], x[1]]), nb[0], opt.maxDiff, opt);
     if (!r) { toast('Keine neue Route gefunden'); return; }
-    addWalkLegs(r, p, G.nodes[nb[0]], na[0], nb[0]);
+    addWalkLegs(r, p, goal, r.start, nb[0]);
     map.getSource('route').setData(routeFeatures(r.edges));
     highlightLifts(r);
     start(r, false);
+    footPaths([{ route: r }], p).then(ch => { if (ch && R === r && active) { map.getSource('route').setData(routeFeatures(r.edges)); start(r, false); } });
   }
 
   // Während der Navigation: übrige Pisten/Lifte blasser, Route sticht heraus

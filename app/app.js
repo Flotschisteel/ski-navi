@@ -138,7 +138,13 @@ map.on('load', async () => {
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 6000);
   startGps();
-  SkiTerrain.loadAvalanche().then(ok => { if (ok) updateAvBtn(); }).catch(() => {});
+  SkiTerrain.loadAvalanche().then(ok => {
+    if (!ok) return;
+    updateAvBtn();
+    // Hanggefahr dezent immer eingezeichnet (außer Flo hat es im ⚠-Menü ausgeschaltet)
+    const ov = localStorage.getItem('skinavi.ov') || 'risk';
+    if (ov !== 'off') SkiTerrain.load().then(() => { if (!SkiTerrain.shown) SkiTerrain.overlay(map, ov); }).catch(() => {});
+  }).catch(() => {});
   refreshWx(); setInterval(refreshWx, 15 * 60e3);
   // Quellenangabe eingeklappt starten (Platz am Handy)
   document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
@@ -213,11 +219,15 @@ function onGps(p) {
   else meMarker.setLngLat(me);
   updateMeHeading();
   if (typeof Nav !== 'undefined' && Nav.active) { Nav.onPosition(me); return; }
+  if (pendingSlope) { pendingSlope = false; pendingRoute = false; goToSlope(); return; }
+  if (pendingRoute) { pendingRoute = false; if (state.mode === 'dir' || state.mode === 'pick') { state.mode = 'dir'; computeRoute(); } return; }
   if (follow || (first && wantCenter)) { wantCenter = false; centerOnMe(); }
 }
 function onGpsErr(err) {
   if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
-  if (wantCenter || err.code === 1) toast(GPS_ERR[err.code] || 'Standort nicht verfügbar');
+  if (wantCenter || pendingRoute || err.code === 1) toast(GPS_ERR[err.code] || 'Standort nicht verfügbar');
+  pendingSlope = false;
+  if (pendingRoute) { pendingRoute = false; openPick('from', 'Standort nicht verfügbar: Start wählen'); }
   wantCenter = false;
 }
 let wantCenter = false;
@@ -258,7 +268,7 @@ function centerOnMe() {
   if (G && !meInArea()) {
     let best = Infinity; for (let i = 0; i < G.nodes.length; i += 25) best = Math.min(best, SkiGraph.dist(me, G.nodes[i]));
     const km = isFinite(best) ? Math.max(1, Math.round(best / 1000)) : null;
-    toast(`Standort gefunden${km ? `, ${km} km vom Skigebiet entfernt` : ''}. Für Routen Start im Skigebiet wählen.`);
+    toast(`Standort gefunden${km ? `, ${km} km vom Skigebiet entfernt` : ''}. Ziel wählen, ich führe dich zu Fuß zur Talstation.`);
   }
 }
 $('btnLocate').onclick = () => {
@@ -307,7 +317,7 @@ function renderSuggest() {
   shown = [];
   let html = '';
   if (state.mode === 'pick' && !v) {
-    shown.push({ special: 'me', name: 'Mein Standort', icon: '◎', sub: me ? (meInArea() ? 'GPS' : 'GPS · außerhalb des Skigebiets') : 'GPS noch nicht verfügbar' });
+    shown.push({ special: 'me', name: 'Mein Standort', icon: '◎', sub: me ? (meInArea() ? 'GPS' : 'GPS · zu Fuß zur nächsten Talstation') : 'Antippen, um Standort zu holen' });
     shown.push({ special: 'map', name: 'Auf der Karte wählen', icon: '📍', sub: 'Danach auf die Karte tippen' });
   }
   if (!v) {
@@ -344,6 +354,22 @@ function choose(it) {
 
 document.querySelectorAll('.chip[data-q]').forEach(ch => { const [e, ...rest] = ch.textContent.trim().split(' '); ch.dataset.label = rest.join(' '); ch.innerHTML = ico(e) + '<span>' + rest.join(' ') + '</span>'; });
 $('btnLocate').innerHTML = ico('locate');
+// „Zur Piste“: schnellster Fußweg vom Standort zur nächsten Talstation
+let pendingSlope = false;
+function goToSlope() {
+  if (!me) { pendingSlope = true; needGps(); return; }
+  // kurze Übungs-Schlepplifte nur nehmen, wenn sonst nichts in der Nähe ist (+400 m Strafe)
+  const liftOf = j => G.edges[j].find(e => e.kind === 'lift' && !e.down);
+  const pen = j => { const sg = G.segs[liftOf(j).seg]; return /drag|platter|t-bar|rope|magic|j-bar/.test(sg.liftType || '') && liftOf(j).len < 400 ? 400 : 0; };
+  const seeds = SkiGraph.entrySeeds(G, me, WALK_MAX_M).filter(x => liftOf(x[0])).map(x => [x[0], x[2] + pen(x[0])]).sort((x, y) => x[1] - y[1]);
+  if (!seeds.length) { toast('Keine Talstation in 12 km Umkreis'); return; }
+  const j = seeds[0][0], le = liftOf(j), sg = G.segs[le.seg];
+  state.from = null;
+  state.to = { name: 'Talstation ' + (sg.name || SkiGraph.LIFT_NAMES[sg.liftType] || 'Lift'), coord: G.nodes[j], icon: '🚡' };
+  computeRoute();
+}
+$('toSlope').innerHTML = ico('walk') + '<span>Zur Piste</span>';
+$('toSlope').onclick = goToSlope;
 document.querySelectorAll('.chip[data-q]').forEach(ch => ch.onclick = async () => {
   q.value = ch.dataset.label; suggestOpen = true; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
   remote = []; lastQ = ch.dataset.q; renderSuggest();
@@ -413,6 +439,7 @@ async function showAvSheet() {
     <br><a href="https://avalanche.report" target="_blank" rel="noopener">avalanche.report</a> · <a href="https://lawinen-warnung.eu" target="_blank" rel="noopener">lawinen-warnung.eu</a></div>`);
   document.querySelectorAll('.segb').forEach(b => b.onclick = async () => {
     const m = b.dataset.m;
+    localStorage.setItem('skinavi.ov', m || 'off');
     document.querySelectorAll('.segb').forEach(x => x.classList.toggle('on', x === b));
     if (!m) { SkiTerrain.hideOverlay(map); legend(null); return; }
     toast(m === 'slope' ? 'Berechne Hangneigung …' : 'Berechne Gefahr pro Hang …');
@@ -456,17 +483,32 @@ function rateSkiroutes(route) {
 }
 
 // ---------- Route ----------
-function endpoint(p) { return p ? p.coord : (meInArea() ? me : null); }
+function endpoint(p) { return p ? p.coord : me; }
+// Standort holen (direkt aus dem Tippen heraus, sonst fragt iOS nicht) und Route danach automatisch rechnen
+let pendingRoute = false;
+function needGps() {
+  pendingRoute = true; toast('Suche deinen Standort …');
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+  startGps();
+}
+const WALK_MAX_M = 12000;
 function computeRoute() {
   state.mode = 'dir';
   showDirUi();
   const a = endpoint(state.from), b = state.to && state.to.coord;
-  if (!a) { openPick('from', me ? 'Du bist außerhalb des Skigebiets: Start wählen' : 'Start wählen'); return; }
+  if (!a) { if (!state.from) { needGps(); return; } openPick('from', 'Start wählen'); return; }
   if (!b) { openPick('to'); return; }
   setMarker('start', a); setMarker('goal', b);
-  const na = SkiGraph.nearestNode(G, a, NEAR_NET_M), nb = SkiGraph.nearestNode(G, b, NEAR_NET_M);
-  state.alts = (na && nb) ? SkiGraph.alternatives(G, na[0], nb[0]) : [];
-  state.alts.forEach(x => addWalkLegs(x.route, a, b, na[0], nb[0]));
+  // Start: alle zu Fuß erreichbaren Einstiege (Talstationen, nahe Pisten) – Dijkstra wählt den schnellsten
+  let seeds = SkiGraph.entrySeeds(G, a, 1500);
+  if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, 4000);
+  if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, WALK_MAX_M);
+  const nb = SkiGraph.nearestNode(G, b, NEAR_NET_M);
+  if (!seeds.length) { toast('Du bist über 12 km vom Skigebiet entfernt. Wähle einen Start im Skigebiet.'); openPick('from', 'Start wählen'); return; }
+  state.alts = nb ? SkiGraph.alternatives(G, seeds.map(x => [x[0], x[1]]), nb[0]) : [];
+  state.alts.forEach(x => addWalkLegs(x.route, a, b, x.route.start, nb[0]));
+  const altsNow = state.alts;
+  footPaths(altsNow, a).then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
   const pref = localStorage.getItem('skinavi.opt') || 'black';
   let i = state.alts.findIndex(x => x.id === pref || x.labels.some(l => l === optLabel(pref)));
   state.sel = i >= 0 ? i : 0;
@@ -495,7 +537,7 @@ function addWalkLegs(r, a, b, na, nb) {
     r.edges.unshift(e); r.time += e.cost;
     r.steps.forEach(st => { st.e0 += 1; });
     const nx = r.steps.find(st => st.kind !== 'walk');
-    const label = !nx ? 'Zu Fuß' : nx.kind === 'lift' ? `Zu Fuß zur ${nx.down ? 'Bergstation' : 'Talstation'} ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`;
+    const label = !nx ? `Zu Fuß ${state.to && state.to.name ? 'zur ' + state.to.name : 'zum Ziel'}` : nx.kind === 'lift' ? `Zu Fuß zur ${nx.down ? 'Bergstation' : 'Talstation'} ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`;
     if (r.steps[0] && r.steps[0].kind === 'walk') { const f = r.steps[0]; f.len += lead; f.time += e.cost; f.e0 = 0; f.label = label; f.approach = true; }
     else r.steps.unshift({ key: 'walk:start', kind: 'walk', approach: true, label, name: '', len: lead, time: e.cost, e0: 0 });
     // kurzes Stück Piste/Weg bis zum ersten Lift auch zu Fuß (wie „Spaziere zur Talstation“)
@@ -506,6 +548,35 @@ function addWalkLegs(r, a, b, na, nb) {
       r.steps.splice(1, 1);
     }
   }
+}
+// Echter Fußweg (Straßen/Gehwege) vom Start zum Einstieg statt Luftlinie – OSRM-Fußgänger-Router (OSM)
+const footCache = new Map();
+async function footRoute(a, b) {
+  const k = a.map(v => v.toFixed(5)).join() + ';' + b.map(v => v.toFixed(5)).join();
+  if (footCache.has(k)) return footCache.get(k);
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
+  try {
+    const r = await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`, { signal: ctl.signal });
+    const j = await r.json();
+    const ro = j.routes && j.routes[0];
+    const res = ro ? { coords: ro.geometry.coordinates, len: ro.distance, time: ro.distance / WALK_MS } : null;
+    footCache.set(k, res); return res;
+  } catch (e) { return null; } finally { clearTimeout(t); }
+}
+async function footPaths(alts, a) {
+  let changed = false;
+  for (const x of alts) {
+    const r = x.route, e = r.edges[0];
+    if (!e || e.kind !== 'walk' || !e.approach || e.from !== -1 || e.len < 60) continue;
+    const f = await footRoute(a, G.nodes[e.to]);
+    if (!f || f.len > e.len * 4 + 300) continue; // unplausibel (z. B. Router findet nur Umweg) → Luftlinie lassen
+    const dLen = f.len - e.len, dT = f.time - e.cost;
+    e.coords = f.coords.concat([G.nodes[e.to]]); e.len = f.len; e.cost = f.time; e.real = true;
+    r.time += dT;
+    const st = r.steps[0]; if (st && st.kind === 'walk') { st.len += dLen; st.time += dT; }
+    changed = true;
+  }
+  return changed;
 }
 function routeFeatures(edges) {
   return { type: 'FeatureCollection', features: edges.map(e => ({ type: 'Feature',
@@ -538,7 +609,9 @@ function renderRoute(fit) {
       <div class="lbl">${esc(a.labels.length >= 3 ? 'Beste Route' : a.labels.join(' · '))}</div>
       <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]} · ` : ''}${liftTxt(a.lifts)}</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
   const r = cur.route;
-  const len = r.edges.filter(e => e.kind !== 'lift').reduce((s, e) => s + e.len, 0);
+  const len = r.edges.filter(e => e.kind !== 'lift' && e.kind !== 'walk').reduce((s, e) => s + e.len, 0);
+  const walkLen = r.edges.filter(e => e.kind === 'walk').reduce((s, e) => s + e.len, 0);
+  const lenTxt = [len > 30 ? fmtLen(len) + ' Abfahrt' : '', walkLen > 30 ? fmtLen(walkLen) + ' zu Fuß' : ''].filter(Boolean).join(' · ');
   const steps = r.steps.map(s => {
     const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : `d${s.diff ?? 1}`;
     const ic = ico(s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : 'ski');
@@ -546,7 +619,7 @@ function renderRoute(fit) {
     return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div>${rw}</span></li>`;
   }).join('');
   const hard = cur.hardest >= 0 ? `<span class="sw d${cur.hardest}"></span>max. ${DIFF_TXT[cur.hardest]}` : '';
-  sheet(`<div class="summary"><span class="big">${fmtMin(r.time)}</span><span class="small">${fmtLen(len)} Abfahrt · ${liftTxt(cur.lifts)}</span></div>
+  sheet(`<div class="summary"><span class="big">${fmtMin(r.time)}</span><span class="small">${lenTxt}${cur.lifts ? ' · ' + liftTxt(cur.lifts) : ''}</span></div>
     <div class="subsum">${hard}${hard ? ' · ' : ''}Ankunft ca. ${arrival(r.time)}</div>
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}

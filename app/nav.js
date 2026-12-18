@@ -92,9 +92,33 @@ const Nav = (() => {
     return `<svg viewBox="0 0 48 48">${ghost}<path d="M24 44 V22 L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M${hx.toFixed(1)} ${hy.toFixed(1)} L${p1x.toFixed(1)} ${p1y.toFixed(1)} L${p2x.toFixed(1)} ${p2y.toFixed(1)} Z" fill="#fff"/></svg>`;
   }
 
+
+  // Beste verfügbare deutsche Stimme: Premium/Erweitert (iOS-Download) > Siri/Neural/Google > Rest
+  let voiceCache = null;
+  function bestVoice() {
+    if (voiceCache) return voiceCache;
+    if (!('speechSynthesis' in window)) return null;
+    const vs = speechSynthesis.getVoices().filter(v => /^de([-_]|$)/i.test(v.lang));
+    if (!vs.length) return null;
+    const score = v => {
+      const n = v.name + ' ' + (v.voiceURI || '');
+      let p = 0;
+      if (/premium/i.test(n)) p += 100;
+      if (/enhanced|erweitert/i.test(n)) p += 80;
+      if (/siri/i.test(n)) p += 60;
+      if (/neural|natural|online|google/i.test(n)) p += 50;
+      if (/compact|eloquence|grandma|grandpa|rocko|shelley|flo|sandy|reed/i.test(n)) p -= 50;
+      if (/^de-(DE|AT)/i.test(v.lang)) p += 5;
+      if (/anna|helena|petra|markus|yannick|viktor|katja|conrad/i.test(n)) p += 3;
+      return p;
+    };
+    voiceCache = vs.sort((a, b) => score(b) - score(a))[0];
+    return voiceCache;
+  }
+  if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => { voiceCache = null; });
   function say(t, onEnd) {
     if (muted || !('speechSynthesis' in window)) { if (onEnd) onEnd(); return; }
-    const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; u.rate = 1.0;
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; u.rate = 1.0; const v = bestVoice(); if (v) { u.voice = v; u.lang = v.lang; }
     if (onEnd) u.onend = u.onerror = onEnd;
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   }
@@ -196,13 +220,13 @@ const Nav = (() => {
     if (cur.kind === 'lift' && d < cur.endDist - 10) {
       const left = cur.time * (cur.endDist - d) / Math.max(1, cur.endDist - cur.startDist);
       $('navIcon').innerHTML = arrowSvg({ type: 'step', step: cur });
-      $('navDist').textContent = `${cur.down ? 'Talstation' : 'Bergstation'} in ${fmtMin(left)}`;
+      $('navDist').textContent = `${cur.down ? 'Talstation' : 'Bergstation'} in ${fmtMin(left)}`; $('navDist').classList.add('long');
       $('navText').textContent = cur.label;
       nav.classList.add('lift');
     } else {
       nav.classList.remove('lift');
       $('navIcon').innerHTML = arrowSvg(next);
-      $('navDist').textContent = next.type === 'end' && toNext < 25 ? '' : roundDist(toNext);
+      $('navDist').textContent = next.type === 'end' && toNext < 25 ? '' : roundDist(toNext); $('navDist').classList.remove('long');
       $('navText').textContent = instr(next).text;
     }
     const thenEv = cur.kind === 'lift' && d < cur.endDist - 10 ? next : then;
@@ -307,7 +331,8 @@ const Nav = (() => {
   // Während der Navigation: übrige Pisten/Lifte blasser, Route sticht heraus
   function dimOthers(on) {
     map.setPaintProperty('pistes', 'line-opacity', on ? 0.4 : 0.95);
-    map.setPaintProperty('lifts', 'line-opacity', on ? 0.2 : 0.45);
+    map.setPaintProperty('pistes-case', 'line-opacity', on ? 0.3 : 0.85);
+    map.setPaintProperty('lifts', 'line-opacity', on ? 0.3 : 0.85);
     map.setPaintProperty('piste-areas', 'fill-opacity', on ? 0.08 : 0.18);
     if (map.getLayer('lift-cables')) map.setPaintProperty('lift-cables', 'fill-extrusion-opacity', on ? 0.55 : 0.95);
   }

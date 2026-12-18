@@ -229,3 +229,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 /* MapLibre-Steuerung dezenter */
 .maplibregl-ctrl-group { border-radius: 14px !important; box-shadow: var(--shadow-1) !important; overflow: hidden; background: var(--glass) !important; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .maplibregl-ctrl-attrib { font-size: 10px; }
+
+/* Routen-Zusammenfassung wie bei Google */
+.summary { margin: 2px 0 0; }
+.summary .big { font-size: 26px; letter-spacing: -.3px; color: #137333; }
+.subsum { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
+.subsum .sw { margin-right: 0; }
+.btn .i { width: 18px; height: 18px; vertical-align: -3px; margin-right: 4px; }
+#navDist { font-size: clamp(22px, 7.4vw, 30px); text-wrap: balance; }
+#navDist.long { font-size: clamp(20px, 6.2vw, 26px); }

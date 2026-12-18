@@ -28,6 +28,11 @@ const map = new maplibregl.Map({
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 map.on('styleimagemissing', e => { if (e.id === 'peak' && !map.hasImage('peak')) addPeakIcon(map); });
+// Marker kleben sonst an alter Geländehöhe, wenn DEM-Kacheln nach der Bewegung nachladen
+let mkT = 0;
+const refreshMarkers = () => { clearTimeout(mkT); mkT = setTimeout(() => (map._markers || []).forEach(m => m.setLngLat(m.getLngLat())), 60); };
+map.on('idle', refreshMarkers);
+map.on('sourcedata', e => { if (e.sourceId === 'dem' && e.tile) refreshMarkers(); });
 
 let is3d = true;
 function set3d(on) {
@@ -84,13 +89,18 @@ map.on('load', async () => {
   const pisteColor = ['match', ['get', 'diff'], 0, COLORS[0], 1, COLORS[1], 2, COLORS[2], 3, COLORS[3], 4, COLORS[4], '#888'];
   map.addLayer({ id: 'piste-areas', type: 'fill', source: 'ski', filter: ['==', ['geometry-type'], 'Polygon'],
     paint: { 'fill-color': pisteColor, 'fill-opacity': 0.18 } });
+  map.addLayer({ id: 'pistes-case', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift']],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 5.2, 16, 10], 'line-opacity': 0.85 } });
   map.addLayer({ id: 'pistes', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift']],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 13, 3.2, 16, 6.5], 'line-opacity': 0.95 } });
   map.addLayer({ id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
     paint: { 'line-color': '#111', 'line-width': 1, 'line-dasharray': [2, 2] } });
+  map.addLayer({ id: 'lifts-case', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
+    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 4.5, 16, 7], 'line-opacity': 0.8 } });
   map.addLayer({ id: 'lifts', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
-    paint: { 'line-color': '#37474f', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 15, 2.5], 'line-opacity': 0.45, 'line-dasharray': [2, 1.5] } });
+    paint: { 'line-color': '#1f2a33', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 13, 2, 16, 3], 'line-opacity': 0.85 } });
   // Lifte schweben in 3D über dem Gelände: Seil + Stützen als dünne Extrusionen
   map.addSource('cables', { type: 'geojson', data: liftCables(segs) });
   map.addLayer({ id: 'lift-cables', type: 'fill-extrusion', source: 'cables', minzoom: 11, filter: ['==', ['get', 't'], 'c'],
@@ -100,8 +110,8 @@ map.on('load', async () => {
   map.addLayer({ id: 'stations', type: 'circle', source: 'ski', filter: ['==', ['get', 'kind'], 'station'], minzoom: 12,
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 5], 'circle-color': '#fff', 'circle-stroke-color': '#3c4043', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'lift-names', type: 'symbol', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'], minzoom: 12.5,
-    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 12, 'text-font': FONT.b },
-    paint: { 'text-color': '#202124', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
+    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 11, 16, 13.5], 'text-font': FONT.b, 'text-letter-spacing': 0.02 },
+    paint: { 'text-color': '#1f2a33', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
   map.addLayer({ id: 'piste-names', type: 'symbol', source: 'ski', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'name'], '']], minzoom: 14,
     layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': FONT.b },
     paint: { 'text-color': pisteColor, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
@@ -498,6 +508,8 @@ function routeFeatures(edges) {
     properties: { walk: e.kind === 'walk', color: e.kind === 'lift' ? '#ffffff' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
     geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) };
 }
+function liftTxt(n) { return n === 0 ? 'ohne Lift' : n === 1 ? '1 Lift' : `${n} Lifte`; }
+function arrival(sec) { const d = new Date(Date.now() + sec * 1000); return d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }); }
 function optLabel(id) { return { blue: 'Nur blau', red: 'Bis rot', black: 'Bis schwarz', all: 'Mit Skirouten', fewlifts: 'Wenig Lifte' }[id]; }
 
 function fmtMin(s) { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }
@@ -519,8 +531,8 @@ function renderRoute(fit) {
 
   const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}" data-i="${i}">
       <div class="time">${fmtMin(a.route.time)}</div>
-      <div class="lbl">${esc(a.labels.join(' · '))}</div>
-      <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]}` : ''} · ${a.lifts} Lifte</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
+      <div class="lbl">${esc(a.labels.length >= 3 ? 'Beste Route' : a.labels.join(' · '))}</div>
+      <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]} · ` : ''}${liftTxt(a.lifts)}</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
   const r = cur.route;
   const len = r.edges.filter(e => e.kind !== 'lift').reduce((s, e) => s + e.len, 0);
   const steps = r.steps.map(s => {
@@ -529,9 +541,11 @@ function renderRoute(fit) {
     const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Skiroute: markiert und gesichert, nicht präpariert · steilste Stelle ${s.risk.slope}° · Lawinenstufe ${s.risk.level}</div>` : '';
     return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div>${rw}</span></li>`;
   }).join('');
-  sheet(`<div class="actions" style="margin:2px 0 8px"><button class="btn primary" id="aGo">▲ Starten</button><button class="btn" id="aSim">Vorschau</button></div>
-    <div class="opts">${opts}</div>
-    <div class="summary"><span class="big">${fmtMin(r.time)}</span><span class="small">${fmtLen(len)} Abfahrt · ${cur.lifts} Lifte</span></div>
+  const hard = cur.hardest >= 0 ? `<span class="sw d${cur.hardest}"></span>max. ${DIFF_TXT[cur.hardest]}` : '';
+  sheet(`<div class="summary"><span class="big">${fmtMin(r.time)}</span><span class="small">${fmtLen(len)} Abfahrt · ${liftTxt(cur.lifts)}</span></div>
+    <div class="subsum">${hard}${hard ? ' · ' : ''}Ankunft ca. ${arrival(r.time)}</div>
+    <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
+    ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
     <ul class="steps">${steps}</ul>`);
   $('aGo').onclick = () => Nav.start(cur.route, false);
   $('aSim').onclick = () => Nav.start(cur.route, true);

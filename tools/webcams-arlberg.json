@@ -1,0 +1,204 @@
+{
+"updated": "2026-12-18",
+"note": "Bilder kommen live vom Betreiber (feratel), werden nur verlinkt. Symbol steht am benannten Ort, genaue Kameraposition kann abweichen.",
+"links": [
+[
+"Ski Arlberg – St. Anton/St. Christoph/Stuben",
+"https://www.skiarlberg.at/en/st-anton/live-info/webcams"
+],
+[
+"Ski Arlberg – Lech Zürs",
+"https://www.skiarlberg.at/en/lech-zuers/live-info/webcams"
+],
+[
+"Ski Arlberg – Warth-Schröcken",
+"https://www.skiarlberg.at/en/warth-schroecken/live-info/webcams"
+],
+[
+"Tirol – Webcams St. Anton",
+"https://www.tirol.at/reiseservice/webcams-st-anton-am-arlberg"
+]
+],
+"cams": [
+{
+"n": "Valluga",
+"c": [
+10.213011,
+47.157571
+],
+"town": "St. Anton",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/tyrol/st-anton-am-arlberg-valuga-5690"
+]
+]
+},
+{
+"n": "Galzig Bergstation",
+"c": [
+10.230754,
+47.130839
+],
+"town": "St. Anton",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/tyrol/st-anton-am-arlberg-galzig-bergstation-5691"
+],
+[
+"FlyingCam",
+"https://www.feratel.com/en/webcams/austria/tyrol/st-anton-am-arlberg-galzig-flyingcam-75690"
+]
+]
+},
+{
+"n": "Gampen",
+"c": [
+10.249397,
+47.137222
+],
+"town": "St. Anton",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/tyrol/st-anton-am-arlberg-gampen-5692"
+],
+[
+"FlyingCam",
+"https://www.feratel.com/en/webcams/austria/tyrol/st-anton-am-arlberg-gampen-flyingcam-75691"
+]
+]
+},
+{
+"n": "Rendl",
+"c": [
+10.267751,
+47.105005
+],
+"town": "St. Anton",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/tyrol/st-anton-am-arlberg-rendl-5694"
+],
+[
+"FlyingCam",
+"https://www.feratel.com/en/webcams/austria/tyrol/st-anton-am-arlberg-rendl-flyingcam-75692"
+]
+]
+},
+{
+"n": "Skicenter St. Anton",
+"c": [
+10.262973,
+47.128138
+],
+"town": "St. Anton",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/tyrol/st-anton-am-arlberg-skicenter-5693"
+]
+]
+},
+{
+"n": "St. Christoph",
+"c": [
+10.21339,
+47.12802
+],
+"town": "St. Christoph",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/tyrol/st-anton-am-arlberg-st-christoph-5695"
+]
+]
+},
+{
+"n": "Albona (Stuben)",
+"c": [
+10.175044,
+47.11992
+],
+"town": "Stuben",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/vorarlberg/stuben-am-arlberg-albona-5840"
+]
+]
+},
+{
+"n": "Trittkopf",
+"c": [
+10.18494,
+47.161786
+],
+"town": "Zürs",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/vorarlberg/zuers-am-arlberg-trittkopf-5811"
+]
+]
+},
+{
+"n": "Seekopf",
+"c": [
+10.142663,
+47.175397
+],
+"town": "Zürs",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/vorarlberg/zuers-am-arlberg-seekopf-5813"
+]
+]
+},
+{
+"n": "Flühen (Lech)",
+"c": [
+10.146,
+47.208
+],
+"town": "Lech",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/vorarlberg/lech-am-arlberg-fluehen-5810"
+]
+]
+},
+{
+"n": "Oberlech",
+"c": [
+10.13757,
+47.21844
+],
+"town": "Lech",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/vorarlberg/lech-am-arlberg-oberlech-5812"
+]
+]
+},
+{
+"n": "Zug (Lech)",
+"c": [
+10.10965,
+47.20101
+],
+"town": "Lech",
+"l": [
+[
+"Live (feratel)",
+"https://www.feratel.com/en/webcams/austria/vorarlberg/lech-am-arlberg-zug-5814"
+]
+]
+}
+]
+}

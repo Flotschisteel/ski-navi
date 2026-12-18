@@ -108,8 +108,7 @@ map.on('load', async () => {
   // Lifte schweben in 3D über dem Gelände: Seil + Stützen als dünne Extrusionen
   map.addSource('cables', { type: 'geojson', data: liftCables(segs) });
   buildCables3d(segs).catch(() => {});
-  map.addLayer({ id: 'lift-cables', type: 'fill-extrusion', source: 'cables', minzoom: 11, filter: ['==', ['get', 't'], 'c'],
-    paint: { 'fill-extrusion-color': '#263238', 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } });
+  map.addLayer(CableLayer);
   map.addLayer({ id: 'lift-pylons', type: 'fill-extrusion', source: 'cables', minzoom: 12.5, filter: ['==', ['get', 't'], 'p'],
     paint: { 'fill-extrusion-color': '#78909c', 'fill-extrusion-base': 0, 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } });
   map.addLayer({ id: 'stations', type: 'circle', source: 'ski', filter: ['==', ['get', 'kind'], 'station'], minzoom: 12,
@@ -217,9 +216,10 @@ async function buildCables3d(segs) {
     if (g.some(v => v == null)) continue;
     const L = cum[cum.length - 1] || 1, top0 = g[0] * ex + H, top1 = g[g.length - 1] * ex + H;
     const dh = g.map((gi, i) => Math.max(H, top0 + (top1 - top0) * cum[i] / L - gi * ex));
-    CABLE[si] = { cum, dh, pts };
+    CABLE[si] = { cum, dh, pts, top: g.map((gi, i) => gi * ex + dh[i]), big: H >= 28 };
   }
   if (map.getSource('cables')) map.getSource('cables').setData(liftCables(segs));
+  CableLayer.rebuild();
 }
 // Höhe des Seils über Grund an Strecke m (ab Talstation) – für den Punkt in der Gondel
 function cableDh(si, m) {
@@ -228,6 +228,69 @@ function cableDh(si, m) {
   const t = Math.max(0, Math.min(1, (m - c.cum[i - 1]) / ((c.cum[i] - c.cum[i - 1]) || 1)));
   return c.dh[i - 1] + (c.dh[i] - c.dh[i - 1]) * t;
 }
+// Seile als echte 3D-Linien (WebGL): gleichmäßig dünn wie bei echten Seilbahnen, in der Luft zwischen den Stationen,
+// hinter Bergrücken verdeckt. Koordinaten relativ zu einem Bezugspunkt (Float32 reicht sonst bei Zoom 16 nicht).
+const CableLayer = {
+  id: 'lift-cables', type: 'custom', renderingMode: '3d', hl: new Set(), dim: false, n: 0,
+  onAdd(m, gl) {
+    this.gl = gl;
+    const vs = `attribute vec3 a_pos; attribute vec3 a_oth; attribute float a_side; attribute vec4 a_col; attribute float a_w;
+      uniform mat4 u_m; uniform vec2 u_res; varying vec4 v_col;
+      void main() { vec4 p = u_m * vec4(a_pos, 1.0), o = u_m * vec4(a_oth, 1.0);
+        vec2 a = p.xy / p.w, b = o.xy / o.w, d = (b - a) * u_res; float L = length(d);
+        vec2 n = L > 0.0 ? vec2(-d.y, d.x) / L : vec2(0.0, 1.0);
+        p.xy += n * a_side * a_w / u_res * p.w; p.z -= 0.0004 * p.w; gl_Position = p; v_col = a_col; }`;
+    const fs = `precision mediump float; varying vec4 v_col; void main() { gl_FragColor = vec4(v_col.rgb * v_col.a, v_col.a); }`;
+    const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+    const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
+    this.pr = pr; this.buf = gl.createBuffer(); this.loc = {};
+    ['a_pos', 'a_oth', 'a_side', 'a_col', 'a_w'].forEach(k => this.loc[k] = gl.getAttribLocation(pr, k));
+    this.u = { m: gl.getUniformLocation(pr, 'u_m'), res: gl.getUniformLocation(pr, 'u_res') };
+    this.rebuild();
+  },
+  rebuild() {
+    if (!this.gl) return;
+    const gl = this.gl, V = [];
+    const ref = this.ref = maplibregl.MercatorCoordinate.fromLngLat([10.2, 47.15]);
+    const dpr = devicePixelRatio || 1;
+    Object.keys(CABLE).forEach(k => {
+      const C = CABLE[k], si = +k, on = this.hl.has(si);
+      const col = on ? [0.10, 0.34, 0.86, 1] : this.dim ? [0.15, 0.2, 0.23, 0.45] : [0.15, 0.2, 0.23, 0.92];
+      const w = (on ? 2.6 : C.big ? 1.6 : 1.1) * dpr;
+      const P = C.pts.map((ll, i) => { const m = maplibregl.MercatorCoordinate.fromLngLat(ll); return [m.x - ref.x, m.y - ref.y, C.top[i]]; });
+      for (let i = 1; i < P.length; i++) {
+        const A = P[i - 1], B = P[i];
+        const q = (X, O, sd) => V.push(X[0], X[1], X[2], O[0], O[1], O[2], sd, ...col, w);
+        // zwei Dreiecke; „anderer Punkt“ immer B bzw. A gespiegelt, damit die Normale gleich bleibt
+        q(A, B, 1); q(A, B, -1); q(B, [2 * B[0] - A[0], 2 * B[1] - A[1], 2 * B[2] - A[2]], 1);
+        q(A, B, -1); q(B, [2 * B[0] - A[0], 2 * B[1] - A[1], 2 * B[2] - A[2]], -1); q(B, [2 * B[0] - A[0], 2 * B[1] - A[1], 2 * B[2] - A[2]], 1);
+      }
+    });
+    this.n = V.length / 12;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
+    map.triggerRepaint();
+  },
+  render(gl) {
+    if (!this.n || map.getZoom() < 11) return;
+    const t = map.transform, ws = t.worldSize, M = t.modelViewProjectionMatrix, flat = !map.getTerrain();
+    // u_m = MVP · Translate(ref·ws) · Scale(ws, ws, flat ? 0 : 1)
+    const S = [ws, 0, 0, 0, 0, ws, 0, 0, 0, 0, flat ? 0 : 1, 0, this.ref.x * ws, this.ref.y * ws, 0, 1], R = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let v = 0; for (let k = 0; k < 4; k++) v += M[k * 4 + r] * S[c * 4 + k]; R[c * 4 + r] = v; }
+    gl.useProgram(this.pr);
+    gl.uniformMatrix4fv(this.u.m, false, R); gl.uniform2f(this.u.res, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    const st = 48, L = this.loc;
+    gl.enableVertexAttribArray(L.a_pos); gl.vertexAttribPointer(L.a_pos, 3, gl.FLOAT, false, st, 0);
+    gl.enableVertexAttribArray(L.a_oth); gl.vertexAttribPointer(L.a_oth, 3, gl.FLOAT, false, st, 12);
+    gl.enableVertexAttribArray(L.a_side); gl.vertexAttribPointer(L.a_side, 1, gl.FLOAT, false, st, 24);
+    gl.enableVertexAttribArray(L.a_col); gl.vertexAttribPointer(L.a_col, 4, gl.FLOAT, false, st, 28);
+    gl.enableVertexAttribArray(L.a_w); gl.vertexAttribPointer(L.a_w, 1, gl.FLOAT, false, st, 44);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, this.n);
+    [L.a_pos, L.a_oth, L.a_side, L.a_col, L.a_w].forEach(l => gl.disableVertexAttribArray(l));
+  }
+};
 function liftCables(segs) {
   const F = [], M = 111320;
   const box = (a, b, w, props) => {
@@ -243,7 +306,6 @@ function liftCables(segs) {
       let next = 0;
       for (let i = 1; i < C.pts.length; i++) {
         const h = (C.dh[i - 1] + C.dh[i]) / 2;
-        box(C.pts[i - 1], C.pts[i], w, { t: 'c', s: si, b: h, h: h + w });
         if (C.cum[i] >= next && h < H * 3.5) { box(C.pts[i], [C.pts[i][0] + 0.000014, C.pts[i][1]], 1.2, { t: 'p', s: si, h }); next = C.cum[i] + (big ? 250 : 120); }
       }
       return;
@@ -771,9 +833,8 @@ function renderRoute(fit) {
   }
 }
 function highlightLifts(r) {
-  if (!map.getLayer('lift-cables')) return;
-  const ids = r ? r.edges.filter(e => e.kind === 'lift').map(e => e.seg) : [];
-  map.setPaintProperty('lift-cables', 'fill-extrusion-color', ids.length ? ['case', ['in', ['get', 's'], ['literal', ids]], '#1a56db', '#263238'] : '#263238');
+  CableLayer.hl = new Set(r ? r.edges.filter(e => e.kind === 'lift').map(e => e.seg) : []);
+  CableLayer.rebuild();
 }
 function clearRoute() { highlightLifts(null); if (map.getSource('route')) { map.getSource('route').setData(EMPTY); map.getSource('alts').setData(EMPTY); } state.alts = []; }
 

@@ -170,6 +170,7 @@ const I18N = (() => {
     ['★ = Premium-Stimme, klingt am echtesten\\..*Danach erscheint sie hier\\.', '★ = premium voice, sounds most natural. On iPhone: Settings › Accessibility › Spoken Content › Voices › English › e.g. “Serena (Premium)”. It then appears here.', '★ = premium-stem, klinkt het meest echt. Op iPhone: Instellingen › Toegankelijkheid › Gesproken materiaal › Stemmen › Nederlands › bijv. „Xander (Premium)”. Daarna verschijnt hij hier.'],
     ['Daten konnten nicht geladen werden:', 'Data could not be loaded:', 'Gegevens konden niet worden geladen:'],
     ['Anreise', 'Getting there', 'Aanreis'],
+    ['\\bSkirouten\\b', 'ski routes', 'skiroutes'], ['\\bSkiroute\\b', 'Ski route', 'Skiroute'],
   ];
   const RX = R.map(([de, en, nl]) => [new RegExp(de, 'g'), en, nl]);
   const PROBE = /[A-Za-zÄÖÜäöüß]/;
@@ -178,6 +179,9 @@ const I18N = (() => {
     const k = lang === 'en' ? 1 : 2;
     let out = s;
     for (const r of RX) { r[0].lastIndex = 0; if (r[0].test(out)) { r[0].lastIndex = 0; out = out.replace(r[0], r[k]); } }
+    // Groß am Anfang (auch nach Satzende) wie im Original
+    out = out.replace(/(^\s*|(?<!\b(?:max|ca|approx|bijv|z\. B))[.!?]\s+)([a-z])/g, (m, p, c) => p + c.toUpperCase());
+    if (/^\s*[a-zäöü]/.test(s)) out = out.replace(/^(\s*)([A-Z])/, (m, p, c) => p + c.toLowerCase());
     return out;
   }
   // Bildschirmtexte übersetzen (Original merken, damit ein Sprachwechsel sauber zurückgeht)

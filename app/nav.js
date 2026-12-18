@@ -258,16 +258,32 @@ const Nav = (() => {
     if (T.bnd) { const c = T.bnd.ci / Math.max(0.25, (T.bnd.t - T.t0) / 1000); p = (T.bnd.ci + c * (now - T.bnd.t) / 1000) / T.len; }
     return Math.min(0.985, Math.max(0, p));
   }
+  // Höchsttempo in der Vorschau (m/s): ist die Ansage kurz, fährt der Punkt gleichmäßig mit diesem Tempo weiter
+  // statt zu springen; ist sie lang, wird er langsamer und kommt mit dem letzten Wort an.
+  const VMAX = { lift: 220, walk: 80, piste: 110 };
   function simFrame() {
     simTimer = null;
     if (!active || !sim || arrived) return;
     const s = steps.find(x => simD >= x.startDist - 0.01 && simD < x.endDist) || steps[steps.length - 1];
-    if (!seg || seg.s !== s) seg = { s, d0: simD, T: talk, p: 0, fin: 0 };
-    const now = performance.now(), T = seg.T;
-    let p = speechProgress(T, now);
-    if (T.done && T.started) { if (!seg.fin) { seg.fin = now; seg.pf = seg.p; } p = seg.pf + (1 - seg.pf) * Math.min(1, (now - seg.fin) / 300); }
-    p = Math.max(seg.p, p); seg.p = p;
-    simD = p >= 1 ? Math.min(total, s.endDist + 0.6) : seg.d0 + (s.endDist - seg.d0) * p;
+    const now = performance.now();
+    if (!seg || seg.s !== s) {
+      const L = Math.max(0, s.endDist - simD), vm = VMAX[s.kind] || VMAX.piste;
+      const prev = seg; seg = { s, d0: simD, L, T: talk, t0: now, last: prev ? prev.last : now, tMin: L / vm, go: !!prev, ts: now, v: prev ? Math.min(prev.v, vm) : 0, vm };
+    }
+    const T = seg.T, dt = Math.min(0.1, (now - seg.last) / 1000); seg.last = now;
+    // los geht's, sobald die Stimme spricht (spätestens nach 1,2 s)
+    if (!seg.go && (T.started || T.done || now - seg.t0 > 1200)) { seg.go = true; seg.ts = now; }
+    if (seg.go) {
+      const el = (now - seg.ts) / 1000;
+      let rest = 0;
+      if (!T.done) { const p = speechProgress(T, now); rest = Math.max(0.2, (1 - p) * (T.bnd ? T.len / Math.max(1, T.bnd.ci / Math.max(0.25, (T.bnd.t - T.t0) / 1000)) : T.est)); }
+      const tEnd = Math.max(el + rest, seg.tMin), left = seg.L - (simD - seg.d0);
+      let v = left / Math.max(0.05, tEnd - el);
+      v = Math.min(v, seg.vm * 1.15);
+      seg.v += (v - seg.v) * Math.min(1, dt * 6); // weich anpassen, kein Ruckeln
+      simD = Math.min(s.endDist, simD + Math.max(seg.v, 2) * dt);
+      if (simD >= s.endDist - 0.05) simD = Math.min(total, s.endDist + 0.6);
+    }
     update(pointAt(simD));
     if (simD < total) simTimer = requestAnimationFrame(simFrame);
   }

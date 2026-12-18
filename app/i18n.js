@@ -9,6 +9,7 @@ const I18N = (() => {
 
   // [deutsches Muster, Englisch, Niederländisch] – längere Muster zuerst. $1 … = eingesetzte Teile (z. B. Namen, Zahlen).
   const R = [
+    ['★ = Premium-Stimme, klingt am echtesten\\..*Danach erscheint sie hier\\.', '★ = premium voice, sounds most natural. On iPhone: Settings › Accessibility › Spoken Content › Voices › English › e.g. “Serena (Premium)”. It then appears here.', '★ = premium-stem, klinkt het meest echt. Op iPhone: Instellingen › Toegankelijkheid › Gesproken materiaal › Stemmen › Nederlands › bijv. „Xander (Premium)”. Daarna verschijnt hij hier.'],
     // ---------- Navigation: Ansagen & Banner ----------
     ['Du hast dein Ziel erreicht\\.', 'You have reached your destination.', 'U hebt uw bestemming bereikt.'],
     ['dein Ziel erreicht', 'your destination', 'uw bestemming'],
@@ -135,13 +136,16 @@ const I18N = (() => {
     ['Neuschnee', 'New snow', 'Nieuwe sneeuw'], ['Triebschnee', 'Wind slab', 'Ophopingen'], ['Altschnee', 'Persistent weak layers', 'Oude sneeuw'],
     ['Nassschnee', 'Wet snow', 'Natte sneeuw'], ['Gleitschnee', 'Gliding snow', 'Glijsneeuw'],
     ['Tendenz danach: ', 'Trend afterwards: ', 'Tendens daarna: '], ['bleibt gleich', 'steady', 'gelijkblijvend'], ['\\bsteigt\\b', 'increasing', 'stijgend'], ['\\bsinkt\\b', 'decreasing', 'dalend'],
-    ['Ganzer Bericht', 'Full report (German)', 'Volledig bericht (Duits)'],
+    ['Ganzer Bericht', 'Full report', 'Volledig bericht (Engels)'],
     ['⚠️ Nur ein Hinweis, keine Freigabe\\..*Lawinenwarnlampen\\.', '⚠️ Only a hint, not a clearance. Danger per slope = danger level × slope angle × aspect/elevation (simplified reduction method). Open runs and ski routes are secured by ski patrol; the rating applies to off-piste terrain. On site, closures and avalanche warning lights count.', '⚠️ Alleen een hint, geen vrijgave. Gevaar per helling = gevarenniveau × hellingshoek × ligging/hoogte (vereenvoudigde reductiemethode). Open pistes en skiroutes worden door de pistedienst beveiligd; de inschatting geldt voor vrij terrein. Ter plaatse gelden afsluitingen en lawinewaarschuwingslampen.'],
     ['Offizielle Berichte: ', 'Official reports: ', 'Officiële berichten: '],
     ['Vorarlberg über lawinen\\.at', 'Vorarlberg via lawinen.at', 'Vorarlberg via lawinen.at'],
     ['^Neigung$', 'Slope', 'Helling'], ['^Gefahr$', 'Danger', 'Gevaar'], ['^erhöht$', 'elevated', 'verhoogd'], ['^hoch$', 'high', 'hoog'],
     ['Berechne Hangneigung …', 'Calculating slope angle …', 'Hellingshoek berekenen …'], ['Berechne Gefahr pro Hang …', 'Calculating danger per slope …', 'Gevaar per helling berekenen …'],
     // ---------- Wetter ----------
+    ['Wetter am Arlberg', 'Weather at the Arlberg', 'Weer aan de Arlberg'],
+    ['Modellwerte von Open-Meteo, Stand (\\d+:\\d+)\\. Schneehöhe ist modelliert, nicht gemessen\\.', 'Model values from Open-Meteo, as of $1. Snow depth is modelled, not measured.', 'Modelwaarden van Open-Meteo, stand $1. Sneeuwhoogte is gemodelleerd, niet gemeten.'],
+    ['^Tal ', 'Valley ', 'Dal '], ['^Berg ', 'Mountain ', 'Berg '],
     ['Wetter nicht erreichbar', 'Weather unavailable', 'Weer niet bereikbaar'],
     ['Berg \\(Valluga-Gebiet, 2\\.650 m\\)', 'Mountain (Valluga area, 2,650 m)', 'Berg (Valluga-gebied, 2.650 m)'],
     ['Tal \\(St\\. Anton, 1\\.300 m\\)', 'Valley (St. Anton, 1,300 m)', 'Dal (St. Anton, 1.300 m)'],
@@ -167,7 +171,6 @@ const I18N = (() => {
     ['Automatisch – beste Stimme', 'Automatic – best voice', 'Automatisch – beste stem'], ['Sprechtempo', 'Speaking rate', 'Spreektempo'], ['Probe anhören', 'Play sample', 'Voorbeeld afspelen'],
     ['Andere Sprachen', 'Other languages', 'Andere talen'],
     ['Stimmen werden geladen … Einstellungen kurz schließen und neu öffnen\\.', 'Loading voices … close and reopen settings.', 'Stemmen laden … sluit en open instellingen opnieuw.'],
-    ['★ = Premium-Stimme, klingt am echtesten\\..*Danach erscheint sie hier\\.', '★ = premium voice, sounds most natural. On iPhone: Settings › Accessibility › Spoken Content › Voices › English › e.g. “Serena (Premium)”. It then appears here.', '★ = premium-stem, klinkt het meest echt. Op iPhone: Instellingen › Toegankelijkheid › Gesproken materiaal › Stemmen › Nederlands › bijv. „Xander (Premium)”. Daarna verschijnt hij hier.'],
     ['Daten konnten nicht geladen werden:', 'Data could not be loaded:', 'Gegevens konden niet worden geladen:'],
     ['Anreise', 'Getting there', 'Aanreis'],
     ['\\bSkirouten\\b', 'ski routes', 'skiroutes'], ['\\bSkiroute\\b', 'Ski route', 'Skiroute'],

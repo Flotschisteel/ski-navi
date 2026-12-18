@@ -38,7 +38,7 @@ const SkiWeather = (() => {
     const hi = hourIdx(data[0]);
     const fl = data[0].hourly.freezing_level_height[hi], sd = data[1].hourly.snow_depth[hi];
     const days = data[1].daily.time.map((t, i) => {
-      const wd = i === 0 ? 'Heute' : i === 1 ? 'Morgen' : new Date(t).toLocaleDateString('de-AT', { weekday: 'long' });
+      const wd = i === 0 ? 'Heute' : i === 1 ? 'Morgen' : new Date(t).toLocaleDateString((I18N.lang === 'de' ? 'de-AT' : I18N.lang), { weekday: 'long' });
       const w = wmo(data[1].daily.weather_code[i]);
       const sun = Math.round(data[1].daily.sunshine_duration[i] / 3600);
       const snow = data[1].daily.snowfall_sum[i];
@@ -47,7 +47,7 @@ const SkiWeather = (() => {
     return `<ul class="wl">${now}</ul>
       <div class="wfacts"><span>🧊 Nullgradgrenze ${fl != null ? Math.round(fl / 50) * 50 + ' m' : '–'}</span><span>📏 Schneehöhe Berg ${sd != null ? Math.round(sd * 100) + ' cm' : '–'}</span></div>
       <div class="days">${days}</div>
-      <div class="muted small" style="margin-top:8px">Modellwerte von Open-Meteo, Stand ${new Date(at).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' })}. Schneehöhe ist modelliert, nicht gemessen.</div>`;
+      <div class="muted small" style="margin-top:8px">Modellwerte von Open-Meteo, Stand ${new Date(at).toLocaleTimeString((I18N.lang === 'de' ? 'de-AT' : I18N.lang), { hour: '2-digit', minute: '2-digit' })}. Schneehöhe ist modelliert, nicht gemessen.</div>`;
   }
   return { load, chip, html };
 })();

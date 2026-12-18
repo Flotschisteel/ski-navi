@@ -62,7 +62,8 @@ const SkiTerrain = (() => {
       const day = o => { const t = new Date(Date.now() + o * 864e5); return t.toISOString().slice(0, 10); };
       const all = [];
       // zuerst die deutschen Original-Berichte der Warndienste (Tirol über avalanche.report, Vorarlberg über lawinen-warnung.eu)
-      for (const u of ['https://static.avalanche.report/bulletins/latest/AT-07_de_CAAMLv6.json', 'https://static.lawinen-warnung.eu/bulletins/latest/AT-08_de_CAAMLv6.json']) {
+      const lg = I18N.lang === 'de' ? 'de' : 'en'; // Originaltext gibt es auf Deutsch und Englisch
+      for (const u of [`https://static.avalanche.report/bulletins/latest/AT-07_${lg}_CAAMLv6.json`, `https://static.lawinen-warnung.eu/bulletins/latest/AT-08_${lg}_CAAMLv6.json`]) {
         try { const j = await (await fetch(u)).json(); all.push(...(j.bulletins || [])); } catch (e) {}
       }
       const covered = id => all.some(b => b.regions.some(r => r.regionID.startsWith(id)) && b.validTime && Date.parse(b.validTime.startTime) <= Date.now() && Date.now() < Date.parse(b.validTime.endTime));

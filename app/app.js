@@ -654,9 +654,9 @@ async function showAvSheet() {
     const aa = b.avalancheActivity || {}, sp = b.snowpackStructure || {}, td = (b.tendency || [])[0];
     const more = [aa.comment, sp.comment].filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
     rows += `<li><div class="avn">${esc(name)}</div><div>${lv}</div>${pr ? `<div class="muted small">${pr}</div>` : ''}
-      ${aa.highlights ? `<div class="avh">${esc(aa.highlights)}</div>` : ''}
+      ${aa.highlights ? `<div class="avh notranslate">${esc(aa.highlights)}</div>` : ''}
       ${td && td.tendencyType ? `<div class="muted small">Tendenz danach: <b>${SkiTerrain.TEND_DE[td.tendencyType] || td.tendencyType}</b>${td.highlights ? ' · ' + esc(td.highlights) : ''}</div>` : ''}
-      ${more ? `<details class="avd"><summary>Ganzer Bericht</summary>${more}</details>` : ''}</li>`;
+      ${more ? `<details class="avd"><summary>Ganzer Bericht</summary><div class="notranslate">${more}</div></details>` : ''}</li>`;
   }
   const until = SkiTerrain.bulletins && SkiTerrain.bulletins[0] ? new Date(SkiTerrain.bulletins[0].validTime.endTime) : null;
   const sh = SkiTerrain.shown;

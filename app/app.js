@@ -601,7 +601,7 @@ function showPlace(p) {
   map.easeTo({ center: p.coord, zoom: Math.max(map.getZoom(), 14), duration: 700 });
   const pd = p.poi || (p.kind === 'poi-local' && p.poi);
   sheet(`<div class="ptitle"><span class="pic k-${EMO[p.icon] || 'pin'}">${ico(p.icon || '📍')}</span><div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div></div></div>
-    <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}</div>
+    <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}${p.seg && p.seg.kind === 'lift' ? `<a class="btn" href="${liftStatusUrl(p.coord)}" target="_blank" rel="noopener">Live-Status</a>` : ''}</div>
     ${pd ? SkiPOI.detailsHtml(pd) : ''}`);
   if (p.seg && p.seg.kind !== 'lift') slopeInfo(p);
   if (p.lookup) reverseName(p);
@@ -628,6 +628,8 @@ function updateAvBtn() {
   b.textContent = lvl; b.style.background = SkiTerrain.LEVEL_COL[lvl]; b.style.color = lvl >= 4 ? '#fff' : '#111'; b.classList.add('lvl');
 }
 const AV_SPOTS = [['St. Anton · St. Christoph', [10.24, 47.14]], ['Rendl', [10.27, 47.11]], ['Lech · Zürs', [10.15, 47.19]], ['Warth · Schröcken', [10.17, 47.26]], ['Stuben · Sonnenkopf', [10.13, 47.12]]];
+const ASP_ORDER = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const aspTxt = l => l.length >= 8 ? 'alle Hangrichtungen' : ASP_ORDER.filter(x => l.includes(x)).map(x => x.replace('E', 'O')).join(', ');
 async function showAvSheet() {
   state.mode = 'place'; state.place = null; $('btnBack').classList.remove('hidden'); setMarker('goal', null);
   sheet('<h2>Lawinenlage & Hangneigung</h2><div class="sub">Lade Lawinenbericht …</div>');
@@ -644,7 +646,7 @@ async function showAvSheet() {
     }).join('<br>');
     const pr = (b.avalancheProblems || []).filter(p => p.problemType !== 'favourable_situation').map(p => {
       const e = p.elevation || {}; const h = e.lowerBound ? ` ab ${e.lowerBound} m` : e.upperBound ? ` bis ${e.upperBound} m` : '';
-      return `${SkiTerrain.PROB_DE[p.problemType] || p.problemType}${h}${p.aspects ? ' · ' + p.aspects.map(a => a.replace('E', 'O')).join(', ') : ''}`;
+      return `${SkiTerrain.PROB_DE[p.problemType] || p.problemType}${h}${p.aspects ? ' · ' + aspTxt(p.aspects) : ''}`;
     }).join('<br>');
     const aa = b.avalancheActivity || {}, sp = b.snowpackStructure || {}, td = (b.tendency || [])[0];
     const more = [aa.comment, sp.comment].filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
@@ -839,6 +841,17 @@ function routeFeatures(edges) {
     properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', color: e.kind === 'lift' ? '#ffffff' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
     geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) };
 }
+// Live-Liftstatus gibt es nur auf der offiziellen Seite (kein offener Datenfeed) → verlinken
+function liftStatusUrl(c) {
+  const reg = c[1] > 47.235 ? 'warth-schroecken' : (c[0] < 10.205 && c[1] >= 47.15) ? 'lech-zuers' : 'st-anton';
+  return `https://www.skiarlberg.at/en/${reg}/live-info/cable-cars-lifts`;
+}
+function liftHint(r) {
+  const lift = r.edges.find(e => e.kind === 'lift'); if (!lift) return '';
+  const h = new Date().getHours() + new Date().getMinutes() / 60, end = h + r.time / 3600;
+  const off = h < 8.5 || end > 16.25;
+  return `<div class="lifthint ${off ? 'warn' : ''}">${ico('lift')}<span>${off ? 'Lifte fahren meist nur ca. 8:30 bis 16:00. Jetzt wohl geschlossen.' : 'Sind alle Lifte offen?'} <a href="${liftStatusUrl(G.nodes[lift.a] || G.nodes[lift.from] || [10.25, 47.13])}" target="_blank" rel="noopener">Live-Status ansehen</a></span></div>`;
+}
 function liftTxt(n) { return n === 0 ? 'ohne Lift' : n === 1 ? '1 Lift' : `${n} Lifte`; }
 function arrival(sec) { const d = new Date(Date.now() + sec * 1000); return d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }); }
 function optLabel(id) { return { blue: 'Nur blau', red: 'Bis rot', black: 'Bis schwarz', all: 'Mit Skirouten', fewlifts: 'Wenig Lifte' }[id]; }
@@ -879,6 +892,7 @@ function renderRoute(fit) {
     <div class="subsum">${hard}${hard ? ' · ' : ''}Ankunft ca. ${arrival(r.time)}</div>
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
+    ${liftHint(r)}
     <ul class="steps">${steps}</ul>`);
   $('aGo').onclick = () => Nav.start(cur.route, false);
   $('aSim').onclick = () => Nav.start(cur.route, true);

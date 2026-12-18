@@ -276,3 +276,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 .avd { margin-top: 6px; font-size: 13px; color: var(--muted); }
 .avd summary { color: var(--blue); font-weight: 600; cursor: pointer; }
 .avd p { margin: 6px 0; line-height: 1.45; }
+.lifthint { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; color: var(--muted); background: #f1f5fb; border-radius: 12px; padding: 9px 12px; margin: 4px 0 8px; line-height: 1.4; }
+.lifthint .i { width: 18px; height: 18px; flex: none; color: var(--blue); margin-top: 1px; }
+.lifthint.warn { background: #fff4e5; color: #8a4b00; }
+.lifthint.warn .i { color: #c66a00; }
+.lifthint a { color: var(--blue); font-weight: 600; }
+.actions a.btn { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }

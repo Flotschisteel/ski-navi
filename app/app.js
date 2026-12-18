@@ -156,7 +156,10 @@ function skierEl(cls) {
   el.innerHTML = `<svg class="cone" viewBox="0 0 64 64" overflow="visible"><defs><linearGradient id="cg_${cls}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#1a73e8" stop-opacity=".5"/><stop offset="1" stop-color="#1a73e8" stop-opacity="0"/></linearGradient></defs><path d="M32 32 L10 -34 Q32 -42 54 -34 Z" fill="url(#cg_${cls})"/><path d="M32 1 L43 17 L21 17 Z" fill="#0b4fc4" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg>
   <svg class="body" viewBox="0 0 64 64"><defs><linearGradient id="bg_${cls}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d8bff"/><stop offset="1" stop-color="#0b4fc4"/></linearGradient></defs>
   <circle cx="32" cy="32" r="19" fill="url(#bg_${cls})" stroke="#fff" stroke-width="3.5"/>
-  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+  <g class="walker" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6" transform="translate(16 16) scale(1.35)">
+    <circle cx="13" cy="4.3" r="1.9" fill="#fff" stroke="none"/><path d="M10 21l2-6.5L15 17v4M8 12.5l2-5 3.5 1 2 3.5 2.5 1M12 14.5 13.5 8.5"/>
+  </g>
+  <g class="skiing" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
     <circle cx="35.5" cy="20.5" r="3" fill="#fff" stroke="none"/>
     <path d="M33 25.5 L28.5 32.5 L33.5 36 L30 42" stroke-width="3.4"/>
     <path d="M31.5 28 L38.5 31.5 L41 38" stroke-width="2.4"/>

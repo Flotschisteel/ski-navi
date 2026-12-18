@@ -136,7 +136,7 @@ const SkiTerrain = (() => {
     if (map.getSource('terrain-ov')) map.removeSource('terrain-ov');
     map.addSource('terrain-ov', { type: 'raster', tiles: [`skiov://{z}/{x}/{y}?v=${ovVersion}`], tileSize: 256, minzoom: 9, maxzoom: 16,
       bounds: [meta.corners[0][0], meta.corners[2][1], meta.corners[2][0], meta.corners[0][1]] });
-    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': mode === 'risk' ? 0.42 : 0.5, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'piste-areas');
+    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': mode === 'risk' ? 0.32 : 0.5, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'piste-areas');
     shown = mode;
   }
   let ovVersion = 0;

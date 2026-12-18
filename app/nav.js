@@ -72,7 +72,7 @@ const Nav = (() => {
     if (ev.type === 'walkturn') {
       const W = WALK_TURN[ev.mod] || WALK_TURN.straight, nm = ev.name ? ` in ${ev.name}` : '';
       if (ev.kind === 'roundabout' || ev.kind === 'rotary') return { text: `Im Kreisverkehr${nm}`, say: `im Kreisverkehr weiter${nm}` };
-      return { text: `${W.w}${nm}`, say: `${W.s}${nm}` };
+      return { text: nm ? `${W.w}${nm}` : (/^(Links|Rechts)$/.test(W.w) ? `${W.w} abbiegen` : W.w), say: `${W.s}${nm}` };
     }
     if (ev.type === 'fork') {
       const side = ev.turn > 0 ? 'rechts' : 'links';
@@ -247,6 +247,7 @@ const Nav = (() => {
     if (!pr) return;
     idx = pr.i;
     const onWalk = steps[Math.max(0, k)] && steps[Math.max(0, k)].kind === 'walk';
+    if (marker) marker.getElement().classList.toggle('walking', !!onWalk);
     if (pr.off > (onWalk ? 120 : OFF_ROUTE_M) && !sim) { // zu Fuß im Ort: Gehsteig/Straßenseite nicht gleich „falsch“
       if (++offCount >= 3) return reroute(p);
     } else offCount = 0;

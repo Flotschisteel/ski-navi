@@ -240,3 +240,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 #navDist.long { font-size: clamp(20px, 6.2vw, 26px); }
 .chip.go { background: #1a56db; color: #fff; border-color: #1a56db; }
 .chip.go .i { color: #fff; }
+/* Fußgänger-Symbol statt Skifahrer, solange man zu Fuß unterwegs ist */
+.skier .walker { display: none; }
+.skier.walking .walker { display: inline; }
+.skier.walking .skiing { display: none; }

@@ -1,15 +1,18 @@
 'use strict';
-// SkiNavi Navigationsmodus: mitdrehende 3D-Karte, Anweisung oben, Restzeit unten, Sprachansagen
+// SkiNavi Navigationsmodus wie Auto-Navi: mitdrehende 3D-Karte, Abbiege-Pfeil oben, Restzeit unten, Sprachansagen
 const Nav = (() => {
   const DIFF_TXT = ['Anfänger', 'blau', 'rot', 'schwarz', 'Skiroute'];
   const OFF_ROUTE_M = 60;     // weiter weg = neu berechnen
+  const SNAP_M = 30;          // so nah an der Route: Symbol auf die Piste setzen
   const ANNOUNCE_M = 150;     // Vorankündigung
-  let R = null, line = [], cum = [], steps = [], total = 0;
-  let d = 0, idx = 0, k = -1, active = false, sim = false, simTimer = null, simD = 0;
+  const SIM_SPEED = 30;       // Vorschau: 30-fach
+  let R = null, line = [], cum = [], steps = [], events = [], total = 0;
+  let d = 0, idx = 0, k = -1, active = false, sim = false, simTimer = null, simD = 0, arrived = false;
   let tracking = true, muted = localStorage.getItem('skinavi.mute') === '1', announced = new Set();
   let marker = null, wake = null, offCount = 0, lastPos = null, lastBearing = 0;
 
   const toRad = x => x * Math.PI / 180;
+  const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
   function bearing(a, b) {
     const y = Math.sin(toRad(b[0] - a[0])) * Math.cos(toRad(b[1]));
     const x = Math.cos(toRad(a[1])) * Math.sin(toRad(b[1])) - Math.sin(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.cos(toRad(b[0] - a[0]));
@@ -22,6 +25,7 @@ const Nav = (() => {
     const a = line[i - 1], b = line[i];
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
   }
+  const dirAt = (dist, back, fwd) => bearing(pointAt(dist - back), pointAt(dist + fwd));
   // Punkt auf die Route projizieren (lokal um den letzten Index suchen, sonst überall)
   function project(p) {
     const cosLat = Math.cos(toRad(p[1])), M = 111320;
@@ -41,24 +45,84 @@ const Nav = (() => {
     return best;
   }
 
-  function instr(s) {
-    if (!s) return 'Ziel';
-    if (s.kind === 'lift') return `${s.label} nehmen`;
-    if (s.kind === 'walk') return 'Zu Fuß weiter';
-    if (s.kind === 'connection') return s.name ? `Verbindungsweg ${s.name}` : 'Verbindungsweg nehmen';
+  // ---------- Anweisungen wie bei Google: Richtung + Ziel ----------
+  function turnWord(t) {
+    const a = Math.abs(t), side = t > 0 ? 'rechts' : 'links';
+    if (a < 22) return { w: 'Geradeaus', s: 'geradeaus' };
+    if (a < 55) return { w: `Leicht ${side}`, s: `leicht ${side}` };
+    if (a < 130) return { w: side === 'rechts' ? 'Rechts' : 'Links', s: `${side} abbiegen` };
+    return { w: `Scharf ${side}`, s: `scharf ${side}` };
+  }
+  function target(s) {
+    if (s.kind === 'lift') return s.label;
+    if (s.kind === 'walk') return 'zu Fuß weiter';
+    if (s.kind === 'connection') return s.name ? `Verbindungsweg ${s.name}` : 'Verbindungsweg';
     return (s.name ? `Piste ${s.name}` : 'Piste') + ` (${DIFF_TXT[s.diff ?? 1]})`;
   }
-  function icon(s) { return !s ? '🏁' : s.kind === 'lift' ? '🚡' : s.kind === 'walk' ? '🚶' : '⛷️'; }
-  function say(t) {
-    if (muted || !('speechSynthesis' in window)) return;
+  // Text für Banner (kurz) und Sprache (ganzer Satz)
+  function instr(ev) {
+    if (!ev) return { text: 'Ziel', say: 'Ziel' };
+    if (ev.type === 'end') return { text: 'Ziel erreicht', say: 'dein Ziel erreicht' };
+    if (ev.type === 'fork') {
+      const side = ev.turn > 0 ? 'rechts' : 'links';
+      return { text: `${side === 'rechts' ? 'Rechts' : 'Links'} halten · ${target(ev.step)}`, say: `${side} halten, weiter auf ${target(ev.step)}` };
+    }
+    const s = ev.step;
+    if (s.kind === 'lift') {
+      const tw = Math.abs(ev.turn) >= 40 ? turnWord(ev.turn).s + ' zum ' : '';
+      return { text: `${s.label}${s.down ? '' : ' nehmen'}`, say: `${tw}${s.label} nehmen` };
+    }
+    if (ev.prevLift) return { text: `Ausstieg: ${target(s)}`, say: `nach dem Ausstieg ${target(s)}` };
+    const tw = turnWord(ev.turn);
+    if (tw.s === 'geradeaus') return { text: `Weiter auf ${target(s)}`, say: `geradeaus weiter auf ${target(s)}` };
+    return { text: `${tw.w} auf ${target(s)}`, say: `${tw.s} auf ${target(s)}` };
+  }
+  // Pfeil-Symbol wie im Auto-Navi
+  function arrowSvg(ev) {
+    if (!ev || ev.type === 'end') return '<svg viewBox="0 0 48 48"><path d="M14 42 V8" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M14 8 H36 L31 15 L36 22 H14" fill="#fff"/></svg>';
+    if (ev.type === 'step' && ev.step.kind === 'lift') return '<svg viewBox="0 0 48 48"><path d="M4 12 L44 4" stroke="#fff" stroke-width="3"/><path d="M24 8 V18" stroke="#fff" stroke-width="3"/><rect x="13" y="18" width="22" height="18" rx="5" fill="#fff"/><rect x="17" y="22" width="6" height="6" rx="1" fill="#0d47a1"/><rect x="25" y="22" width="6" height="6" rx="1" fill="#0d47a1"/></svg>';
+    let t = ev.type === 'fork' ? Math.sign(ev.turn) * 35 : ev.turn;
+    if (ev.type === 'step' && ev.prevLift) t = 0;
+    t = Math.max(-150, Math.min(150, t));
+    const L = 15, x2 = 24 + L * Math.sin(toRad(t)), y2 = 22 - L * Math.cos(toRad(t));
+    const hx = x2 + 7 * Math.sin(toRad(t)), hy = y2 - 7 * Math.cos(toRad(t));
+    const p1x = x2 + 7 * Math.cos(toRad(t)), p1y = y2 + 7 * Math.sin(toRad(t)), p2x = x2 - 7 * Math.cos(toRad(t)), p2y = y2 - 7 * Math.sin(toRad(t));
+    const ghost = ev.type === 'fork' ? `<path d="M24 44 V22 L${24 - L * Math.sin(toRad(t))} ${22 - L * Math.cos(toRad(t))}" stroke="#ffffff66" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+    return `<svg viewBox="0 0 48 48">${ghost}<path d="M24 44 V22 L${x2.toFixed(1)} ${y2.toFixed(1)}" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M${hx.toFixed(1)} ${hy.toFixed(1)} L${p1x.toFixed(1)} ${p1y.toFixed(1)} L${p2x.toFixed(1)} ${p2y.toFixed(1)} Z" fill="#fff"/></svg>`;
+  }
+
+  function say(t, onEnd) {
+    if (muted || !('speechSynthesis' in window)) { if (onEnd) onEnd(); return; }
     const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; u.rate = 1.0;
+    if (onEnd) u.onend = u.onerror = onEnd;
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   }
+  const speaking = () => !muted && 'speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending);
   const roundDist = m => m >= 1000 ? (Math.round(m / 100) / 10).toString().replace('.', ',') + ' km' : (m >= 100 ? Math.round(m / 50) * 50 : Math.max(10, Math.round(m / 10) * 10)) + ' m';
 
+  // Abzweigungen innerhalb einer Piste finden: wo eine andere Piste spitz abgeht → „links/rechts halten“
+  function findForks(edgeStart) {
+    const out = [];
+    R.edges.forEach((e, i) => {
+      if (i === 0 || (e.kind !== 'piste' && e.kind !== 'connection')) return;
+      const prev = R.edges[i - 1];
+      if (prev.kind === 'lift') return;
+      const n = e.from, at = edgeStart[i];
+      const ours = dirAt(at, 0, 30);
+      let best = null;
+      for (const a of G.edges[n]) {
+        if ((a.kind !== 'piste' && a.kind !== 'connection') || a.to === e.to || a.seg === e.seg || a.seg === prev.seg) continue;
+        const alt = bearing(G.nodes[n], G.nodes[a.to]);
+        const diff = angDiff(alt, ours);
+        if (Math.abs(diff) < 70 && (!best || Math.abs(diff) < Math.abs(best))) best = diff;
+      }
+      if (best != null && Math.abs(best) >= 8) out.push({ type: 'fork', dist: at, turn: best > 0 ? 1 : -1 });
+    });
+    return out;
+  }
+
   function start(route, simulate) {
-    R = route; sim = !!simulate; active = true; tracking = true; announced = new Set(); offCount = 0; idx = 0; k = -1; d = 0;
-    // Linie mit kumulierter Länge, Startdistanz je Kante
+    R = route; sim = !!simulate; active = true; tracking = true; announced = new Set(); offCount = 0; idx = 0; k = -1; d = 0; arrived = false;
     line = []; cum = []; const edgeStart = [];
     route.edges.forEach(e => {
       const c = edgeCoords(e);
@@ -73,33 +137,40 @@ const Nav = (() => {
     steps = route.steps.map((s, i) => Object.assign({}, s, { startDist: i === 0 ? 0 : edgeStart[s.e0] ?? 0 }));
     steps.forEach((s, i) => { s.endDist = i + 1 < steps.length ? steps[i + 1].startDist : total; });
 
+    // Ereignisse: jeder Wechsel (mit Abbiege-Winkel) + Abzweigungen + Ziel
+    events = steps.slice(1).map((s, j) => ({ type: 'step', step: s, dist: s.startDist, prevLift: steps[j].kind === 'lift', turn: angDiff(dirAt(s.startDist, 30, 0), dirAt(s.startDist, 0, 40)) }));
+    const forks = findForks(edgeStart).filter(f => !events.some(ev => Math.abs(ev.dist - f.dist) < 60));
+    forks.forEach(f => { f.step = steps.filter(s => s.startDist <= f.dist + 1).pop(); });
+    events = events.concat(forks.filter(f => f.step && f.step.kind !== 'lift')).sort((a, b) => a.dist - b.dist);
+    // Abzweigungen dicht hintereinander zusammenlegen
+    events = events.filter((ev, i) => !(ev.type === 'fork' && i > 0 && ev.dist - events[i - 1].dist < 60));
+    events.push({ type: 'end', dist: total });
+
     map.stop();
     dimOthers(true);
     document.body.classList.add('navigating');
     $('nav').classList.remove('hidden'); $('navRecenter').classList.add('hidden');
     $('navMute').textContent = muted ? '🔇' : '🔊';
     map.getSource('alts').setData({ type: 'FeatureCollection', features: [] });
-    if (!marker) {
-      const el = document.createElement('div'); el.className = 'nav-me';
-      el.innerHTML = '<svg viewBox="0 0 48 48" width="48" height="48"><circle cx="24" cy="24" r="21" fill="#fff" opacity=".95"/><path d="M24 7 L37 37 L24 30 L11 37 Z" fill="#1a73e8" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>';
-      marker = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'viewport' });
-    }
+    if (!marker) marker = new maplibregl.Marker({ element: skierEl('nav-skier'), rotationAlignment: 'viewport', pitchAlignment: 'viewport' });
     marker.setLngLat(line[0]).addTo(map);
     if (typeof meMarker !== 'undefined' && meMarker) meMarker.getElement().style.display = 'none';
     if (!is3d) set3d(true);
     if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {});
-    if (sim) { simD = 0; clearInterval(simTimer); simTimer = setInterval(simTick, 200); update(line[0]); }
-    else update(me || line[0]);
-    say(`Route gestartet. ${instr(steps[0])}.`);
+    clearInterval(simTimer);
+    const first = instr(events[0]);
+    if (sim) { simD = 0; update(line[0]); say(`Vorschau. ${target(steps[0])}. Dann ${first.say}.`); simTimer = setInterval(simTick, 100); }
+    else { update(me || line[0]); say(`Route gestartet. ${target(steps[0])}.`); }
   }
 
-  // Vorschau: fährt die Route in 30-facher Geschwindigkeit ab
+  // Vorschau: fährt die Route 30-fach ab und wartet, solange gesprochen wird (Ansage und Fahrt bleiben gleichauf)
   function simTick() {
+    if (speaking() && !arrived) return;
     const s = steps.find(x => simD >= x.startDist && simD < x.endDist) || steps[steps.length - 1];
     const v = (s.endDist - s.startDist) / Math.max(1, s.time);
-    simD += v * 0.2 * 30;
-    if (simD >= total) { simD = total; clearInterval(simTimer); }
+    simD = Math.min(total, simD + v * 0.1 * SIM_SPEED);
     update(pointAt(simD));
+    if (simD >= total) clearInterval(simTimer);
   }
 
   function onPosition(p) { if (active && !sim) update(p); }
@@ -114,61 +185,101 @@ const Nav = (() => {
     } else offCount = 0;
     d = Math.max(sim ? 0 : d - 30, pr.d); // nicht zurückspringen durch GPS-Zittern
     let nk = 0; for (let i = 0; i < steps.length; i++) if (steps[i].startDist <= d + 5) nk = i;
-    const cur = steps[nk], next = steps[nk + 1], then = steps[nk + 2];
-    const toNext = (next ? next.startDist : total) - d;
+    const cur = steps[nk];
+    const ei = events.findIndex(ev => ev.dist > d + 5);
+    const next = events[ei >= 0 ? ei : events.length - 1], then = ei >= 0 ? events[ei + 1] : null;
+    const toNext = Math.max(0, next.dist - d);
 
-    // Anzeige oben
+    // Banner oben
+    const nav = $('navTop');
     if (cur.kind === 'lift' && d < cur.endDist - 10) {
       const left = cur.time * (cur.endDist - d) / Math.max(1, cur.endDist - cur.startDist);
-      $('navIcon').textContent = '🚡';
+      $('navIcon').innerHTML = arrowSvg({ type: 'step', step: cur });
       $('navDist').textContent = `${cur.down ? 'Talstation' : 'Bergstation'} in ${fmtMin(left)}`;
       $('navText').textContent = cur.label;
+      nav.classList.add('lift');
     } else {
-      $('navIcon').textContent = icon(next);
-      $('navDist').textContent = roundDist(toNext);
-      $('navText').textContent = next ? instr(next) : 'Ziel erreicht';
+      nav.classList.remove('lift');
+      $('navIcon').innerHTML = arrowSvg(next);
+      $('navDist').textContent = next.type === 'end' && toNext < 25 ? '' : roundDist(toNext);
+      $('navText').textContent = instr(next).text;
     }
-    const thenStep = cur.kind === 'lift' ? next : then;
-    $('navThen').classList.toggle('hidden', !thenStep);
-    if (thenStep) $('navThen').textContent = 'Dann: ' + instr(thenStep);
+    const thenEv = cur.kind === 'lift' && d < cur.endDist - 10 ? next : then;
+    $('navThen').classList.toggle('hidden', !thenEv || thenEv.type === 'end' && cur.kind !== 'lift');
+    if (thenEv) $('navThen').innerHTML = `<span class="mini">${arrowSvg(thenEv)}</span> Dann: ${esc(instr(thenEv).text)}`;
 
     // Restzeit / Ankunft
     let rem = 0; for (const s of steps) { if (d <= s.startDist) rem += s.time; else if (d < s.endDist) rem += s.time * (s.endDist - d) / Math.max(1, s.endDist - s.startDist); }
     const eta = new Date(Date.now() + rem * 1000);
-    $('navEta').textContent = fmtMin(rem);
+    $('navEta').textContent = rem < 30 ? 'Gleich da' : fmtMin(rem);
     $('navRemain').textContent = `${fmtLen(Math.max(0, total - d))} · Ankunft ${eta.getHours()}:${String(eta.getMinutes()).padStart(2, '0')}`;
 
     // Ansagen
     if (nk !== k) {
       k = nk;
-      if (next) say(cur.kind === 'lift' ? `${cur.label}. Danach ${instr(next)}.` : `${instr(cur)}. Dann in ${roundDist(toNext)} ${instr(next)}.`);
+      if (nk > 0) {
+        if (cur.kind === 'lift') say(`${cur.label}. Fahrzeit ${fmtMin(cur.time).replace('min', 'Minuten')}. Danach ${instr(next).say}.`);
+        else if (next.type !== 'end' && toNext > ANNOUNCE_M) say(`${target(cur)}. In ${roundDist(toNext)} ${instr(next).say}.`);
+      }
     }
-    if (next && toNext < ANNOUNCE_M && toNext > 20 && !announced.has(nk) && cur.kind !== 'lift') { announced.add(nk); say(`In ${roundDist(toNext)}: ${instr(next)}.`); }
-    if (!next && toNext < 25 && !announced.has('end')) { announced.add('end'); say('Du hast dein Ziel erreicht.'); }
+    const key = next.type + '@' + Math.round(next.dist);
+    if (next.type !== 'end' && toNext < ANNOUNCE_M && toNext > 15 && !announced.has(key) && !(cur.kind === 'lift' && d < cur.endDist - 10)) {
+      announced.add(key); say(`In ${roundDist(toNext)} ${instr(next).say}.`);
+    }
+    if (next.type === 'end' && toNext < 25 && !arrived) {
+      arrived = true; say('Du hast dein Ziel erreicht.');
+      $('navEta').textContent = 'Ziel erreicht';
+    }
 
-    // Kamera wie Auto-Navi: Blick in Fahrtrichtung, Position im unteren Drittel
-    const ahead = pointAt(d + 40), here = pointAt(d);
+    // Symbol auf der Piste (wie Auto auf der Straße), Blick in Fahrtrichtung
+    const here = pointAt(d), ahead = pointAt(d + 40);
     const br = SkiGraph.dist(here, ahead) > 3 ? bearing(here, ahead) : lastBearing;
     lastBearing = br;
-    marker.setLngLat(sim ? here : p).setRotation(br);
-    camTarget = { center: sim ? here : p, bearing: br, pitch: 60, zoom: cur.kind === 'lift' ? 15.2 : 16.3 };
+    const pos = sim || pr.off <= SNAP_M ? here : p;
+    marker.setLngLat(pos);
+    camTarget = { center: pos, bearing: br, pitch: cur.kind === 'lift' ? 55 : 58, zoom: cur.kind === 'lift' ? 15.4 : 16.1 };
     if (tracking) startCam();
   }
 
+  // Kamera nie im Berg: Sichtlinie von der Kamera zum Skifahrer abtasten, bei Hang dahinter flacher/weiter weg
+  function safeView(t) {
+    if (!map.getTerrain || !map.getTerrain()) return t;
+    const tr = map.transform;
+    const D0 = tr.cameraToCenterDistance / tr._pixelPerMeter;
+    const back = (t.bearing + 180) % 360;
+    const off = (c, m) => { const r = m / 6371000, b = toRad(back), la = toRad(c[1]), lo = toRad(c[0]);
+      const la2 = Math.asin(Math.sin(la) * Math.cos(r) + Math.cos(la) * Math.sin(r) * Math.cos(b));
+      const lo2 = lo + Math.atan2(Math.sin(b) * Math.sin(r) * Math.cos(la), Math.cos(r) - Math.sin(la) * Math.sin(la2));
+      return [lo2 * 180 / Math.PI, la2 * 180 / Math.PI]; };
+    const base = map.queryTerrainElevation(t.center) || 0;
+    const ok = (pitch, zoom) => {
+      const D = D0 * Math.pow(2, map.getZoom() - zoom), hor = D * Math.sin(toRad(pitch)), ver = D * Math.cos(toRad(pitch));
+      for (const f of [0.15, 0.3, 0.45, 0.6, 0.8, 1.0, 1.15]) {
+        const h = (map.queryTerrainElevation(off(t.center, hor * f)) || 0) - base;
+        if (f * ver - h < 25 + 35 * f) return false;
+      }
+      return true;
+    };
+    for (let z = t.zoom; z >= t.zoom - 1.5; z -= 0.25)
+      for (let pch = t.pitch; pch >= 25; pch -= 5) if (ok(pch, z)) return Object.assign({}, t, { pitch: pch, zoom: z });
+    return Object.assign({}, t, { pitch: 25, zoom: t.zoom - 1.5 });
+  }
+
   // Weiche Kamerafahrt mit jumpTo pro Frame (easeTo-Ketten frieren die Geländehöhe ein → Kamera im Berg)
-  let camTarget = null, camRaf = null;
-  const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
+  let camTarget = null, camRaf = null, safe = null, safeT = 0;
   function startCam() {
     if (camRaf) return;
-    map.setPadding({ top: Math.round(innerHeight * 0.32), bottom: 40, left: 0, right: 0 });
-    const step = () => {
+    map.setPadding({ top: Math.round(innerHeight * 0.34), bottom: 40, left: 0, right: 0 });
+    const step = (ts) => {
       camRaf = null;
       if (!active || !tracking || !camTarget) return;
-      // MapLibre 4 lässt nach abgebrochenen Animationen die Geländehöhe eingefroren → Kamera landet im Berg
       if (map._elevationFreeze) map._elevationFreeze = false;
-      const c = map.getCenter(), t = camTarget, f = 0.12;
+      if (!safe || ts - safeT > 250) { safe = safeView(camTarget); safeT = ts; } else safe = Object.assign({}, safe, { center: camTarget.center, bearing: camTarget.bearing });
+      const c = map.getCenter(), t = safe, f = 0.12;
       const nb = map.getBearing() + angDiff(map.getBearing(), t.bearing) * f;
-      map.jumpTo({ center: [c.lng + (t.center[0] - c.lng) * f, c.lat + (t.center[1] - c.lat) * f], bearing: nb, pitch: map.getPitch() + (t.pitch - map.getPitch()) * f, zoom: map.getZoom() + (t.zoom - map.getZoom()) * f });
+      map.jumpTo({ center: [c.lng + (t.center[0] - c.lng) * f, c.lat + (t.center[1] - c.lat) * f], bearing: nb, pitch: map.getPitch() + (t.pitch - map.getPitch()) * 0.08, zoom: map.getZoom() + (t.zoom - map.getZoom()) * 0.08 });
+      const cone = marker && marker.getElement().querySelector('.cone');
+      if (cone) cone.style.transform = `rotate(${lastBearing - map.getBearing()}deg)`;
       camRaf = requestAnimationFrame(step);
     };
     camRaf = requestAnimationFrame(step);
@@ -184,14 +295,16 @@ const Nav = (() => {
     const r = SkiGraph.route(G, na[0], nb[0], opt.maxDiff, opt);
     if (!r) { toast('Keine neue Route gefunden'); return; }
     map.getSource('route').setData({ type: 'FeatureCollection', features: r.edges.map(e => ({ type: 'Feature', properties: { color: e.kind === 'lift' ? '#ffffff' : e.kind === 'walk' ? '#c39bd3' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0') }, geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) });
+    highlightLifts(r);
     start(r, false);
   }
 
   // Während der Navigation: übrige Pisten/Lifte blasser, Route sticht heraus
   function dimOthers(on) {
     map.setPaintProperty('pistes', 'line-opacity', on ? 0.4 : 0.95);
-    map.setPaintProperty('lifts', 'line-opacity', on ? 0.4 : 1);
+    map.setPaintProperty('lifts', 'line-opacity', on ? 0.2 : 0.45);
     map.setPaintProperty('piste-areas', 'fill-opacity', on ? 0.08 : 0.18);
+    if (map.getLayer('poi')) map.setLayoutProperty('poi', 'visibility', 'visible');
   }
 
   function stop() {
@@ -214,5 +327,5 @@ const Nav = (() => {
   map.on('dragstart', () => { if (active) { tracking = false; $('navRecenter').classList.remove('hidden'); } });
   document.addEventListener('visibilitychange', () => { if (active && document.visibilityState === 'visible' && 'wakeLock' in navigator) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {}); });
 
-  return { start, stop, onPosition, get active() { return active; } };
+  return { start, stop, onPosition, get active() { return active; }, _events: () => events };
 })();

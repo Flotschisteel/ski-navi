@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0d3b7a">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -19,7 +20,8 @@
 <div id="top">
   <div id="searchbar" class="card">
     <button id="btnBack" class="icon hidden" aria-label="Zurück">←</button>
-    <input id="q" type="search" placeholder="Wohin? Lift, Piste, Hütte, Ort …" autocomplete="off">
+    <span id="brand" aria-hidden="true">❄</span>
+    <input id="q" type="search" placeholder="Wohin? Hütte, Lift, Piste, Ort …" autocomplete="off">
     <button id="btnClear" class="icon hidden" aria-label="Löschen">✕</button>
   </div>
   <!-- Routenkopf: Start / Ziel -->
@@ -57,7 +59,7 @@
 <!-- Navigation (wie Auto-Navi) -->
 <div id="nav" class="hidden">
   <div id="navTop">
-    <div id="navIcon">↑</div>
+    <div id="navIcon"></div>
     <div class="navMain"><div id="navDist"></div><div id="navText"></div></div>
   </div>
   <div id="navThen" class="hidden"></div>
@@ -74,6 +76,7 @@
 <script src="vendor/maplibre-gl.js"></script>
 <script src="graph.js"></script>
 <script src="search.js"></script>
+<script src="poi.js"></script>
 <script src="app.js"></script>
 <script src="nav.js"></script>
 </body>

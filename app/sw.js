@@ -1,6 +1,6 @@
 // SkiNavi Service Worker: App + Pistendaten offline, angesehene Kartenkacheln zwischenspeichern
-const VERSION = 'v5';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'graph.js', 'search.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'data/arlberg.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
+const VERSION = 'v6';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'graph.js', 'search.js', 'poi.js', 'data/poi.json', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'data/arlberg.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 const TILE_HOSTS = /(tile\.opentopomap\.org|elevation-tiles-prod|demotiles\.maplibre\.org)/;
 const MAX_TILES = 4000;
 

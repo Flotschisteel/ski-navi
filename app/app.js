@@ -364,7 +364,6 @@ function showPlace(p) {
   sheet(`<div class="ptitle"><span class="pic">${p.icon || '📍'}</span><div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div></div></div>
     <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}</div>
     ${pd ? SkiPOI.detailsHtml(pd) : ''}`);
-  if (pd) SkiPOI.bindStars($('sheetBody'), pd, map);
   if (p.seg && p.seg.kind !== 'lift') slopeInfo(p);
   if (p.lookup) reverseName(p);
   if ($('aTop')) $('aTop').onclick = () => { state.to = { name: p.name + ' Bergstation', sub: 'Bergstation', icon: '🚡', coord: p.seg.coords[p.seg.coords.length - 1] }; state.from = null; computeRoute(); };

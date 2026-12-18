@@ -43,7 +43,6 @@ const SkiPOI = (() => {
   function addToMap(map, list) {
     pois = list.map(o => Object.assign({}, o, { cat: catOf(o) })).filter(o => o.cat && (o.n || o.cat === 'toilets' || o.cat === 'parking'));
     Object.keys(CAT).forEach(c => map.addImage('poi-' + c, icon(c), { pixelRatio: 2 }));
-    for (let n = 1; n <= 5; n++) map.addImage('stars-' + n, starsImg(n), { pixelRatio: 2 });
     map.addSource('poi', { type: 'geojson', data: toGeo() });
     map.addLayer({ id: 'poi', type: 'symbol', source: 'poi', minzoom: 11.5,
       filter: ['>=', ['zoom'], ['get', 'z']],
@@ -55,8 +54,7 @@ const SkiPOI = (() => {
         'text-offset': [0, 1.25], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 9
       },
       paint: { 'text-color': ['case', ['==', ['get', 'cat'], 'hut'], '#5a2d0c', '#3b2a1a'], 'text-halo-color': '#fff', 'text-halo-width': 2 } });
-    map.addLayer({ id: 'poi-stars', type: 'symbol', source: 'poi', minzoom: 12, filter: ['>', ['get', 'r'], 0],
-      layout: { 'icon-image': ['concat', 'stars-', ['to-string', ['get', 'r']]], 'icon-anchor': 'bottom', 'icon-offset': [0, -17], 'icon-allow-overlap': true, 'icon-size': 0.9 } });
+
   }
 
   // Sterne-Plakette über dem Symbol (Kartenschrift hat kein ★, daher als Bild)
@@ -103,9 +101,8 @@ const SkiPOI = (() => {
     if (o.website) rows.push(['🌐', `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>`]);
     const stars = [1, 2, 3, 4, 5].map(n => `<button class="star ${n <= r ? 'on' : ''}" data-n="${n}" aria-label="${n} Sterne">★</button>`).join('');
     const gq = encodeURIComponent(o.n + ' ' + (o['addr:city'] || 'Arlberg'));
-    return `<div class="rating"><span class="rl">Deine Bewertung</span><span class="stars">${stars}</span></div>
-      ${rows.length ? `<ul class="info">${rows.map(([i, t]) => `<li><span>${i}</span><span>${t}</span></li>`).join('')}</ul>` : ''}
-      <a class="reviews" href="https://www.google.com/maps/search/?api=1&query=${gq}" target="_blank" rel="noopener">Bewertungen & Fotos bei Google ansehen ›</a>`;
+    return `<a class="gbtn" href="https://www.google.com/maps/search/?api=1&query=${gq}" target="_blank" rel="noopener"><span class="gstar">★</span><span><b>Bewertungen auf Google</b><br><span class="muted small">Sterne, Fotos und Rezensionen öffnen</span></span><span class="gchev">›</span></a>
+      ${rows.length ? `<ul class="info">${rows.map(([i, t]) => `<li><span>${i}</span><span>${t}</span></li>`).join('')}</ul>` : ''}`;
   }
   function bindStars(root, o, map) {
     root.querySelectorAll('.star').forEach(b => b.onclick = () => {

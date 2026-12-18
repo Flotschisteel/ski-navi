@@ -2,33 +2,69 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<meta name="theme-color" content="#0b3d6e">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>SkiNavi Arlberg</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="map"></div>
-<div id="panel">
-  <div id="status">Lade Pisten und Lifte …</div>
-  <div class="row">
-    <button id="btnStartGps" title="Mein Standort als Start">📍 Start = Ich</button>
-    <button id="btnReset">✖ Neu</button>
-    <button id="btnFollow">🧭 Folgen</button>
+
+<!-- Suchleiste oben -->
+<div id="top">
+  <div id="searchbar" class="card">
+    <button id="btnBack" class="icon hidden" aria-label="Zurück">←</button>
+    <input id="q" type="search" placeholder="Wohin? Lift, Piste, Hütte, Ort …" autocomplete="off">
+    <button id="btnClear" class="icon hidden" aria-label="Löschen">✕</button>
   </div>
-  <div class="row filters">
-    <span>Max:</span>
-    <label><input type="radio" name="maxd" value="1"><i class="d1"></i>blau</label>
-    <label><input type="radio" name="maxd" value="2"><i class="d2"></i>rot</label>
-    <label><input type="radio" name="maxd" value="3" checked><i class="d3"></i>schwarz</label>
-    <label><input type="radio" name="maxd" value="4"><i class="d4"></i>Skiroute</label>
+  <!-- Routenkopf: Start / Ziel -->
+  <div id="dirhead" class="card hidden">
+    <div class="dirrow"><button id="btnDirBack" class="icon" aria-label="Zurück">←</button>
+      <div class="fields">
+        <button id="fromField" class="field"><span class="dot start"></span><span id="fromText">Mein Standort</span></button>
+        <button id="toField" class="field"><span class="dot goal"></span><span id="toText">Ziel</span></button>
+      </div>
+      <button id="btnSwap" class="icon" aria-label="Start und Ziel tauschen">⇅</button>
+    </div>
   </div>
-  <div id="hint">Tippe auf die Karte: 1. Start, 2. Ziel.</div>
-  <ol id="steps"></ol>
+  <ul id="suggest" class="card hidden"></ul>
 </div>
+
+<!-- Knöpfe rechts -->
+<div id="fabs">
+  <button id="btn3d" class="fab" aria-label="2D/3D">2D</button>
+  <button id="btnLocate" class="fab" aria-label="Mein Standort">◎</button>
+</div>
+
+<!-- Blatt unten -->
+<div id="sheet" class="hidden">
+  <div class="grip"></div>
+  <div id="sheetBody"></div>
+</div>
+
+<!-- Navigation (wie Auto-Navi) -->
+<div id="nav" class="hidden">
+  <div id="navTop">
+    <div id="navIcon">↑</div>
+    <div class="navMain"><div id="navDist"></div><div id="navText"></div></div>
+  </div>
+  <div id="navThen" class="hidden"></div>
+  <button id="navRecenter" class="hidden">◎ Zentrieren</button>
+  <div id="navBottom">
+    <button id="navExit" class="icon" aria-label="Navigation beenden">✕</button>
+    <div class="navInfo"><div id="navEta"></div><div id="navRemain"></div></div>
+    <button id="navMute" class="icon" aria-label="Ton an/aus">🔊</button>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
 <script src="vendor/maplibre-gl.js"></script>
 <script src="graph.js"></script>
+<script src="search.js"></script>
 <script src="app.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>

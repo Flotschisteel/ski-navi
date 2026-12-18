@@ -1,174 +1,389 @@
 'use strict';
-// SkiNavi Arlberg – Oberfläche
-const BBOX = [47.08, 10.03, 47.28, 10.34]; // S, W, N, E
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
-const QUERY = `[out:json][timeout:120];(
-way["piste:type"~"downhill|connection|skitour"](${BBOX});
-relation["piste:type"="downhill"](${BBOX});
-way["aerialway"](${BBOX}););out body geom;`;
+// SkiNavi Arlberg – Oberfläche im Stil einer Karten-App
 const COLORS = ['#2ecc71', '#1e6ff0', '#e0281e', '#111111', '#f1c40f'];
 const DIFF_TXT = ['Anfänger', 'blau', 'rot', 'schwarz', 'Skiroute'];
+const NEAR_NET_M = 3000; // Standort zählt als „im Skigebiet“, wenn so nah am Netz
 
 const $ = id => document.getElementById(id);
-let G = null, start = null, goal = null, me = null, follow = false, lastRoute = null;
-const markers = {};
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let G = null, INDEX = [];
+let me = null;            // [lon, lat] aktueller Standort
+let follow = false;
+const state = {
+  mode: 'browse',         // browse | place | dir | pick
+  place: null,            // ausgewählter Ort {name, sub, coord, icon}
+  from: null,             // null = Mein Standort, sonst Ort
+  to: null,
+  pick: null,             // 'from' | 'to' während der Suche nach Start/Ziel
+  pickOnMap: null,
+  alts: [], sel: 0
+};
 
+// ---------- Karte ----------
 const map = new maplibregl.Map({
   container: 'map',
   style: {
     version: 8,
+    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
     sources: {
       topo: {
         type: 'raster', tileSize: 256, maxzoom: 17,
         tiles: ['https://a.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://b.tile.opentopomap.org/{z}/{x}/{y}.png', 'https://c.tile.opentopomap.org/{z}/{x}/{y}.png'],
-        attribution: 'Karte: © OpenStreetMap-Mitwirkende, SRTM | Stil: © OpenTopoMap (CC-BY-SA)'
+        attribution: '© OpenStreetMap-Mitwirkende, SRTM | OpenTopoMap (CC-BY-SA) | Pisten: OpenSkiMap'
+      },
+      dem: {
+        type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14,
+        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+        attribution: 'Höhen: Mapzen/AWS Terrain Tiles'
       }
     },
-    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
-    layers: [{ id: 'topo', type: 'raster', source: 'topo' }]
+    layers: [{ id: 'topo', type: 'raster', source: 'topo' }],
+    sky: { 'sky-color': '#9ec9ff', 'horizon-color': '#e8f1ff', 'fog-color': '#ffffff', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.8 }
   },
-  center: [10.2, 47.17], zoom: 11.5
+  center: [10.2, 47.17], zoom: 11.3, pitch: 55, bearing: -15, maxPitch: 80,
+  attributionControl: { compact: true }
 });
-map.addControl(new maplibregl.NavigationControl(), 'top-right');
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+
+let is3d = true;
+function set3d(on) {
+  is3d = on;
+  if (on) { map.setTerrain({ source: 'dem', exaggeration: 1.3 }); map.easeTo({ pitch: 55, duration: 600 }); }
+  else { map.setTerrain(null); map.easeTo({ pitch: 0, bearing: 0, duration: 600 }); }
+  $('btn3d').textContent = on ? '2D' : '3D';
+  localStorage.setItem('skinavi.3d', on ? '1' : '0');
+}
+$('btn3d').onclick = () => set3d(!is3d);
+// Höhendaten nicht erreichbar (z. B. kein Netz): automatisch auf 2D, damit die Karte sichtbar bleibt
+let demErrors = 0;
+map.on('error', e => {
+  if (e.sourceId === 'dem' && is3d && ++demErrors >= 3) { set3d(false); toast('3D-Gelände nicht verfügbar, zeige 2D'); }
+});
 
 async function loadData() {
-  // 1. vorbereitete Datei (schnell, später offline), 2. Fallback: live von OpenStreetMap
-  try {
-    const r = await fetch('data/arlberg.json');
-    if (r.ok) return await r.json();
-  } catch (e) { /* weiter */ }
-  $('status').textContent = 'Lade live von OpenStreetMap (dauert ~20 s) …';
-  const r = await fetch(OVERPASS, { method: 'POST', body: 'data=' + encodeURIComponent(QUERY) });
-  if (!r.ok) throw new Error('Overpass ' + r.status);
-  return await r.json();
+  const r = await fetch('data/arlberg.json');
+  if (!r.ok) throw new Error('Daten ' + r.status);
+  return r.json();
 }
 
 function toGeoJSON(segs) {
   return {
     type: 'FeatureCollection',
-    features: segs.map(s => ({
-      type: 'Feature',
-      properties: { kind: s.kind, diff: s.diff ?? -1, name: s.name, area: !!s.area, lift: s.liftType || '' },
+    features: segs.map((s, i) => ({
+      type: 'Feature', id: i,
+      properties: { i, kind: s.kind, diff: s.diff ?? -1, name: s.name || '', area: !!s.area },
       geometry: { type: 'LineString', coordinates: s.coords }
     }))
   };
 }
+const EMPTY = { type: 'FeatureCollection', features: [] };
 
 map.on('load', async () => {
+  set3d(localStorage.getItem('skinavi.3d') !== '0');
   let osm;
-  try { osm = await loadData(); }
-  catch (e) { $('status').textContent = 'Daten konnten nicht geladen werden: ' + e.message; return; }
+  try { osm = await loadData(); } catch (e) { toast('Daten konnten nicht geladen werden: ' + e.message); return; }
   const segs = SkiGraph.extractSegments(osm);
   G = SkiGraph.buildGraph(segs);
-  const nP = segs.filter(s => s.kind === 'piste').length, nL = segs.filter(s => s.kind === 'lift').length;
-  $('status').textContent = `${nP} Pistenstücke, ${nL} Lifte geladen`;
-  const bb = new maplibregl.LngLatBounds();
-  segs.forEach(s => { if (s.kind === 'lift') s.coords.forEach(c => bb.extend(c)); });
-  map.fitBounds(bb, { padding: 20, duration: 0 });
+  G.LIFT_NAMES = SkiGraph.LIFT_NAMES;
+  INDEX = SkiSearch.buildIndex(G);
 
   map.addSource('ski', { type: 'geojson', data: toGeoJSON(segs) });
-  map.addLayer({
-    id: 'pistes', type: 'line', source: 'ski', filter: ['!=', ['get', 'kind'], 'lift'],
-    paint: {
-      'line-color': ['match', ['get', 'diff'], 0, COLORS[0], 1, COLORS[1], 2, COLORS[2], 3, COLORS[3], 4, COLORS[4], '#888'],
-      'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 15, 4],
-      'line-opacity': ['case', ['get', 'area'], 0.4, 0.9]
-    }
-  });
-  // Skirouten zusätzlich gestrichelt (Datenausdrücke gehen bei line-dasharray nicht)
-  map.addLayer({
-    id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
-    paint: { 'line-color': '#111', 'line-width': 1, 'line-dasharray': [2, 2] }
-  });
-  map.addLayer({
-    id: 'lifts', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
-    paint: { 'line-color': '#444', 'line-width': 2, 'line-dasharray': [3, 1] }
-  });
-  map.addLayer({
-    id: 'lift-names', type: 'symbol', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'], minzoom: 13,
+  const pisteColor = ['match', ['get', 'diff'], 0, COLORS[0], 1, COLORS[1], 2, COLORS[2], 3, COLORS[3], 4, COLORS[4], '#888'];
+  map.addLayer({ id: 'pistes', type: 'line', source: 'ski', filter: ['!=', ['get', 'kind'], 'lift'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 15, 4.5], 'line-opacity': ['case', ['get', 'area'], 0.35, 0.9] } });
+  map.addLayer({ id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
+    paint: { 'line-color': '#111', 'line-width': 1, 'line-dasharray': [2, 2] } });
+  map.addLayer({ id: 'lifts', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
+    paint: { 'line-color': '#3c4043', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 15, 3] } });
+  map.addLayer({ id: 'lift-names', type: 'symbol', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'], minzoom: 12.5,
+    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 12, 'text-font': ['Open Sans Semibold'] },
+    paint: { 'text-color': '#202124', 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
+  map.addLayer({ id: 'piste-names', type: 'symbol', source: 'ski', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['!', ['get', 'area']], ['!=', ['get', 'name'], '']], minzoom: 14,
     layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Open Sans Semibold'] },
-    paint: { 'text-halo-color': '#fff', 'text-halo-width': 1.5 }
-  });
-  map.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
-  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', paint: { 'line-color': '#fff', 'line-width': 9, 'line-opacity': 0.9 } });
-  map.addLayer({ id: 'route', type: 'line', source: 'route', paint: { 'line-color': ['get', 'color'], 'line-width': 5 } });
+    paint: { 'text-color': pisteColor, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
+
+  map.addSource('alts', { type: 'geojson', data: EMPTY });
+  map.addSource('route', { type: 'geojson', data: EMPTY });
+  map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#9aa0a6', 'line-width': 6, 'line-opacity': 0.8 } });
+  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#fff', 'line-width': 10 } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 6 } });
+
+  const bb = new maplibregl.LngLatBounds();
+  segs.forEach(s => { if (s.kind === 'lift') s.coords.forEach(c => bb.extend(c)); });
+  map.fitBounds(bb, { padding: 30, pitch: is3d ? 55 : 0, bearing: -15, duration: 0 });
+  startGps();
+  // Quellenangabe eingeklappt starten (Platz am Handy)
+  document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
 });
 
-function setMarker(name, c, color) {
-  if (markers[name]) markers[name].remove();
-  markers[name] = c ? new maplibregl.Marker({ color }).setLngLat(c).addTo(map) : null;
+// ---------- Marker ----------
+const markers = {};
+function setMarker(name, c) {
+  if (markers[name]) { markers[name].remove(); markers[name] = null; }
+  if (!c) return;
+  let m;
+  if (name === 'goal') m = new maplibregl.Marker({ color: '#ea4335' });
+  else { const el = document.createElement('div'); el.style.cssText = 'width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid #1a73e8;box-shadow:0 1px 4px #0006'; m = new maplibregl.Marker({ element: el }); }
+  markers[name] = m.setLngLat(c).addTo(map);
 }
+
+// ---------- GPS ----------
+let meMarker = null, gpsAsked = false;
+function startGps() {
+  if (!navigator.geolocation || gpsAsked) return;
+  gpsAsked = true;
+  navigator.geolocation.watchPosition(p => {
+    me = [p.coords.longitude, p.coords.latitude];
+    if (!meMarker) { const el = document.createElement('div'); el.className = 'me-dot'; meMarker = new maplibregl.Marker({ element: el }).setLngLat(me).addTo(map); }
+    else meMarker.setLngLat(me);
+    if (typeof Nav !== 'undefined' && Nav.active) { Nav.onPosition(me); return; }
+    if (follow) map.easeTo({ center: me, duration: 500 });
+  }, err => { if (err.code === 1) toast('Standort nicht freigegeben. Start dann bitte suchen.'); },
+  { enableHighAccuracy: true, maximumAge: 5000 });
+}
+function meInArea() {
+  if (!me || !G) return false;
+  const n = SkiGraph.nearestNode(G, me, NEAR_NET_M);
+  return !!n && n[1] <= NEAR_NET_M;
+}
+$('btnLocate').onclick = () => {
+  if (!me) { startGps(); toast('Suche Standort …'); return; }
+  if (!follow) { follow = true; $('btnLocate').classList.add('on'); map.easeTo({ center: me, zoom: Math.max(map.getZoom(), 15), duration: 600 }); }
+  else { follow = false; $('btnLocate').classList.remove('on'); }
+};
+map.on('dragstart', () => { if (follow) { follow = false; $('btnLocate').classList.remove('on'); } });
+
+// ---------- Suche ----------
+let searchTimer = null, lastQ = '';
+const q = $('q');
+q.addEventListener('focus', () => { suggestOpen = true; renderSuggest(); });
+q.addEventListener('input', () => {
+  $('btnClear').classList.toggle('hidden', !q.value);
+  renderSuggest();
+  clearTimeout(searchTimer);
+  const v = q.value.trim();
+  if (v.length >= 2) searchTimer = setTimeout(() => remoteSearch(v), 300);
+});
+q.addEventListener('keydown', e => { if (e.key === 'Enter') { const first = $('suggest').querySelector('li[data-i]'); if (first) first.click(); } if (e.key === 'Escape') goBack(); });
+$('btnClear').onclick = () => { q.value = ''; $('btnClear').classList.add('hidden'); renderSuggest(); q.focus(); };
+
+let remote = [];
+async function remoteSearch(v) {
+  lastQ = v;
+  try { const r = await SkiSearch.searchPhoton(v, me || map.getCenter().toArray()); if (lastQ === v) { remote = r; renderSuggest(); } }
+  catch (e) { if (e.name !== 'AbortError') { remote = []; renderSuggest(); } }
+}
+
+let shown = [], suggestOpen = false;
+function renderSuggest() {
+  const ul = $('suggest');
+  if (!suggestOpen) { ul.classList.add('hidden'); return; }
+  const v = q.value.trim();
+  shown = [];
+  let html = '';
+  if (state.mode === 'pick' && !v) {
+    shown.push({ special: 'me', name: 'Mein Standort', icon: '◎', sub: me ? (meInArea() ? 'GPS' : 'GPS · außerhalb des Skigebiets') : 'GPS noch nicht verfügbar' });
+    shown.push({ special: 'map', name: 'Auf der Karte wählen', icon: '📍', sub: 'Danach auf die Karte tippen' });
+  }
+  if (!v) {
+    if (state.mode !== 'pick') { ul.classList.add('hidden'); return; }
+  } else {
+    const loc = SkiSearch.searchLocal(INDEX, v, 8);
+    const seen = new Set(loc.map(x => SkiSearch.norm(x.name)));
+    const rem = remote.filter(r => SkiSearch.norm(lastQ) === SkiSearch.norm(v) && !seen.has(SkiSearch.norm(r.name)));
+    shown.push(...loc, ...rem.slice(0, 10));
+  }
+  shown.forEach((it, i) => {
+    html += `<li data-i="${i}"><span class="ic">${it.icon}</span><span><div class="t">${esc(it.name)}</div><div class="s">${esc(it.sub || '')}</div></span></li>`;
+  });
+  if (v && !shown.length) html += '<li class="hdr">Nichts gefunden</li>';
+  ul.innerHTML = html;
+  ul.classList.toggle('hidden', !html);
+  ul.querySelectorAll('li[data-i]').forEach(li => li.onclick = () => choose(shown[+li.dataset.i]));
+}
+
+function choose(it) {
+  suggestOpen = false; $('suggest').classList.add('hidden');
+  q.blur();
+  if (state.mode === 'pick') {
+    const which = state.pick;
+    if (it.special === 'map') { state.pickOnMap = which; toast(which === 'from' ? 'Tippe auf den Startpunkt' : 'Tippe auf das Ziel'); showDirUi(); return; }
+    const p = it.special === 'me' ? null : it;
+    if (which === 'from') state.from = p; else state.to = p || (me ? { name: 'Mein Standort', coord: me, icon: '◎' } : null);
+    state.mode = 'dir'; computeRoute(); return;
+  }
+  showPlace(it);
+}
+
+// ---------- Ort ----------
+function showPlace(p) {
+  state.mode = 'place'; state.place = p;
+  q.value = p.name; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
+  setMarker('goal', p.coord); setMarker('start', null); clearRoute();
+  map.easeTo({ center: p.coord, zoom: Math.max(map.getZoom(), 14), duration: 700 });
+  sheet(`<h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div>
+    <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button></div>`);
+  $('aRoute').onclick = () => { state.to = p; state.from = null; computeRoute(); };
+  $('aStart').onclick = () => { state.from = p; state.to = null; state.mode = 'pick'; state.pick = 'to'; showDirUi(); openPick('to'); };
+}
+
+// ---------- Route ----------
+function endpoint(p) { return p ? p.coord : (meInArea() ? me : null); }
+function computeRoute() {
+  state.mode = 'dir';
+  showDirUi();
+  const a = endpoint(state.from), b = state.to && state.to.coord;
+  if (!a) { openPick('from', me ? 'Du bist außerhalb des Skigebiets: Start wählen' : 'Start wählen'); return; }
+  if (!b) { openPick('to'); return; }
+  setMarker('start', a); setMarker('goal', b);
+  const na = SkiGraph.nearestNode(G, a), nb = SkiGraph.nearestNode(G, b);
+  state.alts = (na && nb) ? SkiGraph.alternatives(G, na[0], nb[0]) : [];
+  const pref = localStorage.getItem('skinavi.opt') || 'black';
+  let i = state.alts.findIndex(x => x.id === pref || x.labels.some(l => l === optLabel(pref)));
+  state.sel = i >= 0 ? i : 0;
+  renderRoute(true);
+}
+function optLabel(id) { return { blue: 'Nur blau', red: 'Bis rot', black: 'Bis schwarz', all: 'Mit Skirouten', fewlifts: 'Wenig Lifte' }[id]; }
+
+function fmtMin(s) { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; }
+function fmtLen(m) { return m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') + ' km' : Math.round(m) + ' m'; }
+function edgeCoords(e) { return e.kind === 'lift' ? (e.down ? G.segs[e.seg].coords.slice().reverse() : G.segs[e.seg].coords) : [G.nodes[e.from], G.nodes[e.to]]; }
+function routeLine(r) { const c = []; r.edges.forEach(e => { const ec = edgeCoords(e); if (c.length) ec.shift(); c.push(...ec); }); return c; }
+
+function renderRoute(fit) {
+  const alts = state.alts;
+  if (!alts.length) {
+    map.getSource('route').setData(EMPTY); map.getSource('alts').setData(EMPTY);
+    sheet('<div class="none">Keine Route gefunden. Liegt Start oder Ziel außerhalb des Pistennetzes?</div>');
+    return;
+  }
+  const cur = alts[state.sel];
+  map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.filter((_, i) => i !== state.sel).map(a => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })) });
+  map.getSource('route').setData({ type: 'FeatureCollection', features: cur.route.edges.map(e => ({ type: 'Feature',
+    properties: { color: e.kind === 'lift' ? '#3c4043' : e.kind === 'walk' ? '#9b59b6' : (e.kind === 'connection' ? '#1e6ff0' : COLORS[e.diff]) },
+    geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) });
+
+  const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}" data-i="${i}">
+      <div class="time">${fmtMin(a.route.time)}</div>
+      <div class="lbl">${esc(a.labels.join(' · '))}</div>
+      <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]}` : ''} · ${a.lifts} Lifte</div></button>`).join('');
+  const r = cur.route;
+  const len = r.edges.filter(e => e.kind !== 'lift').reduce((s, e) => s + e.len, 0);
+  const steps = r.steps.map(s => {
+    const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : `d${s.diff ?? 1}`;
+    const ic = s.kind === 'lift' ? '↑' : s.kind === 'walk' ? '🚶' : '↘';
+    return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div></span></li>`;
+  }).join('');
+  sheet(`<div class="actions" style="margin:2px 0 8px"><button class="btn primary" id="aGo">▲ Starten</button><button class="btn" id="aSim">Vorschau</button></div>
+    <div class="opts">${opts}</div>
+    <div class="summary"><span class="big">${fmtMin(r.time)}</span><span class="small">${fmtLen(len)} Abfahrt · ${cur.lifts} Lifte</span></div>
+    <ul class="steps">${steps}</ul>`);
+  $('aGo').onclick = () => Nav.start(cur.route, false);
+  $('aSim').onclick = () => Nav.start(cur.route, true);
+  document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+    state.sel = +b.dataset.i; localStorage.setItem('skinavi.opt', alts[state.sel].id); renderRoute(false);
+  });
+  if (fit) {
+    const bb = new maplibregl.LngLatBounds(); routeLine(r).forEach(c => bb.extend(c));
+    const sh = $('sheet').offsetHeight || 300;
+    map.fitBounds(bb, { padding: { top: 150, bottom: sh + 20, left: 40, right: 60 }, duration: 800 });
+  }
+}
+function clearRoute() { if (map.getSource('route')) { map.getSource('route').setData(EMPTY); map.getSource('alts').setData(EMPTY); } state.alts = []; }
+
+// ---------- Kopfbereich ----------
+function showDirUi() {
+  const inDir = state.mode === 'dir' || (state.mode === 'pick' && !$('dirhead').classList.contains('hidden') && state.pickOnMap);
+  $('dirhead').classList.toggle('hidden', !(state.mode === 'dir' || state.pickOnMap));
+  $('searchbar').classList.toggle('hidden', state.mode === 'dir' || !!state.pickOnMap);
+  $('fromText').textContent = state.from ? state.from.name : 'Mein Standort';
+  $('toText').textContent = state.to ? state.to.name : 'Ziel wählen';
+  return inDir;
+}
+function openPick(which, hint) {
+  state.mode = 'pick'; state.pick = which; state.pickOnMap = null;
+  $('dirhead').classList.add('hidden'); $('searchbar').classList.remove('hidden');
+  $('btnBack').classList.remove('hidden');
+  q.value = ''; q.placeholder = hint || (which === 'from' ? 'Start wählen' : 'Ziel wählen');
+  $('btnClear').classList.add('hidden');
+  hideSheet(); suggestOpen = true; renderSuggest(); setTimeout(() => q.focus(), 50);
+}
+$('fromField').onclick = () => openPick('from');
+$('toField').onclick = () => openPick('to');
+$('btnSwap').onclick = () => {
+  const f = state.from, t = state.to;
+  state.from = t && t.name === 'Mein Standort' ? null : t;
+  state.to = f || (me ? { name: 'Mein Standort', coord: me, icon: '◎' } : null);
+  computeRoute();
+};
+$('btnDirBack').onclick = () => goBack();
+$('btnBack').onclick = () => goBack();
+
+function goBack() {
+  suggestOpen = false; $('suggest').classList.add('hidden'); q.blur();
+  if (state.mode === 'pick' || state.pickOnMap) {
+    state.pickOnMap = null; q.placeholder = 'Wohin? Lift, Piste, Hütte, Ort …';
+    if (state.to || state.from) { state.mode = 'dir'; computeRoute(); } else toBrowse();
+    return;
+  }
+  if (state.mode === 'dir') {
+    clearRoute(); setMarker('start', null);
+    $('dirhead').classList.add('hidden'); $('searchbar').classList.remove('hidden');
+    if (state.to && state.to.name !== 'Mein Standort') { showPlace(state.to); return; }
+    toBrowse(); return;
+  }
+  toBrowse();
+}
+function toBrowse() {
+  state.mode = 'browse'; state.place = null; state.from = state.to = null; state.pickOnMap = null;
+  q.value = ''; q.placeholder = 'Wohin? Lift, Piste, Hütte, Ort …';
+  $('btnBack').classList.add('hidden'); $('btnClear').classList.add('hidden');
+  $('dirhead').classList.add('hidden'); $('searchbar').classList.remove('hidden');
+  setMarker('goal', null); setMarker('start', null); clearRoute(); hideSheet();
+}
+
+// ---------- Tippen / lange drücken auf die Karte ----------
+function featureAt(pt) {
+  const box = [[pt.x - 10, pt.y - 10], [pt.x + 10, pt.y + 10]];
+  const f = map.queryRenderedFeatures(box, { layers: ['lifts', 'pistes'] });
+  return f.find(x => x.properties.kind === 'lift') || f.find(x => x.properties.name) || f[0];
+}
+function placeFromFeature(f, lngLat) {
+  const s = G.segs[f.properties.i];
+  const name = s.name || (s.kind === 'lift' ? SkiGraph.LIFT_NAMES[s.liftType] : 'Piste ohne Namen');
+  const sub = s.kind === 'lift' ? (SkiGraph.LIFT_NAMES[s.liftType] || 'Lift') : `Piste · ${DIFF_TXT[s.diff]}`;
+  const coord = s.kind === 'lift' ? s.coords[0] : [lngLat.lng, lngLat.lat];
+  return { name, sub: s.kind === 'lift' ? sub + ' · Talstation' : sub, icon: s.kind === 'lift' ? '🚡' : '⛷️', coord };
+}
+function droppedPin(lngLat) { return { name: 'Markierter Ort', sub: `${lngLat.lat.toFixed(5)}, ${lngLat.lng.toFixed(5)}`, icon: '📍', coord: [lngLat.lng, lngLat.lat] }; }
 
 map.on('click', e => {
   if (!G) return;
-  const c = [e.lngLat.lng, e.lngLat.lat];
-  if (!start || (start && goal)) { start = c; goal = null; setMarker('goal', null); setMarker('start', c, '#27ae60'); $('hint').textContent = 'Jetzt Ziel antippen.'; clearRoute(); }
-  else { goal = c; setMarker('goal', c, '#c0392b'); compute(); }
-});
-
-function maxDiff() { return +document.querySelector('input[name=maxd]:checked').value; }
-document.querySelectorAll('input[name=maxd]').forEach(r => r.addEventListener('change', () => { if (start && goal) compute(); }));
-
-function clearRoute() {
-  $('steps').innerHTML = '';
-  lastRoute = null;
-  const src = map.getSource('route'); if (src) src.setData({ type: 'FeatureCollection', features: [] });
-}
-
-function fmtMin(s) { return Math.max(1, Math.round(s / 60)) + ' min'; }
-function fmtLen(m) { return m >= 1000 ? (m / 1000).toFixed(1) + ' km' : Math.round(m) + ' m'; }
-
-function compute() {
-  const a = SkiGraph.nearestNode(G, start), b = SkiGraph.nearestNode(G, goal);
-  if (!a || !b) { $('hint').textContent = 'Keine Piste/kein Lift in der Nähe gefunden.'; return; }
-  const r = SkiGraph.route(G, a[0], b[0], maxDiff());
-  if (!r) { $('hint').textContent = 'Keine Route gefunden. Schwierigkeit erhöhen oder andere Punkte wählen.'; clearRoute(); return; }
-  lastRoute = r;
-  const feats = r.edges.map(e => ({
-    type: 'Feature',
-    properties: { color: e.kind === 'lift' ? '#555' : e.kind === 'walk' ? '#9b59b6' : COLORS[e.diff] || '#888' },
-    geometry: { type: 'LineString', coordinates: edgeCoords(e) }
-  }));
-  map.getSource('route').setData({ type: 'FeatureCollection', features: feats });
-  const hardest = Math.max(-1, ...r.steps.filter(s => s.kind === 'piste').map(s => s.diff));
-  $('hint').textContent = `≈ ${fmtMin(r.time)} · schwerste Piste: ${hardest >= 0 ? DIFF_TXT[hardest] : '–'}`;
-  $('steps').innerHTML = r.steps.map(s => {
-    const dot = s.kind === 'lift' ? '<i class="lift"></i>' : s.kind === 'piste' ? `<i class="d${s.diff}"></i>` : '';
-    return `<li>${dot} ${s.label} <small>${fmtLen(s.len)}, ${fmtMin(s.time)}</small></li>`;
-  }).join('');
-}
-
-function edgeCoords(e) {
-  // Lift: ganze Seillinie zeichnen, sonst Knoten -> Knoten
-  return e.kind === 'lift' ? (e.down ? G.segs[e.seg].coords.slice().reverse() : G.segs[e.seg].coords) : [G.nodes[e.from], G.nodes[e.to]];
-}
-
-// GPS
-$('btnStartGps').onclick = () => {
-  if (!me) { locate(true); return; }
-  useMeAsStart();
-};
-function useMeAsStart() {
-  start = me; goal = null; setMarker('start', me, '#27ae60'); setMarker('goal', null); clearRoute();
-  $('hint').textContent = 'Start = dein Standort. Jetzt Ziel antippen.';
-}
-$('btnReset').onclick = () => { start = goal = null; setMarker('start', null); setMarker('goal', null); clearRoute(); $('hint').textContent = 'Tippe auf die Karte: 1. Start, 2. Ziel.'; };
-$('btnFollow').onclick = () => { follow = !follow; $('btnFollow').classList.toggle('on', follow); if (follow && me) map.easeTo({ center: me, zoom: 15 }); if (!me) locate(false); };
-
-let watchId = null, meMarker = null;
-function locate(thenStart) {
-  if (!navigator.geolocation) { $('hint').textContent = 'GPS nicht verfügbar.'; return; }
-  if (watchId == null) {
-    watchId = navigator.geolocation.watchPosition(p => {
-      const first = !me;
-      me = [p.coords.longitude, p.coords.latitude];
-      if (!meMarker) {
-        const el = document.createElement('div');
-        el.style.cssText = 'width:16px;height:16px;border-radius:50%;background:#1e90ff;border:3px solid #fff;box-shadow:0 0 6px #0008';
-        meMarker = new maplibregl.Marker({ element: el }).setLngLat(me).addTo(map);
-      } else meMarker.setLngLat(me);
-      if (follow) map.easeTo({ center: me });
-      if (first && thenStart) useMeAsStart();
-    }, err => { $('hint').textContent = 'GPS-Fehler: ' + err.message; }, { enableHighAccuracy: true, maximumAge: 5000 });
+  if (suggestOpen && state.mode !== 'pick') { suggestOpen = false; renderSuggest(); q.blur(); return; }
+  if (state.pickOnMap) {
+    const f = featureAt(e.point);
+    const p = f ? placeFromFeature(f, e.lngLat) : droppedPin(e.lngLat);
+    if (state.pickOnMap === 'from') state.from = p; else state.to = p;
+    state.pickOnMap = null; computeRoute(); return;
   }
-}
+  if (state.mode === 'dir') return; // Route bleibt stehen; Felder oben zum Ändern
+  const f = featureAt(e.point);
+  if (f) showPlace(placeFromFeature(f, e.lngLat));
+  else if (state.mode === 'place') toBrowse();
+});
+// Lange drücken = Stecknadel (wie Google Maps)
+let lp = null;
+map.on('touchstart', e => { if (e.originalEvent.touches.length !== 1) return; const ll = e.lngLat; lp = setTimeout(() => { lp = null; if (state.mode !== 'dir') showPlace(droppedPin(ll)); }, 600); });
+['touchend', 'touchmove', 'touchcancel', 'movestart'].forEach(ev => map.on(ev, () => { if (lp) { clearTimeout(lp); lp = null; } }));
+map.on('contextmenu', e => { if (state.mode !== 'dir') showPlace(droppedPin(e.lngLat)); });
+
+// ---------- Blatt unten ----------
+function sheet(html) { $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden'); $('sheetBody').scrollTop = 0; adjustFabs(); }
+function hideSheet() { $('sheet').classList.add('hidden'); adjustFabs(); }
+function adjustFabs() { const s = $('sheet'); $('fabs').style.bottom = (s.classList.contains('hidden') ? 24 : s.offsetHeight + 12) + 'px'; }
+new ResizeObserver(adjustFabs).observe($('sheet'));
+document.querySelector('.grip').onclick = () => { $('sheet').classList.toggle('expanded'); };
+
+let toastT = null;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), 3500); }

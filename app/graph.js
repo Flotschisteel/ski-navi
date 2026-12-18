@@ -215,7 +215,9 @@
   }
 
   // Dijkstra mit Binär-Heap. maxDiff: höchste erlaubte Schwierigkeit.
-  function route(g, from, to, maxDiff) {
+  // opts.liftPenalty: Zusatzkosten (s) pro Liftfahrt, z. B. für „wenig Lifte“
+  function route(g, from, to, maxDiff, opts) {
+    const liftPenalty = (opts && opts.liftPenalty) || 0;
     const n = g.nodes.length;
     const distA = new Float64Array(n).fill(Infinity);
     const prev = new Int32Array(n).fill(-1);
@@ -230,7 +232,7 @@
       if (v === to) break;
       for (const e of g.edges[v]) {
         if (e.diff != null && (e.kind === 'piste') && e.diff > maxDiff) continue;
-        const nd = d + e.cost;
+        const nd = d + e.cost + (e.kind === 'lift' ? liftPenalty : 0);
         if (nd < distA[e.to]) { distA[e.to] = nd; prev[e.to] = v; prevE[e.to] = e; push(nd, e.to); }
       }
     }
@@ -238,13 +240,15 @@
     const path = [], es = [];
     for (let v = to; v !== -1; v = prev[v]) { path.push(v); if (prevE[v]) es.push(prevE[v]); }
     path.reverse(); es.reverse();
-    return { time: distA[to], path, edges: es, steps: summarize(g, es) };
+    const time = es.reduce((a, e) => a + e.cost, 0);
+    return { time, path, edges: es, steps: summarize(g, es) };
   }
 
   // Fasst Kanten zu Anweisungen zusammen ("Sessellift X", "Piste 12 rot" …)
   function summarize(g, es) {
     const steps = [];
-    for (const e of es) {
+    for (let ei = 0; ei < es.length; ei++) {
+      const e = es[ei];
       const s = e.seg != null ? g.segs[e.seg] : null;
       const kind = e.kind;
       const key = kind + ':' + (s ? (s.name || s.id) : '') + (e.down ? ':down' : '');
@@ -255,10 +259,30 @@
       else if (kind === 'walk') label = 'Schieben/Gehen';
       else if (kind === 'connection') label = 'Verbindungsweg' + (s.name ? ' ' + s.name : '');
       else label = 'Piste' + (s.name ? ' ' + s.name : '');
-      steps.push({ key, kind, label, diff: kind === 'piste' ? s.diff : null, len: e.len, time: e.cost, segId: s ? s.id : null });
+      steps.push({ key, kind, label, name: s ? s.name : '', liftType: s ? s.liftType : null, down: !!e.down, diff: kind === 'piste' ? s.diff : null, len: e.len, time: e.cost, segId: s ? s.id : null, e0: ei });
     }
-    // sehr kurze Geh-Stücke weglassen
-    return steps.filter(st => !(st.kind === 'walk' && st.len < 25));
+    // Aufräumen wie bei einer Navi-Ansage: Mini-Stücke in Nachbarn aufgehen lassen
+    const out = [];
+    for (const st of steps) {
+      const prev = out[out.length - 1];
+      const tiny = (st.kind === 'walk' && st.len < 40) || ((st.kind === 'piste' || st.kind === 'connection') && st.len < 80);
+      if (tiny && prev && prev.kind !== 'lift') { prev.len += st.len; prev.time += st.time; continue; }
+      if (prev && prev.kind !== 'lift' && st.kind !== 'lift' && (prev.label === st.label || prev.label === 'Piste' || (prev.kind === 'walk' && prev.len < 40))) {
+        // gleiche Piste mehrfach hintereinander oder namenloses Stück: zusammenfassen, Name des benannten Teils behalten
+        if (prev.label === 'Piste' || prev.kind === 'walk') { prev.label = st.label; prev.kind = st.kind; prev.key = st.key; prev.name = st.name; }
+        prev.len += st.len; prev.time += st.time;
+        if (st.diff != null) prev.diff = Math.max(prev.diff ?? 0, st.diff);
+        continue;
+      }
+      out.push(Object.assign({}, st));
+    }
+    // kleines Stück am Anfang (vor dem ersten Lift) behalten, aber winzige Geh-Stücke am Anfang weglassen
+    // Mini-Stücke direkt nach einem Lift in das folgende Stück einrechnen
+    for (let i = out.length - 2; i >= 0; i--) {
+      const st = out[i], nx = out[i + 1];
+      if (st.kind !== 'lift' && nx.kind !== 'lift' && st.len < 80) { nx.len += st.len; nx.time += st.time; nx.e0 = st.e0; out.splice(i, 1); }
+    }
+    return out.filter(st => !(st.kind === 'walk' && st.len < 25));
   }
 
   // Schwach zusammenhängende Komponenten, damit Klicks nicht auf isolierten Pistenschnipseln landen
@@ -294,6 +318,29 @@
     return any;
   }
 
-  const api = { extractSegments, buildGraph, route, nearestNode, dist, DIFF, LIFT_NAMES };
+  // Routenvorschläge wie bei Google Maps: je Schwierigkeit + „wenig Lifte“; doppelte werden zusammengefasst
+  const OPTIONS = [
+    { id: 'blue', label: 'Nur blau', maxDiff: 1 },
+    { id: 'red', label: 'Bis rot', maxDiff: 2 },
+    { id: 'black', label: 'Bis schwarz', maxDiff: 3 },
+    { id: 'all', label: 'Mit Skirouten', maxDiff: 4 },
+    { id: 'fewlifts', label: 'Wenig Lifte', maxDiff: 3, liftPenalty: 600 }
+  ];
+  function alternatives(g, from, to) {
+    const out = [];
+    for (const o of OPTIONS) {
+      const r = route(g, from, to, o.maxDiff, o);
+      if (!r) continue;
+      const key = r.path.join(',');
+      const hardest = Math.max(-1, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff));
+      const lifts = r.steps.filter(s => s.kind === 'lift').length;
+      const same = out.find(x => x.key === key);
+      if (same) { same.labels.push(o.label); continue; }
+      out.push({ id: o.id, key, labels: [o.label], maxDiff: o.maxDiff, hardest, lifts, route: r });
+    }
+    return out;
+  }
+
+  const api = { extractSegments, buildGraph, route, alternatives, nearestNode, dist, DIFF, LIFT_NAMES };
   if (typeof module !== 'undefined') module.exports = api; else root.SkiGraph = api;
 })(this);

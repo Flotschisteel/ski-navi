@@ -32,5 +32,13 @@ run('Zürs (Trittkopfbahn)', 'Stuben (Albonabahn)', 3);
 run('Stuben (Albonabahn)', 'St. Anton (Galzigbahn)', 3);
 run('St. Anton (Galzigbahn)', 'Zürs (Trittkopfbahn)', 1);
 run('St. Anton (Galzigbahn)', 'Rendl (Rendlbahn)', 3);
+// Alternativen
+{
+  const a = G.nearestNode(g, P['St. Anton (Galzigbahn)'])[0], b = G.nearestNode(g, P['Lech (Rüfikopfbahn)'])[0];
+  const alts = G.alternatives(g, a, b);
+  console.log('\nAlternativen St. Anton -> Lech:');
+  for (const x of alts) console.log('  ', x.labels.join(' / ').padEnd(30), Math.round(x.route.time / 60) + ' min', x.lifts + ' Lifte', 'schwerste ' + x.hardest);
+  if (!alts.length) { fail++; console.log('FEHLER: keine Alternativen'); }
+}
 console.log(fail ? `\n${fail} Fehler` : '\nalle Tests ok');
 process.exit(fail ? 1 : 0);

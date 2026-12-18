@@ -561,6 +561,10 @@ async function showEvents(town) {
     const k = ymd(d); let list = eventsOn(k).filter(e => t === 'Alle' || e.town === t);
     // tägliche Dauerangebote nur heute und morgen zeigen, sonst wird die Liste lang
     if (shown > 1) list = list.filter(e => !e.daily);
+    // heute schon vorbei? (Ende bekannt: Ende vorbei; nur Beginn: 3 h danach ausblenden)
+    if (shown === 0) { const hm = now.getHours() * 60 + now.getMinutes();
+      list = list.filter(e => { const m = (e.time || '').match(/(\d\d):(\d\d)(?:–(\d\d):(\d\d))?/); if (!m) return true;
+        return m[3] ? +m[3] * 60 + +m[4] > hm : +m[1] * 60 + +m[2] + 180 > hm; }); }
     if (!list.length) { shown++; continue; }
     list.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
     const lbl = shown === 0 ? 'Heute' : shown === 1 ? 'Morgen' : WD[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()];
@@ -581,7 +585,7 @@ async function showEvents(town) {
   document.querySelectorAll('.evtabs [data-town]').forEach(b => b.onclick = () => showEvents(b.dataset.town));
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const e = EVENTS.events[+b.dataset.go]; showPlace({ name: e.place, sub: e.t, coord: e.c, icon: '📅' }); });
   document.querySelectorAll('[data-find]').forEach(b => b.onclick = async () => {
-    const e = EVENTS.events[+b.dataset.find];
+    const e = EVENTS.events[+b.dataset.find]; toast('Suche ' + e.place + ' …');
     try { const r = (await SkiSearch.searchRemote(e.place + (e.place.includes(e.town) ? '' : ' ' + e.town)))[0] || (await SkiSearch.searchRemote(e.town === 'St. Anton' ? 'St. Anton am Arlberg' : e.town))[0];
       if (r) showPlace({ ...r, name: e.place, sub: e.t + (r.name !== e.place ? ' · ungefähr: ' + r.name : '') }); else toast('Ort nicht gefunden');
     } catch (x) { toast('Suche nicht erreichbar (offline?)'); }

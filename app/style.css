@@ -244,3 +244,14 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 .skier .walker { display: none; }
 .skier.walking .walker { display: inline; }
 .skier.walking .skiing { display: none; }
+/* Einstellungen */
+#btnSettings { margin-left: 4px; color: var(--blue); }
+#btnSettings .i { width: 22px; height: 22px; }
+#searchbar:has(#btnClear:not(.hidden)) #btnSettings { display: none; }
+.set { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.setl { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.setl .i { color: var(--blue); }
+.setl.col { flex-direction: column; align-items: stretch; gap: 6px; }
+.setl select { font: inherit; font-weight: 500; padding: 10px 12px; border-radius: 12px; border: 1px solid #d5dde8; background: #fff; }
+.setl input[type=range] { width: 100%; accent-color: #1a56db; }
+.sw-in { margin-left: auto; width: 46px; height: 28px; accent-color: #1a56db; }

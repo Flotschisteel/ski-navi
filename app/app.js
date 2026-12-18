@@ -107,6 +107,7 @@ map.on('load', async () => {
     paint: { 'line-color': '#1f2a33', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 13, 2, 16, 3], 'line-opacity': 0.85 } });
   // Lifte schweben in 3D über dem Gelände: Seil + Stützen als dünne Extrusionen
   map.addSource('cables', { type: 'geojson', data: liftCables(segs) });
+  buildCables3d(segs).catch(() => {});
   map.addLayer({ id: 'lift-cables', type: 'fill-extrusion', source: 'cables', minzoom: 11, filter: ['==', ['get', 't'], 'c'],
     paint: { 'fill-extrusion-color': '#263238', 'fill-extrusion-base': ['get', 'b'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } });
   map.addLayer({ id: 'lift-pylons', type: 'fill-extrusion', source: 'cables', minzoom: 12.5, filter: ['==', ['get', 't'], 'p'],
@@ -125,8 +126,8 @@ map.on('load', async () => {
   map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#9aa0a6', 'line-width': 6, 'line-opacity': 0.8 } });
   // Route wie bei Google: kräftiger blauer Rand, innen Farbe der Piste (Lift weiß)
   map.addLayer({ id: 'route-walk', type: 'line', source: 'route', filter: ['==', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8], 'line-dasharray': [0, 1.7] } });
-  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 14] } });
-  map.addLayer({ id: 'route', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7] } });
+  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 14], 'line-opacity': ['case', ['get', 'lift'], 0.22, 1] } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7], 'line-opacity': ['case', ['get', 'lift'], 0, 1] } });
 
   const bb = new maplibregl.LngLatBounds();
   segs.forEach(s => { if (s.kind === 'lift') s.coords.forEach(c => bb.extend(c)); });
@@ -169,6 +170,64 @@ function skierEl(cls) {
   return el;
 }
 // Lifte als schwebende Seile (Stücke à ~30 m, weil 3D-Körper jeweils am Mittelpunkt aufs Gelände gesetzt werden)
+// Höhenmodell direkt aus den Gelände-Kacheln (z13, ~13 m), damit Seile exakt zum 3D-Gelände passen
+const DEM = { z: 13, tiles: new Map() };
+async function demTile(x, y) {
+  const k = x + '/' + y;
+  if (!DEM.tiles.has(k)) DEM.tiles.set(k, (async () => {
+    const r = await fetch(DEM_URL.replace('{z}', DEM.z).replace('{x}', x).replace('{y}', y));
+    const bmp = await createImageBitmap(await r.blob());
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, 256, 256).data, H = new Float32Array(65536);
+    for (let i = 0; i < 65536; i++) H[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+    return H;
+  })().catch(() => null));
+  return DEM.tiles.get(k);
+}
+async function demAt(ll) {
+  const n = 2 ** DEM.z, fx = (ll[0] + 180) / 360 * n * 256;
+  const la = ll[1] * Math.PI / 180, fy = (1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n * 256;
+  const px = fx - 0.5, py = fy - 0.5, x0 = Math.floor(px), y0 = Math.floor(py), tx = px - x0, ty = py - y0;
+  const v = async (X, Y) => { const H = await demTile(Math.floor(X / 256), Math.floor(Y / 256)); return H ? H[(Y & 255) * 256 + (X & 255)] : null; };
+  const [a, b, c, d] = await Promise.all([v(x0, y0), v(x0 + 1, y0), v(x0, y0 + 1), v(x0 + 1, y0 + 1)]);
+  if ([a, b, c, d].some(q => q == null)) return null;
+  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+}
+// Seil wie in echt: gerade Linie zwischen Tal- und Bergstation (über Tälern hoch in der Luft),
+// nie tiefer als Mindestabstand über dem Gelände. Höhen in „gezeichneten“ Metern (inkl. Überhöhung).
+const CABLE = {}; // Lift-Index → { cum: [m], dh: [Höhe über Grund] } entlang der Liftrichtung
+function liftHeight(s) {
+  const big = /gondola|cable_car|mixed_lift|funicular/.test(s.liftType || '');
+  return /drag_lift|t-bar|j-bar|platter|rope_tow|magic_carpet/.test(s.liftType || '') ? 6 : big ? 28 : 16;
+}
+async function buildCables3d(segs) {
+  const ex = (map.getTerrain && map.getTerrain() && map.getTerrain().exaggeration) || 1;
+  for (let si = 0; si < segs.length; si++) {
+    const s = segs[si]; if (s.kind !== 'lift') continue;
+    const H = liftHeight(s), pts = [], cum = [];
+    let acc = 0;
+    for (let i = 0; i < s.coords.length; i++) {
+      if (i) acc += SkiGraph.dist(s.coords[i - 1], s.coords[i]);
+      const A = s.coords[i - 1], B = s.coords[i];
+      if (i) { const L = SkiGraph.dist(A, B), n = Math.max(1, Math.ceil(L / 15)); for (let k = 1; k <= n; k++) { const t = k / n; pts.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); cum.push(acc - L + L * t); } }
+      else { pts.push(B); cum.push(0); }
+    }
+    const g = await Promise.all(pts.map(demAt));
+    if (g.some(v => v == null)) continue;
+    const L = cum[cum.length - 1] || 1, top0 = g[0] * ex + H, top1 = g[g.length - 1] * ex + H;
+    const dh = g.map((gi, i) => Math.max(H, top0 + (top1 - top0) * cum[i] / L - gi * ex));
+    CABLE[si] = { cum, dh, pts };
+  }
+  if (map.getSource('cables')) map.getSource('cables').setData(liftCables(segs));
+}
+// Höhe des Seils über Grund an Strecke m (ab Talstation) – für den Punkt in der Gondel
+function cableDh(si, m) {
+  const c = CABLE[si]; if (!c) return 0;
+  let i = 1; while (i < c.cum.length - 1 && c.cum[i] < m) i++;
+  const t = Math.max(0, Math.min(1, (m - c.cum[i - 1]) / ((c.cum[i] - c.cum[i - 1]) || 1)));
+  return c.dh[i - 1] + (c.dh[i] - c.dh[i - 1]) * t;
+}
 function liftCables(segs) {
   const F = [], M = 111320;
   const box = (a, b, w, props) => {
@@ -179,7 +238,16 @@ function liftCables(segs) {
   segs.forEach((s, si) => {
     if (s.kind !== 'lift') return;
     const big = /gondola|cable_car|mixed_lift|funicular/.test(s.liftType || '');
-    const H = s.liftType === 'drag_lift' || s.liftType === 't-bar' || s.liftType === 'j-bar' || s.liftType === 'platter' || s.liftType === 'rope_tow' || s.liftType === 'magic_carpet' ? 6 : big ? 28 : 16;
+    const H = liftHeight(s), C = CABLE[si], w = big ? 1.4 : 0.9;
+    if (C) { // gerade Seillinie in der Luft; Stützen nur dort, wo das Seil nah am Gelände ist (wie echte Masten)
+      let next = 0;
+      for (let i = 1; i < C.pts.length; i++) {
+        const h = (C.dh[i - 1] + C.dh[i]) / 2;
+        box(C.pts[i - 1], C.pts[i], w, { t: 'c', s: si, b: h, h: h + w });
+        if (C.cum[i] >= next && h < H * 3.5) { box(C.pts[i], [C.pts[i][0] + 0.000014, C.pts[i][1]], 1.2, { t: 'p', s: si, h }); next = C.cum[i] + (big ? 250 : 120); }
+      }
+      return;
+    }
     let walked = 0, nextPylon = 0;
     for (let i = 1; i < s.coords.length; i++) {
       const A = s.coords[i - 1], B = s.coords[i], L = SkiGraph.dist(A, B), n = Math.max(1, Math.ceil(L / 15));
@@ -368,10 +436,38 @@ function goToSlope() {
   if (!seeds.length) { toast('Keine Talstation in 12 km Umkreis'); return; }
   const j = seeds[0][0], le = liftOf(j), sg = G.segs[le.seg];
   state.from = null;
-  state.to = { name: 'Talstation ' + (sg.name || SkiGraph.LIFT_NAMES[sg.liftType] || 'Lift'), coord: G.nodes[j], icon: '🚡' };
+  state.to = { name: 'Talstation ' + (sg.name || SkiGraph.LIFT_NAMES[sg.liftType] || 'Lift'), coord: G.nodes[j], icon: '🚡', station: true };
   computeRoute();
 }
 $('toSlope').innerHTML = ico('walk') + '<span>Zur Piste</span>';
+// ---------- Einstellungen: Stimme, Tempo, Ansagen ----------
+$('btnSettings').innerHTML = ico('sliders');
+function showSettings() {
+  const vs = Nav.voices(), cur = Nav.currentVoice(), want = localStorage.getItem('skinavi.voice') || '';
+  const rate = +(localStorage.getItem('skinavi.rate') || 1);
+  const opt = v => `<option value="${esc(v.uri)}" ${v.uri === want ? 'selected' : ''}>${v.q === 3 ? '★ ' : v.q === 2 ? '☆ ' : ''}${esc(v.name)} (${esc(v.lang)})</option>`;
+  const de = vs.filter(v => /^de/i.test(v.lang)), other = vs.filter(v => !/^de/i.test(v.lang));
+  sheet(`<h2>Einstellungen</h2>
+    <div class="set">
+      <label class="setl">${ico('speaker')}<span>Ansagen</span><input type="checkbox" id="setOn" ${Nav.muted ? '' : 'checked'} class="sw-in"></label>
+      <div class="setl col"><span>Stimme</span>
+        <select id="setVoice"><option value="">Automatisch – beste deutsche${cur && !want ? ` (${esc(cur.name)})` : ''}</option>
+          ${de.length ? `<optgroup label="Deutsch">${de.map(opt).join('')}</optgroup>` : ''}
+          ${other.length ? `<optgroup label="Andere Sprachen">${other.map(opt).join('')}</optgroup>` : ''}
+        </select>
+        ${vs.length ? '' : '<div class="sm">Stimmen werden geladen … Einstellungen kurz schließen und neu öffnen.</div>'}
+      </div>
+      <div class="setl col"><span>Sprechtempo <b id="setRateV">${rate.toFixed(2).replace('.', ',')}×</b></span>
+        <input type="range" id="setRate" min="0.8" max="1.3" step="0.05" value="${rate}"></div>
+      <button class="btn primary" id="setTest">${ico('speaker')} Probe anhören</button>
+      <div class="disc">★ = Premium-Stimme, klingt am echtesten. Am iPhone laden: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch › z. B. „Anna (Premium)“. Danach erscheint sie hier.</div>
+    </div>`);
+  $('setVoice').onchange = e => Nav.setVoice(e.target.value);
+  $('setRate').oninput = e => { localStorage.setItem('skinavi.rate', e.target.value); $('setRateV').textContent = (+e.target.value).toFixed(2).replace('.', ',') + '×'; };
+  $('setOn').onchange = e => Nav.setMuted(!e.target.checked);
+  $('setTest').onclick = () => Nav.test();
+}
+$('btnSettings').onclick = showSettings;
 $('toSlope').onclick = goToSlope;
 document.querySelectorAll('.chip[data-q]').forEach(ch => ch.onclick = async () => {
   q.value = ch.dataset.label; suggestOpen = true; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
@@ -516,6 +612,7 @@ function computeRoute() {
   if (seeds.length && seeds[0][2] > WALK_MAX_M) toast(`Du bist ${fmtLen(seeds[0][2])} vom Skigebiet entfernt. Die Anreise ist hier nur grob zu Fuß gerechnet.`);
   // Ziel zu Fuß schneller als über Lifte/Pisten (z. B. beide im Ort) → reiner Fußweg als Option
   const direct = SkiGraph.dist(a, b), walkT = direct * 1.3 / WALK_MS;
+  if (state.to.station) state.alts = [];  // „Zur Piste“: nur der Fußweg zur Talstation
   if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time)))) {
     state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
   }
@@ -553,14 +650,27 @@ function addWalkLegs(r, a, b, na, nb) {
     if (lead > WALK_MAX_M) label = label.replace(/^Zu Fuß/, `Anreise (${fmtLen(lead)})`);
     if (r.steps[0] && r.steps[0].kind === 'walk') { const f = r.steps[0]; f.len += lead; f.time += e.cost; f.e0 = 0; f.label = label; f.approach = true; }
     else r.steps.unshift({ key: 'walk:start', kind: 'walk', approach: true, label, name: '', len: lead, time: e.cost, e0: 0 });
-    // kurzes Stück Piste/Weg bis zum ersten Lift auch zu Fuß (wie „Spaziere zur Talstation“)
-    const s1 = r.steps[1], s2 = r.steps[2];
-    if (s1 && s2 && s1.kind !== 'lift' && s2.kind === 'lift' && !s2.down && s1.len < 350) {
-      for (let i = s1.e0; i < s2.e0; i++) r.edges[i] = Object.assign({}, r.edges[i], { kind: 'walk', approach: true });
-      const w = r.steps[0]; w.len += s1.len; w.time += s1.time; w.label = `Zu Fuß zur Talstation ${s2.name || s2.label}`;
-      r.steps.splice(1, 1);
-    }
   }
+  walkToFirstLift(r, a);
+}
+// Liegen vor dem ersten Lift nur kurze Pisten-/Wegstücke (z. B. im Ort), geht man direkt zur Talstation –
+// auf echten Gehwegen statt über die Pistenlinie (die führt im Ort oft durch Häuser)
+function walkToFirstLift(r, a) {
+  const L = r.steps.findIndex(st => st.kind === 'lift');
+  if (L <= 0 || r.steps[L].down) return;
+  const before = r.steps.slice(0, L);
+  const pisteLen = before.filter(st => st.kind !== 'walk').reduce((x, st) => x + st.len, 0);
+  if (pisteLen === 0 && L === 1 && r.steps[0].kind === 'walk' && r.edges[0].from === -1 && r.edges.length && r.steps[1].e0 === 1) return; // schon direkt
+  if (pisteLen > 700) return;
+  const cut = r.steps[L].e0, station = G.nodes[r.edges[cut].from];
+  const len = SkiGraph.dist(a, station) * 1.3, t = len / WALK_MS;
+  const oldT = r.edges.slice(0, cut).reduce((x, e) => x + e.cost, 0);
+  const e = { kind: 'walk', approach: true, len, cost: t, coords: [a, station], from: -1, to: r.edges[cut].from };
+  r.edges.splice(0, cut, e);
+  r.time += t - oldT;
+  const st = r.steps[L];
+  r.steps.splice(0, L, { key: 'walk:start', kind: 'walk', approach: true, label: `Zu Fuß zur Talstation ${st.name || st.label}`, name: '', len, time: t, e0: 0 });
+  r.steps.forEach((x, i) => { if (i > 0) x.e0 = x.e0 - cut + 1; });
 }
 // Echter Fußweg (Straßen/Gehwege) vom Start zum Einstieg statt Luftlinie – OSRM-Fußgänger-Router (OSM)
 const footCache = new Map();
@@ -598,11 +708,11 @@ async function footPaths(alts, a) {
 function walkRoute(a, b) {
   const len = SkiGraph.dist(a, b) * 1.3, t = len / WALK_MS;
   const e = { kind: 'walk', approach: true, len, cost: t, coords: [a, b], from: -1, to: -2 };
-  return { time: t, edges: [e], steps: [{ key: 'walk:direct', kind: 'walk', approach: true, label: `Zu Fuß zu ${(state.to && state.to.name) || 'Ziel'}`, name: '', len, time: t, e0: 0 }], start: -1 };
+  return { time: t, edges: [e], steps: [{ key: 'walk:direct', kind: 'walk', approach: true, label: state.to && state.to.station ? `Zu Fuß zur ${state.to.name}` : `Zu Fuß zu ${(state.to && state.to.name) || 'Ziel'}`, name: '', len, time: t, e0: 0 }], start: -1 };
 }
 function routeFeatures(edges) {
   return { type: 'FeatureCollection', features: edges.map(e => ({ type: 'Feature',
-    properties: { walk: e.kind === 'walk', color: e.kind === 'lift' ? '#ffffff' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
+    properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', color: e.kind === 'lift' ? '#ffffff' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
     geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) };
 }
 function liftTxt(n) { return n === 0 ? 'ohne Lift' : n === 1 ? '1 Lift' : `${n} Lifte`; }

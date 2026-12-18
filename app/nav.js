@@ -109,6 +109,8 @@ const Nav = (() => {
   function bestVoice() {
     if (voiceCache) return voiceCache;
     if (!('speechSynthesis' in window)) return null;
+    const want = localStorage.getItem('skinavi.voice');
+    if (want) { const v = speechSynthesis.getVoices().find(x => x.voiceURI === want); if (v) return (voiceCache = v); }
     const vs = speechSynthesis.getVoices().filter(v => /^de([-_]|$)/i.test(v.lang));
     if (!vs.length) return null;
     const score = v => {
@@ -128,13 +130,27 @@ const Nav = (() => {
   }
   if ('speechSynthesis' in window) speechSynthesis.addEventListener?.('voiceschanged', () => { voiceCache = null; });
   // Letzte Ansage merken: Vorschau fährt jeden Abschnitt genau so lang, wie die Ansage dauert
-  let talk = { t0: 0, est: 0, done: true };
-  const estSpeech = t => Math.max(1.6, t.length / 13.5); // Sekunden, deutsche Systemstimme bei Tempo 1
+  let talk = { t0: 0, est: 0, done: true, len: 1, started: true };
+  // Sprechgeschwindigkeit (Zeichen/s) wird an der echten Stimme gelernt
+  const cps = () => +(localStorage.getItem('skinavi.cps') || 13.5) * +(localStorage.getItem('skinavi.rate') || 1) / +(localStorage.getItem('skinavi.cpsRate') || localStorage.getItem('skinavi.rate') || 1);
+  const estSpeech = t => Math.max(1.2, t.length / cps()); // Sekunden
   function say(t, onEnd) {
-    const tk = talk = { t0: performance.now(), est: estSpeech(t), done: false };
-    const fin = () => { tk.done = true; if (onEnd) onEnd(); };
-    if (muted || !('speechSynthesis' in window)) { setTimeout(fin, tk.est * 1000); return; }
-    const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; u.rate = 1.0; const v = bestVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+    const tk = talk = { t0: performance.now(), est: estSpeech(t), done: false, len: Math.max(1, t.length), started: false, bnd: null };
+    const fin = () => {
+      if (tk.done) return; tk.done = true;
+      const dur = (performance.now() - tk.t0) / 1000;
+      if (tk.started && tk.real && dur > 0.8 && t.length > 15) { // gelernte Geschwindigkeit nachführen
+        const c = t.length / dur, old = +(localStorage.getItem('skinavi.cps') || c);
+        localStorage.setItem('skinavi.cps', (old * 0.6 + c * 0.4).toFixed(2)); localStorage.setItem('skinavi.cpsRate', localStorage.getItem('skinavi.rate') || '1');
+      }
+      if (onEnd) onEnd();
+    };
+    if (muted || !('speechSynthesis' in window)) { tk.started = true; setTimeout(fin, tk.est * 1000); return; }
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; u.rate = +(localStorage.getItem('skinavi.rate') || 1); const v = bestVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+    tk.real = true;
+    u.onstart = () => { tk.t0 = performance.now(); tk.started = true; };
+    u.onboundary = ev => { if (ev.charIndex > 0) tk.bnd = { ci: ev.charIndex, t: performance.now() }; };
+    setTimeout(() => { if (!tk.started) { tk.started = true; } }, 1500); // falls „Start“ nie gemeldet wird
     u.onend = fin;
     u.onerror = () => setTimeout(fin, Math.max(0, tk.est * 1000 - (performance.now() - tk.t0))); // ohne Stimme: geschätzte Dauer
     speechSynthesis.cancel(); speechSynthesis.speak(u);
@@ -211,9 +227,9 @@ const Nav = (() => {
     if (typeof meMarker !== 'undefined' && meMarker) meMarker.getElement().style.display = 'none';
     if (!is3d) set3d(true);
     if ('wakeLock' in navigator) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {});
-    clearInterval(simTimer);
+    if (simTimer) cancelAnimationFrame(simTimer); simTimer = null;
     const first = instr(events[0]);
-    if (sim) { simD = 0; update(line[0]); say(`Vorschau. ${simText(steps[0], events.find(ev => ev.type !== 'end' && ev.dist > steps[0].startDist + 5) || events[events.length - 1]).replace(/^Gehe |^/, '')}`); k = 0; simTimer = setInterval(simTick, 100); }
+    if (sim) { simD = 0; update(line[0]); say(`Vorschau. ${simText(steps[0], events.find(ev => ev.type !== 'end' && ev.dist > steps[0].startDist + 5) || events[events.length - 1]).replace(/^Gehe |^/, '')}`); k = 0; seg = null; simTimer = requestAnimationFrame(simFrame); }
     else { update(me || line[0]); say(`Route gestartet. ${target(steps[0])}.`); }
   }
 
@@ -224,19 +240,28 @@ const Nav = (() => {
     return `${target(cur)}, ${roundDist(cur.endDist - cur.startDist)}.${nx}`;
   }
   // Vorschau: jeder Abschnitt (Piste, Lift, Fußweg) dauert genau so lang wie seine Ansage.
-  // Start der Ansage = Start der Fahrt, Ende der Ansage = Ende des Abschnitts.
-  function simTick() {
-    if (arrived) { clearInterval(simTimer); return; }
+  // Der Punkt startet, wenn die Stimme zu sprechen beginnt, folgt dem Sprech-Fortschritt (Wort für Wort)
+  // und kommt genau mit dem letzten Wort am Ende des Abschnitts an. Flüssig mit 60 Bildern/s.
+  let seg = null;
+  function speechProgress(T, now) {
+    if (!T.started) return 0;
+    const el = (now - T.t0) / 1000;
+    let p = el / T.est;
+    if (T.bnd) { const c = T.bnd.ci / Math.max(0.25, (T.bnd.t - T.t0) / 1000); p = (T.bnd.ci + c * (now - T.bnd.t) / 1000) / T.len; }
+    return Math.min(0.985, Math.max(0, p));
+  }
+  function simFrame() {
+    simTimer = null;
+    if (!active || !sim || arrived) return;
     const s = steps.find(x => simD >= x.startDist - 0.01 && simD < x.endDist) || steps[steps.length - 1];
-    const el = (performance.now() - talk.t0) / 1000;
-    const done = talk.done || el > talk.est * 1.8 + 2;          // Sicherheitsnetz, falls „fertig“ nie kommt
-    const left = s.endDist - simD;
-    if (left <= 0.5) { if (done) { simD = Math.min(total, s.endDist + 0.6); update(pointAt(simD)); } return; }
-    const tLeft = done ? 0.1 : Math.max(0.25, talk.est - el);    // Rest der Ansage
-    const stepM = left * Math.min(1, 0.1 / tLeft);
-    simD = Math.min(total, done ? s.endDist + 0.6 : Math.min(s.endDist - 0.5, simD + stepM));
+    if (!seg || seg.s !== s) seg = { s, d0: simD, T: talk, p: 0, fin: 0 };
+    const now = performance.now(), T = seg.T;
+    let p = speechProgress(T, now);
+    if (T.done && T.started) { if (!seg.fin) { seg.fin = now; seg.pf = seg.p; } p = seg.pf + (1 - seg.pf) * Math.min(1, (now - seg.fin) / 300); }
+    p = Math.max(seg.p, p); seg.p = p;
+    simD = p >= 1 ? Math.min(total, s.endDist + 0.6) : seg.d0 + (s.endDist - seg.d0) * p;
     update(pointAt(simD));
-    if (simD >= total) clearInterval(simTimer);
+    if (simD < total) simTimer = requestAnimationFrame(simFrame);
   }
 
   function onPosition(p) { if (active && !sim) update(p); }
@@ -311,10 +336,25 @@ const Nav = (() => {
     lastBearing = br;
     const pos = sim || pr.off <= SNAP_M ? here : p;
     marker.setLngLat(pos);
+    // In der Gondel/im Sessel: Punkt fährt in Seilhöhe mit, nicht am Boden
+    liftAir = null;
+    if (cur.kind === 'lift' && typeof cableDh === 'function') {
+      const e = R.edges[cur.e0], L = cur.endDist - cur.startDist;
+      if (e && e.seg != null) { const m = Math.max(0, Math.min(L, d - cur.startDist)); liftAir = { ll: pos, dh: cableDh(e.seg, e.down ? L - m : m) }; }
+    }
+    airOffset();
     camTarget = { center: pos, bearing: br, pitch: cur.kind === 'lift' ? 55 : 58, zoom: cur.kind === 'lift' ? 15.4 : 16.1 };
     if (tracking) startCam();
   }
 
+  let liftAir = null;
+  function airOffset() {
+    if (!marker) return;
+    if (!liftAir || !liftAir.dh) { marker.setOffset([0, 0]); return; }
+    const mc = maplibregl.MercatorCoordinate.fromLngLat(liftAir.ll), g = map.queryTerrainElevation(liftAir.ll) || 0;
+    const a = map.transform.coordinatePoint(mc, g), b = map.transform.coordinatePoint(mc, g + liftAir.dh);
+    marker.setOffset([b.x - a.x, b.y - a.y]);
+  }
   // Kamera nie im Berg: Sichtlinie von der Kamera zum Skifahrer abtasten, bei Hang dahinter flacher/weiter weg
   function safeView(t) {
     if (!map.getTerrain || !map.getTerrain()) return t;
@@ -354,6 +394,7 @@ const Nav = (() => {
       map.jumpTo({ center: [c.lng + (t.center[0] - c.lng) * f, c.lat + (t.center[1] - c.lat) * f], bearing: nb, pitch: map.getPitch() + (t.pitch - map.getPitch()) * 0.08, zoom: map.getZoom() + (t.zoom - map.getZoom()) * 0.08 });
       const cone = marker && marker.getElement().querySelector('.cone');
       if (cone) cone.style.transform = `rotate(${lastBearing - map.getBearing()}deg)`;
+      airOffset();
       camRaf = requestAnimationFrame(step);
     };
     camRaf = requestAnimationFrame(step);
@@ -393,7 +434,7 @@ const Nav = (() => {
   }
 
   function stop() {
-    active = false; clearInterval(simTimer);
+    active = false; if (simTimer) cancelAnimationFrame(simTimer); simTimer = null;
     if (wake) { wake.release().catch(() => {}); wake = null; }
     if ('speechSynthesis' in window) speechSynthesis.cancel();
     if (marker) marker.remove();
@@ -412,5 +453,15 @@ const Nav = (() => {
   map.on('dragstart', () => { if (active) { tracking = false; $('navRecenter').classList.remove('hidden'); } });
   document.addEventListener('visibilitychange', () => { if (active && document.visibilityState === 'visible' && 'wakeLock' in navigator) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {}); });
 
-  return { start, stop, onPosition, get active() { return active; }, _events: () => events };
+  // Für die Einstellungen: Stimmen-Liste, Probe, Ton an/aus
+  function voices() {
+    if (!('speechSynthesis' in window)) return [];
+    const q = v => (/premium/i.test(v.name) ? 3 : /enhanced|erweitert|siri|neural|natural/i.test(v.name) ? 2 : 1);
+    return speechSynthesis.getVoices().slice().sort((a, b) => (/^de/i.test(b.lang) - /^de/i.test(a.lang)) || (q(b) - q(a)) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name))
+      .map(v => ({ uri: v.voiceURI, name: v.name, lang: v.lang, q: q(v) }));
+  }
+  function setVoice(uri) { if (uri) localStorage.setItem('skinavi.voice', uri); else localStorage.removeItem('skinavi.voice'); voiceCache = null; }
+  function test() { const was = muted; muted = false; say('In 200 Metern links abbiegen, weiter auf Piste Seichböden.'); muted = was; }
+  function setMuted(m) { muted = !!m; localStorage.setItem('skinavi.mute', muted ? '1' : '0'); if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); }
+  return { start, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
 })();

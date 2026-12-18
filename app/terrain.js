@@ -87,7 +87,7 @@ const SkiTerrain = (() => {
       if (inElev(r.elevation, ele)) lvl = Math.max(lvl, LEVEL[r.mainValue] || 0);
     }
     const probs = (b.avalancheProblems || []).filter(p => p.problemType !== 'favourable_situation' && inElev(p.elevation, ele) && (!p.aspects || p.aspects.includes(ASP[asp])));
-    return { level: lvl, problems: probs.map(p => PROB_DE[p.problemType] || p.problemType), region: REGION_DE[regionOf(c)] || regionOf(c), b };
+    return { level: lvl, problems: probs.map(p => PROB_DE[p.problemType] || p.problemType), trig: probs.some(p => p.problemType !== 'gliding_snow'), region: REGION_DE[regionOf(c)] || regionOf(c), b };
   }
   // Vereinfachte Reduktionsmethode (Munter): Gefahrenpotenzial / Reduktionsfaktoren. Nur Hinweis!
   function risk(c, t) {
@@ -96,7 +96,7 @@ const SkiTerrain = (() => {
     if (!d || !d.level) return null;
     const dp = Math.pow(2, d.level);
     const rfS = t.slope >= 40 ? 1 : t.slope >= 35 ? 2 : t.slope >= 30 ? 3 : 4;
-    const rfA = d.problems.length ? 1 : 2;
+    const rfA = d.trig ? 1 : 2;
     const r = dp / (rfS * rfA);
     const cls = t.slope < 28 ? 0 : r <= 0.5 ? 0 : r <= 1 ? 1 : r <= 2 ? 2 : 3;
     return Object.assign(d, { r, cls, slope: t.slope, asp: t.asp });
@@ -130,13 +130,31 @@ const SkiTerrain = (() => {
       }
     }
     cx.putImageData(out, 0, 0);
-    if (!map.getSource('terrain-ov')) {
-      map.addSource('terrain-ov', { type: 'canvas', canvas, coordinates: meta.corners, animate: false });
-      map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': 0.75, 'raster-fade-duration': 0 } }, 'piste-areas');
-    } else { map.getSource('terrain-ov').play(); map.getSource('terrain-ov').pause(); map.triggerRepaint(); }
-    map.setLayoutProperty('terrain-ov', 'visibility', 'visible');
+    // Als Kacheln ausliefern (Bild-/Canvas-Quellen werden im 3D-Gelände nur teilweise gezeichnet)
+    ovVersion++;
+    if (map.getLayer('terrain-ov')) map.removeLayer('terrain-ov');
+    if (map.getSource('terrain-ov')) map.removeSource('terrain-ov');
+    map.addSource('terrain-ov', { type: 'raster', tiles: [`skiov://{z}/{x}/{y}?v=${ovVersion}`], tileSize: 256, minzoom: 9, maxzoom: 16,
+      bounds: [meta.corners[0][0], meta.corners[2][1], meta.corners[2][0], meta.corners[0][1]] });
+    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': 0.75, 'raster-fade-duration': 0, 'raster-resampling': 'nearest' } }, 'piste-areas');
     shown = mode;
   }
+  let ovVersion = 0;
+  // Kachel z/x/y aus dem Overlay-Canvas schneiden
+  maplibregl.addProtocol('skiov', async (params) => {
+    const m = /skiov:\/\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
+    const z = +m[1], x = +m[2], y = +m[3], n = Math.pow(2, z);
+    const tx0 = x / n, tx1 = (x + 1) / n, ty0 = y / n, ty1 = (y + 1) / n;
+    const sx = (tx0 - meta.mx0) / (meta.mx1 - meta.mx0) * meta.w, sw = (tx1 - tx0) / (meta.mx1 - meta.mx0) * meta.w;
+    const sy = (ty0 - meta.my0) / (meta.my1 - meta.my0) * meta.h, sh = (ty1 - ty0) / (meta.my1 - meta.my0) * meta.h;
+    const t = document.createElement('canvas'); t.width = t.height = 256;
+    const g = t.getContext('2d'); g.imageSmoothingEnabled = z < 14;
+    // Quellbereich auf das Bild begrenzen (Safari zeichnet sonst nichts)
+    const cx0 = Math.max(0, sx), cy0 = Math.max(0, sy), cx1 = Math.min(meta.w, sx + sw), cy1 = Math.min(meta.h, sy + sh);
+    if (cx1 > cx0 && cy1 > cy0) g.drawImage(canvas, cx0, cy0, cx1 - cx0, cy1 - cy0, (cx0 - sx) / sw * 256, (cy0 - sy) / sh * 256, (cx1 - cx0) / sw * 256, (cy1 - cy0) / sh * 256);
+    const blob = await new Promise(r => t.toBlob(r, 'image/png'));
+    return { data: await blob.arrayBuffer() };
+  });
   function hideOverlay(map) { if (map.getLayer('terrain-ov')) map.setLayoutProperty('terrain-ov', 'visibility', 'none'); shown = null; }
 
   return { load, at, profile, loadAvalanche, dangerAt, risk, bulletinFor, overlay, hideOverlay, get shown() { return shown; }, get bulletins() { return bulletins; },

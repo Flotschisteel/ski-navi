@@ -145,7 +145,25 @@ const Nav = (() => {
     const br = SkiGraph.dist(here, ahead) > 3 ? bearing(here, ahead) : lastBearing;
     lastBearing = br;
     marker.setLngLat(sim ? here : p).setRotation(br);
-    if (tracking) map.easeTo({ center: sim ? here : p, bearing: br, pitch: 62, zoom: cur.kind === 'lift' ? 15.3 : 16.6, padding: { top: 260, bottom: 40, left: 0, right: 0 }, duration: sim ? 200 : 900, easing: t => t });
+    camTarget = { center: sim ? here : p, bearing: br, pitch: 60, zoom: cur.kind === 'lift' ? 15.2 : 16.3 };
+    if (tracking) startCam();
+  }
+
+  // Weiche Kamerafahrt mit jumpTo pro Frame (easeTo-Ketten frieren die Geländehöhe ein → Kamera im Berg)
+  let camTarget = null, camRaf = null;
+  const angDiff = (a, b) => ((b - a + 540) % 360) - 180;
+  function startCam() {
+    if (camRaf) return;
+    map.setPadding({ top: Math.round(innerHeight * 0.32), bottom: 40, left: 0, right: 0 });
+    const step = () => {
+      camRaf = null;
+      if (!active || !tracking || !camTarget) return;
+      const c = map.getCenter(), t = camTarget, f = 0.12;
+      const nb = map.getBearing() + angDiff(map.getBearing(), t.bearing) * f;
+      map.jumpTo({ center: [c.lng + (t.center[0] - c.lng) * f, c.lat + (t.center[1] - c.lat) * f], bearing: nb, pitch: map.getPitch() + (t.pitch - map.getPitch()) * f, zoom: map.getZoom() + (t.zoom - map.getZoom()) * f });
+      camRaf = requestAnimationFrame(step);
+    };
+    camRaf = requestAnimationFrame(step);
   }
 
   function reroute(p) {
@@ -169,13 +187,14 @@ const Nav = (() => {
     if (typeof meMarker !== 'undefined' && meMarker) meMarker.getElement().style.display = '';
     document.body.classList.remove('navigating');
     $('nav').classList.add('hidden');
-    map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 0 });
+    if (camRaf) { cancelAnimationFrame(camRaf); camRaf = null; }
+    map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     renderRoute(true);
   }
 
   $('navExit').onclick = stop;
   $('navMute').onclick = () => { muted = !muted; localStorage.setItem('skinavi.mute', muted ? '1' : '0'); $('navMute').textContent = muted ? '🔇' : '🔊'; if (muted) speechSynthesis.cancel(); };
-  $('navRecenter').onclick = () => { tracking = true; $('navRecenter').classList.add('hidden'); if (lastPos) update(lastPos); };
+  $('navRecenter').onclick = () => { tracking = true; $('navRecenter').classList.add('hidden'); if (lastPos) update(lastPos); startCam(); };
   map.on('dragstart', () => { if (active) { tracking = false; $('navRecenter').classList.remove('hidden'); } });
   document.addEventListener('visibilitychange', () => { if (active && document.visibilityState === 'visible' && 'wakeLock' in navigator) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {}); });
 

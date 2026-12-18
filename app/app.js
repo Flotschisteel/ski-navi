@@ -38,7 +38,7 @@ const map = new maplibregl.Map({
       }
     },
     layers: [{ id: 'topo', type: 'raster', source: 'topo' }],
-    sky: { 'sky-color': '#9ec9ff', 'horizon-color': '#e8f1ff', 'fog-color': '#ffffff', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.8 }
+    sky: { 'sky-color': '#8cc0f5', 'horizon-color': '#e8f1ff', 'fog-color': '#e8f1ff', 'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.95 }
   },
   center: [10.2, 47.17], zoom: 11.3, pitch: 55, bearing: -15, maxPitch: 80,
   attributionControl: { compact: true }
@@ -203,8 +203,9 @@ function renderSuggest() {
     if (state.mode !== 'pick') { ul.classList.add('hidden'); return; }
   } else {
     const loc = SkiSearch.searchLocal(INDEX, v, 8);
-    const seen = new Set(loc.map(x => SkiSearch.norm(x.name)));
-    const rem = remote.filter(r => (r._chip || SkiSearch.norm(lastQ) === SkiSearch.norm(v)) && !seen.has(SkiSearch.norm(r.name)));
+    // Treffer aus OSM nur weglassen, wenn derselbe Name schon lokal ganz in der Nähe vorkommt
+    const dup = r => loc.some(l => SkiSearch.norm(l.name) === SkiSearch.norm(r.name) && SkiGraph.dist(l.coord, r.coord) < 300);
+    const rem = remote.filter(r => (r._chip || SkiSearch.norm(lastQ) === SkiSearch.norm(v)) && !dup(r));
     shown.push(...loc, ...rem.slice(0, 10));
   }
   shown.forEach((it, i) => {

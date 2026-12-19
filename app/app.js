@@ -601,6 +601,7 @@ document.querySelectorAll('.chip[data-q]').forEach(ch => ch.onclick = async () =
 
 // ---------- Events (nur offizielle Quellen, mit Link) ----------
 let EVENTS = null;
+const loc = (o, k) => (I18N.lang !== 'de' && o[k + '_' + I18N.lang]) || o[k]; // übersetztes Feld, sonst Deutsch
 async function loadEvents() { if (!EVENTS) EVENTS = await (await fetch('data/events.json')).json(); return EVENTS; }
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 function eventsOn(day) { // alle Termine an einem Tag (YYYY-MM-DD)
@@ -630,9 +631,9 @@ async function showEvents(town) {
     for (const e of list) {
       const i = EVENTS.events.indexOf(e);
       const im = EVENTS.images && EVENTS.images[e.img];
-      html += `<article class="evc">${im ? `<div class="evimg" style="background-image:url('${esc(im.u)}')"><span class="evtime">${esc(e.time || 'ganztags / Zeit s. Quelle')}</span><span class="evtown">${esc(e.town)}</span></div>` : ''}
-        <div class="evbody"><div class="evn notranslate">${esc(e.t)}</div>
-        <div class="evp">${ico('pin')} <span class="notranslate">${esc(e.place)}</span></div>${e.info ? `<div class="evi">${esc(e.info)}</div>` : ''}
+      html += `<article class="evc">${im ? `<div class="evimg" style="background-image:url('${esc(im.u)}')"><span class="evtime">${e.time ? `<span class="notranslate">${esc(e.time)}</span>` : 'ganztags / Zeit s. Quelle'}</span><span class="evtown">${esc(e.town)}</span></div>` : ''}
+        <div class="evbody"><div class="evn notranslate">${esc(loc(e, 't'))}</div>
+        <div class="evp">${ico('pin')} <span class="notranslate">${esc(e.place)}</span></div>${e.info ? `<div class="evi notranslate">${esc(loc(e, 'info'))}</div>` : ''}
         <div class="eva">${e.c ? `<button class="btn sm primary" data-go="${i}">➜ Hin</button>` : `<button class="btn sm" data-find="${i}">Auf Karte</button>`}<a class="btn sm" href="${esc(e.src)}" target="_blank" rel="noopener">Quelle</a></div>
         ${im ? `<div class="evcr">Symbolfoto: <a href="${esc(im.page)}" target="_blank" rel="noopener">${esc(im.by)}, ${esc(im.lic)}</a></div>` : ''}</div></article>`;
       n++;
@@ -642,7 +643,7 @@ async function showEvents(town) {
   sheet(`<h2>${ico('calendar')} Events am Arlberg</h2>
     <div class="evtabs">${towns.map(x => `<button class="chip ${x === t ? 'on' : ''}" data-town="${x}">${x}</button>`).join('')}</div>
     ${n ? html : '<div class="sm">In den nächsten 3 Wochen keine Termine in den offiziellen Kalendern gefunden.</div>'}
-    <div class="disc">${esc(EVENTS.note)} Stand ${EVENTS.updated.split('-').reverse().join('.')}.<br>${EVENTS.links.map(l => `<a href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.n)}</a>`).join(' · ')}</div>`);
+    <div class="disc"><span class="notranslate">${esc(loc(EVENTS, 'note'))}</span> Stand ${EVENTS.updated.split('-').reverse().join('.')}.<br>${EVENTS.links.map(l => `<a class="notranslate" href="${esc(loc(l, 'u'))}" target="_blank" rel="noopener">${esc(loc(l, 'n'))}</a>`).join(' · ')}</div>`);
   document.querySelectorAll('.evtabs [data-town]').forEach(b => b.onclick = () => showEvents(b.dataset.town));
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const e = EVENTS.events[+b.dataset.go]; showPlace({ name: e.place, sub: e.t, coord: e.c, icon: '📅' }); });
   document.querySelectorAll('[data-find]').forEach(b => b.onclick = async () => {

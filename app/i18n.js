@@ -194,7 +194,8 @@ const I18N = (() => {
     let out = s;
     for (const r of RX) { r[0].lastIndex = 0; if (r[0].test(out)) { r[0].lastIndex = 0; out = out.replace(r[0], r[k]); } }
     // Groß am Anfang (auch nach Satzende) wie im Original
-    out = out.replace(/(^\s*|(?<!\b(?:max|ca|approx|bijv|z\. B))[.!?]\s+)([a-z])/g, (m, p, c) => p + c.toUpperCase());
+    // (ohne Lookbehind, damit es auch auf älteren iPhones läuft)
+    out = out.replace(/(^\s*|([\s\S]{0,6})[.!?]\s+)([a-z])/g, (m, p, pre, c) => (pre != null && /\b(max|ca|approx|bijv|z\. B)$/.test(pre)) ? m : p + c.toUpperCase());
     if (/^\s*[a-zäöü]/.test(s)) out = out.replace(/^(\s*)([A-Z])/, (m, p, c) => p + c.toLowerCase());
     return out;
   }

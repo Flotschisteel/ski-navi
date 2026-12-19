@@ -370,6 +370,7 @@ const GPS_ERR = {
   3: 'Standort braucht zu lange. Nochmal auf ◎ tippen.'
 };
 function onGps(p) {
+  REC.gps(p);
   const first = !me;
   me = [p.coords.longitude, p.coords.latitude];
   moving = p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 1.5;
@@ -384,6 +385,7 @@ function onGps(p) {
   if (follow || (first && wantCenter)) { wantCenter = false; centerOnMe(); }
 }
 function onGpsErr(err) {
+  REC.ev('gpserr', err.code + ' ' + (err.message || ''));
   if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
   if (wantCenter || pendingRoute || err.code === 1) toast(GPS_ERR[err.code] || 'Standort nicht verfügbar');
   pendingSlope = false; pendingWc = false;
@@ -581,6 +583,8 @@ function showSettings() {
   sheet(`<h2>Einstellungen</h2>
     <div class="set">
       <div class="setl col"><span>Sprache · Language · Taal</span>${langButtons()}</div>
+      <label class="setl rec">${ico('route')}<span>Fahrt aufzeichnen<br><span class="sm muted">${(() => { const st = REC.stats(); return `${st.pts} GPS-Punkte · ${st.min} min · ${st.kb} KB. App offen lassen, Bildschirm bleibt an.`; })()}</span></span><input type="checkbox" id="setRec" ${REC.on ? 'checked' : ''} class="sw-in"></label>
+      <div class="actions"><button class="btn primary" id="recShare">Aufzeichnung teilen</button><button class="btn" id="recClear">Löschen</button></div>
       <label class="setl">${ico('speaker')}<span>Ansagen</span><input type="checkbox" id="setOn" ${Nav.muted ? '' : 'checked'} class="sw-in"></label>
       <label class="setl">${ico('speaker')}<span>KI-Stimme (natürlich, braucht Netz)<br><span class="sm muted">${Nav.aiStatus() === false ? 'Noch nicht eingerichtet, es spricht die iPhone-Stimme.' : Nav.aiStatus() ? 'Aktiv. Ohne Netz spricht die iPhone-Stimme.' : 'Wird beim ersten Sprechen geprüft.'}</span></span><input type="checkbox" id="setAi" ${localStorage.getItem('skinavi.ai') === '0' ? '' : 'checked'} class="sw-in"></label>
       <div class="setl col"><span>Stimme</span>
@@ -598,6 +602,9 @@ function showSettings() {
     </div>`);
   $('setVoice').onchange = e => Nav.setVoice(e.target.value);
   bindLang(showSettings);
+  $('setRec').onchange = e => { REC.set(e.target.checked); toast(e.target.checked ? 'Aufzeichnung läuft. App offen lassen.' : 'Aufzeichnung pausiert'); if (e.target.checked) startGps(); };
+  $('recShare').onclick = async () => { const r = await REC.share(); if (r === 'download') toast('Datei gespeichert (Downloads)'); };
+  $('recClear').onclick = () => { if (confirm('Aufzeichnung wirklich löschen?')) { REC.clear(); showSettings(); } };
   document.querySelectorAll('#setSim button').forEach(b => b.onclick = () => { Nav.setSimSpeed(+b.dataset.f); document.querySelectorAll('#setSim button').forEach(x => x.classList.toggle('on', x === b)); });
   $('setOn').onchange = e => Nav.setMuted(!e.target.checked);
   $('setAi').onchange = e => localStorage.setItem('skinavi.ai', e.target.checked ? '1' : '0');
@@ -908,6 +915,7 @@ function computeRoute() {
   const pref = localStorage.getItem('skinavi.opt') || 'black';
   let i = state.alts.findIndex(x => x.id === pref || x.labels.some(l => l === optLabel(pref)));
   state.sel = i >= 0 ? i : 0;
+  REC.ev('route', { a: a.map(x => +x.toFixed(5)), b: b.map(x => +x.toFixed(5)), to: state.to && state.to.name, alts: state.alts.map(x => [x.id, Math.round(x.route.time), x.route.steps.map(s => s.label).join(' > ')]) });
   // Zu Fuß schneller als über Pisten/Lifte (z. B. WC um die Ecke): Fußweg vorwählen
   if (state.alts[0] && state.alts[0].id === 'walk' && state.alts[0].route.time <= state.alts[state.sel].route.time) state.sel = 0;
   renderRoute(true);

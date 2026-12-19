@@ -341,3 +341,6 @@ body.navigating #wxBar { display: none; }
 .avtop { display: flex; align-items: center; gap: 10px; }
 .avpyr { width: 84px; height: 56px; flex: none; }
 .avpyr .pv { font: 800 13px system-ui, sans-serif; fill: #111; } .avpyr .pb { font: 600 8.5px system-ui, sans-serif; fill: #3c4043; }
+body.recording #btnSettings { position: relative; }
+body.recording #btnSettings::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 2px #fff; animation: recBlink 1.6s infinite; }
+@keyframes recBlink { 50% { opacity: .35; } }

@@ -193,6 +193,7 @@ const Nav = (() => {
   } else AI.ok = false;
   function say(t, onEnd) {
     t = I18N.tr(t);
+    REC.ev('say', t);
     const tk = talk = { t0: performance.now(), est: estSpeech(t), done: false, len: Math.max(1, t.length), started: false, bnd: null };
     const fin = () => {
       if (tk.done) return;
@@ -252,6 +253,7 @@ const Nav = (() => {
   }
 
   function start(route, simulate) {
+    REC.ev('nav', { sim: !!simulate, time: Math.round(route.time), steps: route.steps.map(s => s.label) });
     R = route; sim = !!simulate; active = true; tracking = true; camLock = 0; camLast = 0; $('nav').classList.toggle('sim', sim); announced = new Set(); offCount = 0; idx = 0; k = -1; d = 0; arrived = false;
     line = []; cum = []; const edgeStart = [];
     route.edges.forEach(e => {
@@ -511,6 +513,7 @@ const Nav = (() => {
   }
 
   function reroute(p) {
+    REC.ev('reroute', p);
     offCount = 0;
     say('Route wird neu berechnet.');
     const goal = (state.to && state.to.coord) || G.nodes[R.edges[R.edges.length - 1].to];

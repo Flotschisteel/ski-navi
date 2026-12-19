@@ -29,7 +29,8 @@
 "town": "St. Anton",
 "place": "St. Anton am Arlberg",
 "info": "Winterfest mit Kerzenlicht",
-"src": "https://www.stantonamarlberg.com/en/events"
+"src": "https://www.stantonamarlberg.com/en/events",
+"img": "xmas"
 },
 {
 "t": "Konzert Wiltener Sängerknaben",
@@ -38,7 +39,8 @@
 ],
 "town": "St. Anton",
 "place": "St. Anton am Arlberg",
-"src": "https://www.stantonamarlberg.com/en/events"
+"src": "https://www.stantonamarlberg.com/en/events",
+"img": "concert"
 },
 {
 "t": "Abendrodeln am Gampen",
@@ -54,7 +56,8 @@
 10.25077,
 47.13734
 ],
-"src": "https://www.stantonamarlberg.com/en/events"
+"src": "https://www.stantonamarlberg.com/en/events",
+"img": "stanton"
 },
 {
 "t": "Skishow „Schneetreiben – The Snow must go on“",
@@ -64,7 +67,8 @@
 "town": "St. Anton",
 "place": "Zielstadion St. Anton",
 "info": "Nur bei gutem Wetter und Schnee. Show-Lounge-Tickets bis 16 Uhr im Infobüro.",
-"src": "https://www.arlbergerbergbahnen.com/en/winter/events/skishow-schneetreiben-the-snow-must-go-on/termin/1358/"
+"src": "https://www.arlbergerbergbahnen.com/en/winter/events/skishow-schneetreiben-the-snow-must-go-on/termin/1358/",
+"img": "torch"
 },
 {
 "t": "Silvester-Drohnenshow",
@@ -73,7 +77,8 @@
 ],
 "town": "St. Anton",
 "place": "St. Anton am Arlberg",
-"src": "https://www.stantonamarlberg.com/en/events"
+"src": "https://www.stantonamarlberg.com/en/events",
+"img": "drone"
 },
 {
 "t": "Arlberger Neujahrskonzert",
@@ -82,7 +87,8 @@
 ],
 "town": "St. Anton",
 "place": "St. Anton am Arlberg",
-"src": "https://www.stantonamarlberg.com/en/events"
+"src": "https://www.stantonamarlberg.com/en/events",
+"img": "concert"
 },
 {
 "t": "Der Weiße Rausch",
@@ -92,7 +98,8 @@
 "town": "St. Anton",
 "place": "St. Anton am Arlberg",
 "info": "Legendäres Rennen zum Saisonende",
-"src": "https://www.skiarlberg.at/en/st-anton/events"
+"src": "https://www.skiarlberg.at/en/st-anton/events",
+"img": "stanton"
 },
 {
 "t": "Gipfel-Frühstück Rüfikopf",
@@ -106,7 +113,8 @@
 10.16627,
 47.20226
 ],
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "ruefi"
 },
 {
 "t": "Adventsmarkt Lech",
@@ -118,7 +126,8 @@
 "time": "15:00–20:00",
 "town": "Lech",
 "place": "Kirchplatz Lech",
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "xmas"
 },
 {
 "t": "Christkind kommt nach Lech",
@@ -129,7 +138,8 @@
 "town": "Lech",
 "place": "Kirchplatz Lech",
 "info": "Mit Kutschengespann, Geschenke für Kinder",
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "xmas"
 },
 {
 "t": "20 Jahre Balmalp – Jubiläumsparty mit DJ F.A.B.",
@@ -143,7 +153,8 @@
 10.10791,
 47.21068
 ],
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "apres"
 },
 {
 "t": "Weihnachtskonzert mit Bläsern und Chor",
@@ -154,7 +165,8 @@
 "town": "Lech",
 "place": "Lechwelten",
 "info": "Tickets nötig",
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "concert"
 },
 {
 "t": "Adventsmarkt Zürs",
@@ -165,7 +177,8 @@
 "time": "16:30–18:30",
 "town": "Zürs",
 "place": "Edelweissplatz Zürs",
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "xmas"
 },
 {
 "t": "Weihnachtsbläser Zürs",
@@ -176,7 +189,8 @@
 "town": "Zürs",
 "place": "Zürs",
 "info": "Wochenprogramm nennt auch 17 Uhr – vor Ort prüfen",
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "concert"
 },
 {
 "t": "Santa Claus kommt nach Zürs",
@@ -186,7 +200,8 @@
 "time": "14:30–17:00",
 "town": "Zürs",
 "place": "Edelweissplatz Zürs",
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "xmas"
 },
 {
 "t": "Abendgenuss am Rüfikopf",
@@ -201,7 +216,8 @@
 47.20226
 ],
 "info": "Fondue oder à la carte, Reservierung nötig, Seilbahn bis 21:30",
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "fondue"
 },
 {
 "t": "DJ-Sound auf der Rud-Alpe",
@@ -216,7 +232,8 @@
 47.21089
 ],
 "info": "Laut Wochenprogramm jeden Freitag",
-"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1"
+"src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+"img": "apres"
 },
 {
 "t": "Klangfeuerwerk Zürs",
@@ -225,7 +242,8 @@
 ],
 "town": "Zürs",
 "place": "Flexenarena Zürs",
-"src": "https://www.lechzuers.com/de/events"
+"src": "https://www.lechzuers.com/de/events",
+"img": "fire"
 },
 {
 "t": "Neujahrskonzert mit Bergson Phil'",
@@ -234,7 +252,76 @@
 ],
 "town": "Lech",
 "place": "Lechwelten",
-"src": "https://www.lechzuers.com/de/events"
+"src": "https://www.lechzuers.com/de/events",
+"img": "concert"
 }
-]
+],
+"images": {
+"lech": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Lech_am_Arlberg_2006.jpg/960px-Lech_am_Arlberg_2006.jpg",
+"by": "Florian Lindner",
+"lic": "CC BY 2.5",
+"page": "https://commons.wikimedia.org/wiki/File:Lech_am_Arlberg_2006.jpg"
+},
+"apres": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6b/Apr%C3%A8s_ski_in_Gerlos%2C_Tyrol.jpg/960px-Apr%C3%A8s_ski_in_Gerlos%2C_Tyrol.jpg",
+"by": "Everjean",
+"lic": "CC BY 2.0",
+"page": "https://commons.wikimedia.org/wiki/File:Apr%C3%A8s_ski_in_Gerlos,_Tyrol.jpg"
+},
+"stanton": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1c/St_Anton_-_Galzig.jpg/960px-St_Anton_-_Galzig.jpg",
+"by": "Giggy",
+"lic": "CC BY-SA 3.0",
+"page": "https://commons.wikimedia.org/wiki/File:St_Anton_-_Galzig.jpg"
+},
+"fondue": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/K%C3%A4sefondue_mit_Salatbeilagen_und_Wein.jpg/960px-K%C3%A4sefondue_mit_Salatbeilagen_und_Wein.jpg",
+"by": "Manfred & Barbara Aulbach",
+"lic": "CC BY-SA 3.0",
+"page": "https://commons.wikimedia.org/wiki/File:K%C3%A4sefondue_mit_Salatbeilagen_und_Wein.jpg"
+},
+"zuers": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Freeride_Z%C3%BCrs_am_Arlberg.jpg/960px-Freeride_Z%C3%BCrs_am_Arlberg.jpg",
+"by": "Andre Pedak",
+"lic": "CC BY-SA 3.0 de",
+"page": "https://commons.wikimedia.org/wiki/File:Freeride_Z%C3%BCrs_am_Arlberg.jpg"
+},
+"torch": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/Ski_instructors_with_torches.jpg/960px-Ski_instructors_with_torches.jpg",
+"by": "Dan Taylor",
+"lic": "CC BY 2.0",
+"page": "https://commons.wikimedia.org/wiki/File:Ski_instructors_with_torches.jpg"
+},
+"ruefi": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Blick_auf_R%C3%BCfikopf%2C_Lech_-_panoramio.jpg/960px-Blick_auf_R%C3%BCfikopf%2C_Lech_-_panoramio.jpg",
+"by": "qwesy qwesy",
+"lic": "CC BY 3.0",
+"page": "https://commons.wikimedia.org/wiki/File:Blick_auf_R%C3%BCfikopf,_Lech_-_panoramio.jpg"
+},
+"xmas": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0f/Weihnachtsmarkt-mit-Schnee-T%C3%BCbingen.jpg/960px-Weihnachtsmarkt-mit-Schnee-T%C3%BCbingen.jpg",
+"by": "Dktue",
+"lic": "CC0",
+"page": "https://commons.wikimedia.org/wiki/File:Weihnachtsmarkt-mit-Schnee-T%C3%BCbingen.jpg"
+},
+"fire": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Feuerwerk_Seegrube_%2811907058623%29.jpg/960px-Feuerwerk_Seegrube_%2811907058623%29.jpg",
+"by": "Gold Braun",
+"lic": "CC BY 2.0",
+"page": "https://commons.wikimedia.org/wiki/File:Feuerwerk_Seegrube_(11907058623).jpg"
+},
+"concert": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d1/Konzert_in_St._Laurentius.jpg/960px-Konzert_in_St._Laurentius.jpg",
+"by": "Viola sonans",
+"lic": "CC BY-SA 4.0",
+"page": "https://commons.wikimedia.org/wiki/File:Konzert_in_St._Laurentius.jpg"
+},
+"drone": {
+"u": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Drone_light_show_for_the_2026_Telluride_Film_Festival.jpg/960px-Drone_light_show_for_the_2026_Telluride_Film_Festival.jpg",
+"by": "Hannah Clover",
+"lic": "CC BY 4.0",
+"page": "https://commons.wikimedia.org/wiki/File:Drone_light_show_for_the_2026_Telluride_Film_Festival.jpg"
+}
+}
 }

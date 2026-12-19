@@ -487,5 +487,5 @@ const Nav = (() => {
   function setVoice(uri) { if (uri) localStorage.setItem('skinavi.voice', uri); else localStorage.removeItem('skinavi.voice'); voiceCache = null; }
   function test() { const was = muted; muted = false; say('In 200 m links abbiegen auf Piste Seichböden (blau).'); muted = was; }
   function setMuted(m) { muted = !!m; localStorage.setItem('skinavi.mute', muted ? '1' : '0'); if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); }
-  return { resetVoice: () => { voiceCache = null; }, start, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
+  return { resetVoice: () => { voiceCache = null; }, start, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, _pos: () => (sim ? pointAt(simD) : lastPos), voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
 })();

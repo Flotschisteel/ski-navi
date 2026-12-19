@@ -574,9 +574,12 @@ async function showEvents(town) {
     html += `<div class="evday">${lbl}${shown > 1 ? '' : ` <span>${WD[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]}</span>`}</div>`;
     for (const e of list) {
       const i = EVENTS.events.indexOf(e);
-      html += `<div class="ev"><div class="evt">${esc(e.time || 'ganztags / Zeit s. Quelle')}</div><div class="evb"><div class="evn">${esc(e.t)}</div>
-        <div class="evp">${ico('pin')} ${esc(e.place)}</div>${e.info ? `<div class="evi">${esc(e.info)}</div>` : ''}
-        <div class="eva">${e.c ? `<button class="btn sm primary" data-go="${i}">➜ Hin</button>` : `<button class="btn sm" data-find="${i}">Auf Karte</button>`}<a class="btn sm" href="${esc(e.src)}" target="_blank" rel="noopener">Quelle</a></div></div></div>`;
+      const im = EVENTS.images && EVENTS.images[e.img];
+      html += `<article class="evc">${im ? `<div class="evimg" style="background-image:url('${esc(im.u)}')"><span class="evtime">${esc(e.time || 'ganztags / Zeit s. Quelle')}</span><span class="evtown">${esc(e.town)}</span></div>` : ''}
+        <div class="evbody"><div class="evn notranslate">${esc(e.t)}</div>
+        <div class="evp">${ico('pin')} <span class="notranslate">${esc(e.place)}</span></div>${e.info ? `<div class="evi">${esc(e.info)}</div>` : ''}
+        <div class="eva">${e.c ? `<button class="btn sm primary" data-go="${i}">➜ Hin</button>` : `<button class="btn sm" data-find="${i}">Auf Karte</button>`}<a class="btn sm" href="${esc(e.src)}" target="_blank" rel="noopener">Quelle</a></div>
+        ${im ? `<div class="evcr">Symbolfoto: <a href="${esc(im.page)}" target="_blank" rel="noopener">${esc(im.by)}, ${esc(im.lic)}</a></div>` : ''}</div></article>`;
       n++;
     }
     shown++;
@@ -746,7 +749,8 @@ function computeRoute() {
     state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
   }
   const altsNow = state.alts;
-  footPaths(altsNow, a).then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
+  state.footP = footPaths(altsNow, a);
+  state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
   const pref = localStorage.getItem('skinavi.opt') || 'black';
   let i = state.alts.findIndex(x => x.id === pref || x.labels.some(l => l === optLabel(pref)));
   state.sel = i >= 0 ? i : 0;
@@ -806,6 +810,11 @@ const footCache = new Map();
 async function footRoute(a, b) {
   const k = a.map(v => v.toFixed(5)).join() + ';' + b.map(v => v.toFixed(5)).join();
   if (footCache.has(k)) return footCache.get(k);
+  const p = footFetch(a, b); footCache.set(k, p);
+  const res = await p; if (!res) footCache.delete(k); // Fehler nicht merken, später nochmal versuchen
+  return res;
+}
+async function footFetch(a, b) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
   try {
     const r = await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson&steps=true`, { signal: ctl.signal });
@@ -814,24 +823,34 @@ async function footRoute(a, b) {
     // Abbiege-Punkte für Ansagen wie beim Auto-Navi (ohne Start/Ziel und ohne „geradeaus weiter“)
     const turns = ro ? ((ro.legs && ro.legs[0] && ro.legs[0].steps) || []).map(st => ({ loc: st.maneuver.location, type: st.maneuver.type, mod: st.maneuver.modifier || '', name: st.name || '' }))
       .filter(t => t.type !== 'depart' && t.type !== 'arrive' && !(/straight/.test(t.mod) && t.type !== 'roundabout')) : [];
-    const res = ro ? { coords: ro.geometry.coordinates, len: ro.distance, time: ro.distance / WALK_MS, turns } : null;
-    footCache.set(k, res); return res;
+    return ro ? { coords: ro.geometry.coordinates, len: ro.distance, time: ro.distance / WALK_MS, turns } : null;
   } catch (e) { return null; } finally { clearTimeout(t); }
 }
+// Alle Fußwege einer Route (zur Talstation, zwischen Pistenende und nächstem Lift, zum Ziel) auf echte Gehwege legen.
+// Ohne das wären es Luftlinien – im Ort quer durch Häuser.
 async function footPaths(alts, a) {
   let changed = false;
+  const jobs = [];
   for (const x of alts) {
-    const r = x.route, e = r.edges[0];
-    if (!e || e.kind !== 'walk' || !e.approach || e.from !== -1 || e.len < 60 || e.len > 20000) continue;
-    const tgt = e.to === -2 ? x.direct : G.nodes[e.to];
-    const f = await footRoute(a, tgt);
-    if (!f || f.len > e.len * 4 + 300) continue; // unplausibel (z. B. Router findet nur Umweg) → Luftlinie lassen
-    const dLen = f.len - e.len, dT = f.time - e.cost;
-    e.coords = f.coords.concat([tgt]); e.turns = f.turns; e.len = f.len; e.cost = f.time; e.real = true;
-    r.time += dT;
-    const st = r.steps[0]; if (st && st.kind === 'walk') { st.len += dLen; st.time += dT; }
-    changed = true;
+    const r = x.route;
+    r.edges.forEach((e, i) => {
+      if (!e || e.kind !== 'walk' || e.real || e.len < 45 || e.len > 20000) return;
+      const p = e.coords ? e.coords[0] : G.nodes[e.from], q = e.coords ? e.coords[e.coords.length - 1] : G.nodes[e.to];
+      if (!p || !q) return;
+      jobs.push({ r, i, e, p: i === 0 && e.from === -1 ? a : p, q: e.to === -2 && x.direct ? x.direct : q });
+    });
   }
+  await Promise.all(jobs.map(async j => {
+    const f = await footRoute(j.p, j.q);
+    if (!f || f.len > j.e.len * 4 + 300) return; // unplausibel (Router findet nur Umweg) → Luftlinie lassen
+    const dLen = f.len - j.e.len, dT = f.time - j.e.cost;
+    // Kopie statt Graph-Kante verändern
+    const ne = Object.assign({}, j.e, { coords: [j.p].concat(f.coords, [j.q]), turns: f.turns, len: f.len, cost: f.time, real: true });
+    j.r.edges[j.i] = ne; j.r.time += dT;
+    let st = null; for (const s of j.r.steps) if (s.e0 <= j.i) st = s;
+    if (st) { st.len += dLen; st.time += dT; }
+    changed = true;
+  }));
   return changed;
 }
 function walkRoute(a, b) {
@@ -897,8 +916,10 @@ function renderRoute(fit) {
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
     ${liftHint(r)}
     <ul class="steps">${steps}</ul>`);
-  $('aGo').onclick = () => Nav.start(cur.route, false);
-  $('aSim').onclick = () => Nav.start(cur.route, true);
+  // erst starten, wenn die echten Gehwege da sind (max. 4 s warten), sonst Luftlinie durch Häuser
+  const ready = () => Promise.race([state.footP || Promise.resolve(), new Promise(r => setTimeout(r, 4000))]);
+  $('aGo').onclick = async () => { await ready(); Nav.start(alts[state.sel].route, false); };
+  $('aSim').onclick = async () => { await ready(); Nav.start(alts[state.sel].route, true); };
   document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
     state.sel = +b.dataset.i; localStorage.setItem('skinavi.opt', alts[state.sel].id); renderRoute(false);
   });

@@ -159,7 +159,7 @@ const I18N = (() => {
     ['Gewitter mit Hagel', 'thunderstorm with hail', 'onweer met hagel'], ['\\bGewitter\\b', 'thunderstorm', 'onweer'],
     // ---------- Events ----------
     ['Events am Arlberg', 'Events at the Arlberg', 'Evenementen aan de Arlberg'], ['^Alle$', 'All', 'Alle'], ['ganztags / Zeit s\\. Quelle', 'all day / see source', 'hele dag / zie bron'],
-    ['Auf Karte', 'On map', 'Op kaart'], ['^Quelle$', 'Source', 'Bron'], ['➜ Hin', '➜ Go', '➜ Erheen'],
+    ['Auf Karte', 'On map', 'Op kaart'], ['Symbolfoto: ', 'Illustrative photo: ', 'Sfeerfoto: '], ['^Quelle$', 'Source', 'Bron'], ['➜ Hin', '➜ Go', '➜ Erheen'],
     ['In den nächsten 3 Wochen keine Termine in den offiziellen Kalendern gefunden\\.', 'No dates in the official calendars for the next 3 weeks.', 'Geen data in de officiële agenda’s voor de komende 3 weken.'],
     ['Nur offizielle Quellen\\. Termine können sich ändern – im Zweifel beim Veranstalter prüfen\\.', 'Official sources only. Dates can change – check with the organiser if in doubt.', 'Alleen officiële bronnen. Data kunnen wijzigen – controleer bij twijfel bij de organisator.'],
     ['Stand (\\d+\\.\\d+\\.\\d+)', 'As of $1', 'Stand $1'],

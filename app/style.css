@@ -282,3 +282,12 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 .lifthint.warn .i { color: #c66a00; }
 .lifthint a { color: var(--blue); font-weight: 600; }
 .actions a.btn { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+/* Event-Karten mit Foto */
+.evc { background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 2px 10px #0b2a5a1f, 0 0 0 1px #e8edf3; margin: 10px 0 14px; }
+.evimg { height: 150px; background: #dfe8f3 center/cover no-repeat; position: relative; }
+.evtime { position: absolute; left: 10px; bottom: 10px; background: #fffffff0; color: #7b3fe4; font-weight: 800; font-size: 13px; padding: 5px 10px; border-radius: 999px; }
+.evtown { position: absolute; right: 10px; top: 10px; background: #0d3b7acc; color: #fff; font-weight: 700; font-size: 12px; padding: 4px 9px; border-radius: 999px; }
+.evbody { padding: 12px 14px 12px; }
+.evbody .evn { font-size: 16.5px; font-weight: 800; line-height: 1.3; }
+.evcr { font-size: 10.5px; color: #9aa3ad; margin-top: 8px; }
+.evcr a { color: #9aa3ad; }

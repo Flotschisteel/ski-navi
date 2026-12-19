@@ -265,6 +265,21 @@
     return { time, path, edges: es, steps: summarize(g, es), start: path[0] };
   }
 
+  // Fahrzeit von den Startknoten zu allen Knoten (für „nächstes WC“ u. ä.)
+  function costsFrom(g, from, maxDiff) {
+    const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity), heap = [];
+    const push = (d, v) => { heap.push([d, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    for (const [v, c] of from) if (c < dist[v]) { dist[v] = c; push(c, v); }
+    while (heap.length) {
+      const [d, v] = pop(); if (d > dist[v]) continue;
+      for (const e of g.edges[v]) {
+        if (e.kind === 'piste' && e.diff != null && e.diff > maxDiff) continue;
+        const nd = d + e.cost; if (nd < dist[e.to]) { dist[e.to] = nd; push(nd, e.to); }
+      }
+    }
+    return dist;
+  }
   // Fasst Kanten zu Anweisungen zusammen ("Sessellift X", "Piste 12 rot" …)
   function summarize(g, es) {
     const steps = [];
@@ -396,6 +411,6 @@
     return out;
   }
 
-  const api = { pisteTitle, pisteSub, extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };
+  const api = { costsFrom, pisteTitle, pisteSub, extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };
   if (typeof module !== 'undefined') module.exports = api; else root.SkiGraph = api;
 })(this);

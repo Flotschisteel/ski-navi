@@ -66,7 +66,7 @@ const I18N = (() => {
     ['Zu Fuß zur (Talstation|Bergstation) ', (m, s) => `Walk to the ${s === 'Talstation' ? 'bottom station' : 'top station'} `, (m, s) => `Loop naar de ${s === 'Talstation' ? 'dalstation' : 'bergstation'} `],
     ['zu Fuß zur (Talstation|Bergstation) ', (m, s) => `walk to the ${s === 'Talstation' ? 'bottom station' : 'top station'} `, (m, s) => `loop naar de ${s === 'Talstation' ? 'dalstation' : 'bergstation'} `],
     ['[Zz]u Fuß zum Ziel', 'Walk to destination', 'Te voet naar bestemming'],
-    ['[Zz]u Fuß zur ', 'Walk to ', 'Loop naar '], ['[Zz]u Fuß zu ', 'Walk to ', 'Loop naar '],
+    ['[Zz]u Fuß zur ', 'Walk to ', 'Loop naar '], ['[Zz]u Fuß zum ', 'Walk to ', 'Loop naar '], ['[Zz]u Fuß zu ', 'Walk to ', 'Loop naar '],
     ['Anreise \\(', 'Getting there (', 'Aanreis ('],
     ['Schieben/Gehen', 'Walk/push', 'Lopen/duwen'],
     ['Verbindungsweg', 'Link path', 'Verbindingsweg'],
@@ -150,6 +150,8 @@ const I18N = (() => {
     ['^Neigung$', 'Slope', 'Helling'], ['^Gefahr$', 'Danger', 'Gevaar'], ['^erhöht$', 'elevated', 'verhoogd'], ['^hoch$', 'high', 'hoog'],
     ['Berechne Hangneigung …', 'Calculating slope angle …', 'Hellingshoek berekenen …'], ['Berechne Gefahr pro Hang …', 'Calculating danger per slope …', 'Gevaar per helling berekenen …'],
     // ---------- Wetter ----------
+    ['^WC im (.+)$', 'Toilet at $1', 'WC in $1'], ['WC für Gäste im Lokal', 'Toilet for guests', 'Toilet voor gasten'], ['Öffentliches WC', 'Public toilet', 'Openbaar toilet'],
+    ['Nächstes WC: ', 'Nearest toilet: ', 'Dichtstbijzijnde WC: '], ['Kein WC in den Kartendaten', 'No toilet in the map data', 'Geen toilet in de kaartgegevens'], ['Kein erreichbares WC gefunden', 'No reachable toilet found', 'Geen bereikbaar toilet gevonden'],
     ['Wetterkarte mit Wind & Temperatur', 'Weather map: wind & temperature', 'Weerkaart: wind & temperatuur'],
     ['Lade Wetterkarte …', 'Loading weather map …', 'Weerkaart laden …'], ['Wetterkarte gerade nicht erreichbar', 'Weather map not available right now', 'Weerkaart nu niet bereikbaar'],
     ['Wind km/h', 'Wind km/h', 'Wind km/u'], ['^Jetzt · ', 'Now · ', 'Nu · '], ['^Jetzt$', 'Now', 'Nu'],

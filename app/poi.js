@@ -104,5 +104,5 @@ const SkiPOI = (() => {
       if (map.getSource('poi')) map.getSource('poi').setData(toGeo());
     });
   }
-  return { CAT, addToMap, indexItems, place, nearest, detailsHtml, bindStars };
+  return { all: () => pois, CAT, addToMap, indexItems, place, nearest, detailsHtml, bindStars };
 })();

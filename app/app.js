@@ -379,13 +379,14 @@ function onGps(p) {
   updateMeHeading();
   if (typeof Nav !== 'undefined' && Nav.active) { Nav.onPosition(me); return; }
   if (pendingSlope) { pendingSlope = false; pendingRoute = false; goToSlope(); return; }
+  if (pendingWc) { pendingWc = false; pendingRoute = false; goToWc(); return; }
   if (pendingRoute) { pendingRoute = false; if (state.mode === 'dir' || state.mode === 'pick') { state.mode = 'dir'; computeRoute(); } return; }
   if (follow || (first && wantCenter)) { wantCenter = false; centerOnMe(); }
 }
 function onGpsErr(err) {
   if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
   if (wantCenter || pendingRoute || err.code === 1) toast(GPS_ERR[err.code] || 'Standort nicht verfügbar');
-  pendingSlope = false;
+  pendingSlope = false; pendingWc = false;
   if (pendingRoute) { pendingRoute = false; openPick('from', 'Standort nicht verfügbar: Start wählen'); }
   wantCenter = false;
 }
@@ -542,6 +543,35 @@ function goToSlope() {
   computeRoute();
 }
 $('toSlope').innerHTML = ico('walk') + '<span>Zur Piste</span>';
+// ---------- Nächstes WC: echte WCs zuerst, sonst Gasthaus/Hütte (für Gäste); gewertet nach Weg-Zeit, nicht Luftlinie ----------
+let pendingWc = false;
+function goToWc(tries = 0) {
+  if (!me) { pendingWc = true; needGps(); return; }
+  const all = SkiPOI.all();
+  if (!all.length && tries < 8) { if (!tries) toast('Suche WC …'); setTimeout(() => goToWc(tries + 1), 700); return; } // Ortsdaten laden noch
+  const cand = all.map((o, i) => ({ o, i })).filter(x => x.o.cat === 'toilets' || ((x.o.cat === 'hut' || x.o.cat === 'restaurant' || x.o.cat === 'cafe' || x.o.cat === 'bar') && x.o.n));
+  if (!cand.length) { toast('Kein WC in den Kartendaten'); return; }
+  const opt = state.alts[state.sel] || null, maxDiff = opt ? opt.maxDiff : 2;
+  let seeds = SkiGraph.entrySeeds(G, me, 1500); if (!seeds.length) seeds = SkiGraph.entrySeeds(G, me, 4000);
+  const dist = seeds.length ? SkiGraph.costsFrom(G, seeds.map(x => [x[0], x[1]]), Math.max(2, maxDiff)) : null;
+  let best = null;
+  for (const x of cand) {
+    const air = SkiGraph.dist(me, x.o.c);
+    let t = air < 900 ? air * 1.3 / WALK_MS : Infinity; // nah: einfach hingehen
+    if (dist) { const nb = SkiGraph.nearestNode(G, x.o.c, 250); if (nb && isFinite(dist[nb[0]])) t = Math.min(t, dist[nb[0]] + nb[1] * 1.3 / WALK_MS); }
+    if (x.o.cat !== 'toilets') t += 240; // Gasthaus-WC nur, wenn deutlich näher
+    if (!best || t < best.t) best = { ...x, t };
+  }
+  if (!best || !isFinite(best.t)) { toast('Kein erreichbares WC gefunden'); return; }
+  const pl = SkiPOI.place(best.i), real = best.o.cat === 'toilets';
+  pl.name = real ? (best.o.n ? 'WC · ' + best.o.n : 'WC') : `WC im ${best.o.n}`;
+  pl.sub = real ? 'Öffentliches WC' : 'WC für Gäste im Lokal';
+  state.from = null; state.to = pl;
+  toast(`Nächstes WC: ${pl.name}, ca. ${fmtMin(Math.max(60, best.t - (real ? 0 : 240)))}`);
+  computeRoute();
+}
+$('wcChip').innerHTML = ico('wc') + '<span>WC</span>';
+$('wcChip').onclick = () => goToWc();
 // ---------- Einstellungen: Stimme, Tempo, Ansagen ----------
 $('btnSettings').innerHTML = ico('sliders');
 function showSettings() {
@@ -878,6 +908,8 @@ function computeRoute() {
   const pref = localStorage.getItem('skinavi.opt') || 'black';
   let i = state.alts.findIndex(x => x.id === pref || x.labels.some(l => l === optLabel(pref)));
   state.sel = i >= 0 ? i : 0;
+  // Zu Fuß schneller als über Pisten/Lifte (z. B. WC um die Ecke): Fußweg vorwählen
+  if (state.alts[0] && state.alts[0].id === 'walk' && state.alts[0].route.time <= state.alts[state.sel].route.time) state.sel = 0;
   renderRoute(true);
   // Skirouten nachträglich mit Lawinen-Hinweis versehen
   if (state.alts.some(a => a.route.steps.some(s => s.diff === 4))) {
@@ -903,7 +935,7 @@ function addWalkLegs(r, a, b, na, nb) {
     r.edges.unshift(e); r.time += e.cost;
     r.steps.forEach(st => { st.e0 += 1; });
     const nx = r.steps.find(st => st.kind !== 'walk');
-    let label = !nx ? `Zu Fuß ${state.to && state.to.name ? 'zur ' + state.to.name : 'zum Ziel'}` : nx.kind === 'lift' ? `Zu Fuß zur ${nx.down ? 'Bergstation' : 'Talstation'} ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`;
+    let label = !nx ? `Zu Fuß ${state.to && state.to.name ? (/^WC/.test(state.to.name) ? 'zum ' : 'zur ') + state.to.name : 'zum Ziel'}` : nx.kind === 'lift' ? `Zu Fuß zur ${nx.down ? 'Bergstation' : 'Talstation'} ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`;
     if (lead > WALK_MAX_M) label = label.replace(/^Zu Fuß/, `Anreise (${fmtLen(lead)})`);
     if (r.steps[0] && r.steps[0].kind === 'walk') { const f = r.steps[0]; f.len += lead; f.time += e.cost; f.e0 = 0; f.label = label; f.approach = true; }
     else r.steps.unshift({ key: 'walk:start', kind: 'walk', approach: true, label, name: '', len: lead, time: e.cost, e0: 0 });
@@ -980,7 +1012,7 @@ async function footPaths(alts, a) {
 function walkRoute(a, b) {
   const len = SkiGraph.dist(a, b) * 1.3, t = len / WALK_MS;
   const e = { kind: 'walk', approach: true, len, cost: t, coords: [a, b], from: -1, to: -2 };
-  return { time: t, edges: [e], steps: [{ key: 'walk:direct', kind: 'walk', approach: true, label: state.to && state.to.station ? `Zu Fuß zur ${state.to.name}` : `Zu Fuß zu ${(state.to && state.to.name) || 'Ziel'}`, name: '', len, time: t, e0: 0 }], start: -1 };
+  return { time: t, edges: [e], steps: [{ key: 'walk:direct', kind: 'walk', approach: true, label: state.to && state.to.station ? `Zu Fuß zur ${state.to.name}` : `Zu Fuß ${state.to && /^WC/.test(state.to.name) ? 'zum' : 'zu'} ${(state.to && state.to.name) || 'Ziel'}`, name: '', len, time: t, e0: 0 }], start: -1 };
 }
 function routeFeatures(edges) {
   return { type: 'FeatureCollection', features: edges.map(e => ({ type: 'Feature',

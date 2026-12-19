@@ -253,7 +253,8 @@
       if (v === to) break;
       for (const e of g.edges[v]) {
         if (e.diff != null && (e.kind === 'piste') && e.diff > maxDiff) continue;
-        const nd = d + e.cost + (e.kind === 'lift' ? liftPenalty : 0);
+        const sp = opts && opts.segPen && e.seg != null && opts.segPen.has(e.seg) ? opts.segPenF : 1; // „andere Strecke“: schon benutzte Pisten/Lifte teurer
+        const nd = d + e.cost * sp + (e.kind === 'lift' ? liftPenalty : 0);
         if (nd < distA[e.to]) { distA[e.to] = nd; prev[e.to] = v; prevE[e.to] = e; push(nd, e.to); }
       }
     }
@@ -398,17 +399,48 @@
   ];
   function alternatives(g, from, to) {
     const out = [];
+    const meta = (r, o, id, label) => ({ id, key: r.path.join(','), labels: [label], maxDiff: o.maxDiff, hardest: Math.max(-1, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff)), lifts: r.steps.filter(s => s.kind === 'lift').length, route: r });
     for (const o of OPTIONS) {
       const r = route(g, from, to, o.maxDiff, o);
       if (!r) continue;
-      const key = r.path.join(',');
-      const hardest = Math.max(-1, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff));
-      const lifts = r.steps.filter(s => s.kind === 'lift').length;
-      const same = out.find(x => x.key === key);
+      const m = meta(r, o, o.id, o.label), same = out.find(x => x.key === m.key);
       if (same) { same.labels.push(o.label); continue; }
-      out.push({ id: o.id, key, labels: [o.label], maxDiff: o.maxDiff, hardest, lifts, route: r });
+      out.push(m);
     }
-    return out;
+    // Wie bei Google: echte Alternativstrecken (andere Pisten/Lifte), nicht nur andere Schwierigkeit
+    const base = out.find(x => x.id === 'black') || out[0];
+    if (base) {
+      const segLen = r => { const m = new Map(); r.edges.forEach(e => { if (e.seg != null && e.kind !== 'walk') m.set(e.seg, (m.get(e.seg) || 0) + e.len); }); return m; };
+      const pen = new Set(segLen(base.route).keys());
+      for (let k = 0; k < 2; k++) {
+        const r = route(g, from, to, base.maxDiff, { segPen: pen, segPenF: 2.2 });
+        if (!r) break;
+        const L = segLen(r), tot = [...L.values()].reduce((a, b) => a + b, 0) || 1;
+        let shared = 0; for (const [sg, l] of L) if (segLen(base.route).has(sg)) shared += l;
+        const key = r.path.join(',');
+        if (shared / tot < 0.7 && r.time <= base.route.time * 1.4 + 240 && !out.some(x => x.key === key)) out.push(meta(r, base, 'other' + k, 'Andere Strecke'));
+        L.forEach((_, sg) => pen.add(sg));
+      }
+    }
+    // Gleiche Lifte = gleiche Strecke für den Skifahrer: zusammenfassen (leichtere Variante bevorzugen, wenn kaum langsamer)
+    const liftKey = x => x.route.steps.filter(s => s.kind === 'lift').map(s => s.key).join('|') + (x.hardest === 4 ? '|sk' : '');
+    const groups = new Map();
+    for (const x of out) { const k = liftKey(x); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
+    const res = [];
+    for (const gr of groups.values()) {
+      const tmin = Math.min(...gr.map(x => x.route.time));
+      const pick = gr.filter(x => x.route.time <= tmin * 1.1 + 60).sort((a, b) => a.hardest - b.hardest || a.route.time - b.route.time)[0];
+      const DL = ['Leicht', 'Nur blau', 'Bis rot', 'Mit schwarz', 'Mit Skirouten'];
+      pick.labels = [DL[Math.max(0, pick.hardest)] || 'Zu Fuß'].concat(gr.some(x => /^other/.test(x.id)) && gr.every(x => /^other/.test(x.id)) ? ['Andere Strecke'] : []);
+      pick.maxDiff = Math.min(...gr.filter(x => x === pick || x.route.time <= pick.route.time).map(x => x.maxDiff).concat(pick.maxDiff));
+      res.push(pick);
+    }
+    // Skirouten-Variante nur, wenn sie spürbar schneller ist
+    const nosk = res.filter(x => x.hardest < 4), bestNo = nosk.length ? Math.min(...nosk.map(x => x.route.time)) : Infinity;
+    const fin = res.filter(x => x.hardest < 4 || x.route.time < bestNo * 0.9 - 60);
+    // Schnellste (ohne Skirouten) markieren
+    let fast = null; fin.forEach(x => { if (x.hardest < 4 && (!fast || x.route.time < fast.route.time)) fast = x; }); if (fast) fast.fastest = true;
+    return fin.sort((a, b) => a.route.time - b.route.time).slice(0, 4);
   }
 
   const api = { costsFrom, pisteTitle, pisteSub, extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };

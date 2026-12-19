@@ -344,3 +344,4 @@ body.navigating #wxBar { display: none; }
 body.recording #btnSettings { position: relative; }
 body.recording #btnSettings::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 2px #fff; animation: recBlink 1.6s infinite; }
 @keyframes recBlink { 50% { opacity: .35; } }
+.fastb { color: #137333; font-weight: 700; }

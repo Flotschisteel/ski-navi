@@ -64,11 +64,11 @@ async function loadData() {
 
 function pisteBadges() {
   const r = 2, w = 24 * r, h = 18 * r, rad = 6 * r;
-  [0, 1, 2, 3, 4].forEach(d => {
+  ['alt', 0, 1, 2, 3, 4].forEach(d => {
     if (map.hasImage('pb-' + d)) return;
     const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
     g.beginPath(); g.roundRect ? g.roundRect(r, r, w - 2 * r, h - 2 * r, rad) : g.rect(r, r, w - 2 * r, h - 2 * r);
-    g.fillStyle = d === 1 ? '#1e6ff0' : COLORS[d]; g.fill(); g.lineWidth = 1.6 * r; g.strokeStyle = '#fff'; g.stroke();
+    g.fillStyle = d === 'alt' ? '#ffffff' : d === 1 ? '#1e6ff0' : COLORS[d]; g.fill(); g.lineWidth = 1.6 * r; g.strokeStyle = d === 'alt' ? '#9aa7b4' : '#fff'; g.stroke();
     map.addImage('pb-' + d, g.getImageData(0, 0, w, h), { pixelRatio: r, stretchX: [[rad + r, w - rad - r]], stretchY: [[rad + r, h - rad - r]], content: [rad, r * 2, w - rad, h - r * 2] });
   });
 }
@@ -141,11 +141,16 @@ map.on('load', async () => {
 
   map.addSource('alts', { type: 'geojson', data: EMPTY });
   map.addSource('route', { type: 'geojson', data: EMPTY });
-  map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#9aa0a6', 'line-width': 6, 'line-opacity': 0.8 } });
+  map.addLayer({ id: 'alts-case', type: 'line', source: 'alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#5f6b7a', 'line-width': 8, 'line-opacity': 0.55 } });
+  map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#b8c4d2', 'line-width': 5, 'line-opacity': 0.95 } });
+  map.addLayer({ id: 'alts-hit', type: 'line', source: 'alts', paint: { 'line-color': '#000', 'line-width': 26, 'line-opacity': 0.001 } });
   // Route wie bei Google: kräftiger blauer Rand, innen Farbe der Piste (Lift weiß)
   map.addLayer({ id: 'route-walk', type: 'line', source: 'route', filter: ['==', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8], 'line-dasharray': [0, 1.7] } });
   map.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 14], 'line-opacity': ['case', ['get', 'lift'], 0.22, 1] } });
   map.addLayer({ id: 'route', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7], 'line-opacity': ['case', ['get', 'lift'], 0, 1] } });
+  map.addLayer({ id: 'alts-lbl', type: 'symbol', source: 'alts', layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 't'], 'text-font': FONT.b, 'text-size': 13,
+      'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport', 'icon-image': 'pb-alt', 'icon-text-fit': 'both', 'icon-text-fit-padding': [4, 8, 4, 8], 'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport' },
+    paint: { 'text-color': '#3c4043' } });
   map.addLayer({ id: 'route-refs', type: 'symbol', source: 'route', filter: ['all', ['has', 'ref'], ['!=', ['get', 'ref'], '']],
     layout: { 'symbol-placement': 'line', 'symbol-spacing': 300, 'text-field': ['get', 'ref'], 'text-size': 13, 'text-font': FONT.b, 'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport',
       'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport', 'icon-image': ['concat', 'pb-', ['to-string', ['get', 'diff']]], 'icon-text-fit': 'both', 'icon-text-fit-padding': [3, 6, 3, 6], 'icon-allow-overlap': false },
@@ -913,7 +918,8 @@ function computeRoute() {
   state.footP = footPaths(altsNow, a);
   state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
   const pref = localStorage.getItem('skinavi.opt') || 'black';
-  let i = state.alts.findIndex(x => x.id === pref || x.labels.some(l => l === optLabel(pref)));
+  let i = state.alts.findIndex(x => x.id === pref);
+  if (i < 0) i = state.alts.findIndex(x => x.fastest);
   state.sel = i >= 0 ? i : 0;
   REC.ev('route', { a: a.map(x => +x.toFixed(5)), b: b.map(x => +x.toFixed(5)), to: state.to && state.to.name, alts: state.alts.map(x => [x.id, Math.round(x.route.time), x.route.steps.map(s => s.label).join(' > ')]) });
   // Zu Fuß schneller als über Pisten/Lifte (z. B. WC um die Ecke): Fußweg vorwählen
@@ -1056,12 +1062,13 @@ function renderRoute(fit) {
   }
   const cur = alts[state.sel];
   highlightLifts(cur.route);
-  map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.filter((_, i) => i !== state.sel).map(a => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })) });
+  // Alle anderen Routen grau mit Fahrzeit-Schild, antippen wählt sie (wie bei Google Maps)
+  map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.map((a, i) => i === state.sel ? null : ({ type: 'Feature', properties: { i, t: fmtMin(a.route.time) + (a.fastest ? ' ⚡' : '') }, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })).filter(Boolean) });
   map.getSource('route').setData(routeFeatures(cur.route.edges));
 
   const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}" data-i="${i}">
       <div class="time">${fmtMin(a.route.time)}</div>
-      <div class="lbl">${esc(a.labels.length >= 3 ? 'Beste Route' : a.labels.join(' · '))}</div>
+      <div class="lbl">${a.fastest ? '<b class="fastb">⚡ Schnellste</b> ' : ''}${esc(a.labels.length >= 3 ? 'Beste Route' : a.labels.join(' · '))}</div>
       <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]} · ` : ''}${liftTxt(a.lifts)}</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
   const r = cur.route;
   const len = r.edges.filter(e => e.kind !== 'lift' && e.kind !== 'walk').reduce((s, e) => s + e.len, 0);
@@ -1203,6 +1210,11 @@ async function reverseName(p) {
 
 map.on('click', e => {
   if (!G) return;
+  // graue Alternativroute angetippt → diese wählen
+  if (state.mode === 'dir' && map.getLayer('alts-hit')) {
+    const f = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ['alts-hit'] })[0];
+    if (f && state.alts[f.properties.i]) { state.sel = f.properties.i; localStorage.setItem('skinavi.opt', state.alts[state.sel].id); renderRoute(false); return; }
+  }
   if (suggestOpen && state.mode !== 'pick') { suggestOpen = false; renderSuggest(); q.blur(); return; }
   if (state.pickOnMap) {
     const f = featureAt(e.point);

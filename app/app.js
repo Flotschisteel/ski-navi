@@ -161,6 +161,7 @@ map.on('load', async () => {
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 6000);
   geoInit();
+  if (!I18N.chosen) { const ask = () => $('splash').classList.contains('done') ? setTimeout(() => { localStorage.setItem('skinavi.lang', I18N.lang); showLang(); }, 500) : setTimeout(ask, 300); ask(); }
   SkiTerrain.loadAvalanche().then(ok => {
     if (!ok) return;
     updateAvBtn();
@@ -545,13 +546,11 @@ $('toSlope').innerHTML = ico('walk') + '<span>Zur Piste</span>';
 $('btnSettings').innerHTML = ico('sliders');
 function showSettings() {
   const vs = Nav.voices(), cur = Nav.currentVoice(), want = localStorage.getItem('skinavi.voice') || '';
-  const rate = +(localStorage.getItem('skinavi.rate') || 1);
   const opt = v => `<option value="${esc(v.uri)}" ${v.uri === want ? 'selected' : ''}>${v.q === 3 ? '★ ' : v.q === 2 ? '☆ ' : ''}${esc(v.name)} (${esc(v.lang)})</option>`;
   const LR = new RegExp('^' + I18N.speech, 'i'), de = vs.filter(v => LR.test(v.lang)), other = vs.filter(v => !LR.test(v.lang));
   sheet(`<h2>Einstellungen</h2>
     <div class="set">
-      <div class="setl col"><span>Sprache</span>
-        <select id="setLang" class="notranslate">${Object.entries(I18N.LANGS).map(([k, v]) => `<option value="${k}" ${k === I18N.lang ? 'selected' : ''}>${v.name}</option>`).join('')}</select></div>
+      <div class="setl col"><span>Sprache · Language · Taal</span>${langButtons()}</div>
       <label class="setl">${ico('speaker')}<span>Ansagen</span><input type="checkbox" id="setOn" ${Nav.muted ? '' : 'checked'} class="sw-in"></label>
       <label class="setl">${ico('speaker')}<span>KI-Stimme (natürlich, braucht Netz)<br><span class="sm muted">${Nav.aiStatus() === false ? 'Noch nicht eingerichtet, es spricht die iPhone-Stimme.' : Nav.aiStatus() ? 'Aktiv. Ohne Netz spricht die iPhone-Stimme.' : 'Wird beim ersten Sprechen geprüft.'}</span></span><input type="checkbox" id="setAi" ${localStorage.getItem('skinavi.ai') === '0' ? '' : 'checked'} class="sw-in"></label>
       <div class="setl col"><span>Stimme</span>
@@ -561,19 +560,36 @@ function showSettings() {
         </select>
         ${vs.length ? '' : '<div class="sm">Stimmen werden geladen … Einstellungen kurz schließen und neu öffnen.</div>'}
       </div>
-      <div class="setl col"><span>Sprechtempo <b id="setRateV">${rate.toFixed(2).replace('.', ',')}×</b></span>
-        <input type="range" id="setRate" min="0.8" max="1.3" step="0.05" value="${rate}"></div>
+      <div class="setl col"><span>Tempo der Vorschau</span>
+        <div class="seg notranslate" id="setSim">${Nav.SPEEDS.map(f => `<button data-f="${f}" class="${f === Nav.simSpeed ? 'on' : ''}">${String(f).replace('.', ',')}×</button>`).join('')}</div>
+        <div class="sm muted">Bei 2× und 4× wartet der Punkt nicht auf die Ansage.</div></div>
       <button class="btn primary" id="setTest">${ico('speaker')} Probe anhören</button>
       <div class="disc">★ = Premium-Stimme, klingt am echtesten. Am iPhone laden: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch › z. B. „Anna (Premium)“. Danach erscheint sie hier.</div>
     </div>`);
   $('setVoice').onchange = e => Nav.setVoice(e.target.value);
-  $('setLang').onchange = e => { I18N.set(e.target.value); localStorage.removeItem('skinavi.voice'); Nav.resetVoice(); showSettings(); };
-  $('setRate').oninput = e => { localStorage.setItem('skinavi.rate', e.target.value); $('setRateV').textContent = (+e.target.value).toFixed(2).replace('.', ',') + '×'; };
+  bindLang(showSettings);
+  document.querySelectorAll('#setSim button').forEach(b => b.onclick = () => { Nav.setSimSpeed(+b.dataset.f); document.querySelectorAll('#setSim button').forEach(x => x.classList.toggle('on', x === b)); });
   $('setOn').onchange = e => Nav.setMuted(!e.target.checked);
   $('setAi').onchange = e => localStorage.setItem('skinavi.ai', e.target.checked ? '1' : '0');
   $('setTest').onclick = () => { Nav.unlock(); Nav.test(); setTimeout(() => { if ($('setAi')) showSettings(); }, 4000); };
 }
 $('btnSettings').onclick = showSettings;
+// Sprache gut sichtbar: Flagge oben in der Suchleiste, große Knöpfe; beim allerersten Start einmal fragen
+function langButtons() {
+  return `<div class="langs notranslate">${Object.entries(I18N.LANGS).map(([k, v]) => `<button data-l="${k}" class="${k === I18N.lang ? 'on' : ''}"><span class="fl">${v.flag}</span>${v.name}</button>`).join('')}</div>`;
+}
+function bindLang(after) {
+  document.querySelectorAll('.langs button').forEach(b => b.onclick = () => {
+    if (b.dataset.l !== I18N.lang) { I18N.set(b.dataset.l); localStorage.removeItem('skinavi.voice'); Nav.resetVoice(); }
+    updLangBtn(); if (after) after(); else hideSheet();
+  });
+}
+function updLangBtn() { const L = I18N.LANGS[I18N.lang]; $('btnLang').innerHTML = `<span class="fl">${L.flag}</span>${I18N.lang.toUpperCase()}`; }
+function showLang() { sheet(`<h2 class="notranslate">Sprache · Language · Taal</h2>${langButtons()}<div class="sm muted">Ansagen und Anzeige · voice and screen · stem en scherm</div>`); bindLang(); }
+updLangBtn();
+$('btnLang').onclick = showLang;
+// Sprechtempo ist fest (natürlich klingend); früher gespeicherte Werte zurücksetzen
+localStorage.removeItem('skinavi.rate');
 $('toSlope').onclick = goToSlope;
 document.querySelectorAll('.chip[data-q]').forEach(ch => ch.onclick = async () => {
   q.value = ch.dataset.label; suggestOpen = true; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');

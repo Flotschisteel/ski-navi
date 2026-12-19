@@ -2,7 +2,8 @@
 // SkiNavi Sprachen: Deutsch ist die Quelle. Englisch und Niederländisch werden beim Anzeigen (Text im Bildschirm)
 // und beim Sprechen (Ansagen) übersetzt. Eigennamen (Hütten, Pisten, Lifte) bleiben wie sie sind.
 const I18N = (() => {
-  const LANGS = { de: { name: 'Deutsch', speech: 'de' }, en: { name: 'English', speech: 'en' }, nl: { name: 'Nederlands', speech: 'nl' } };
+  const LANGS = { de: { name: 'Deutsch', speech: 'de', flag: '🇩🇪' }, en: { name: 'English', speech: 'en', flag: '🇬🇧' }, nl: { name: 'Nederlands', speech: 'nl', flag: '🇳🇱' } };
+  const chosen = !!localStorage.getItem('skinavi.lang');
   const auto = () => { const l = (navigator.language || 'de').slice(0, 2).toLowerCase(); return LANGS[l] ? l : 'de'; };
   let lang = localStorage.getItem('skinavi.lang') || auto();
   if (!LANGS[lang]) lang = 'de';
@@ -11,6 +12,8 @@ const I18N = (() => {
   const R = [
     ['★ = Premium-Stimme, klingt am echtesten\\..*Danach erscheint sie hier\\.', '★ = premium voice, sounds most natural. On iPhone: Settings › Accessibility › Spoken Content › Voices › English › e.g. “Serena (Premium)”. It then appears here.', '★ = premium-stem, klinkt het meest echt. Op iPhone: Instellingen › Toegankelijkheid › Gesproken materiaal › Stemmen › Nederlands › bijv. „Xander (Premium)”. Daarna verschijnt hij hier.'],
     // ---------- Navigation: Ansagen & Banner ----------
+    ['Tempo der Vorschau', 'Preview speed', 'Snelheid voorbeeld'],
+    ['Bei 2× und 4× wartet der Punkt nicht auf die Ansage\\.', 'At 2× and 4× the dot does not wait for the announcement.', 'Bij 2× en 4× wacht de stip niet op de aankondiging.'],
     ['Tippe auf ◎ und erlaube den Standort\\.', 'Tap ◎ and allow your location.', 'Tik op ◎ en sta uw locatie toe.'],
     ['Vorschau-Tempo ', 'Preview speed ', 'Voorbeeldsnelheid '],
     [' \\(fährt ohne auf die Ansage zu warten\\)', ' (does not wait for announcements)', ' (wacht niet op aankondigingen)'],
@@ -229,5 +232,5 @@ const I18N = (() => {
   function start() { walk(document.body); mo.observe(document.body, { subtree: true, childList: true, characterData: true }); document.documentElement.lang = lang; }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   function set(l) { if (!LANGS[l]) return; lang = l; localStorage.setItem('skinavi.lang', l); document.documentElement.lang = l; busy = true; try { walk(document.body); } finally { mo.takeRecords(); busy = false; } }
-  return { tr, set, get lang() { return lang; }, LANGS, get speech() { return LANGS[lang].speech; } };
+  return { tr, set, chosen, get lang() { return lang; }, LANGS, get speech() { return LANGS[lang].speech; } };
 })();

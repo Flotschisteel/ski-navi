@@ -296,3 +296,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 .pname { font-weight: 400; color: #5f6368; font-size: .92em; }
 #navSpeed { display: none; width: 52px; height: 40px; border-radius: 20px; font: 700 15px/1 system-ui, sans-serif; color: #1a73e8; background: #e8f0fe; margin-right: 6px; }
 #nav.sim #navSpeed { display: inline-flex; align-items: center; justify-content: center; }
+#btnLang { display: inline-flex; align-items: center; gap: 4px; height: 34px; padding: 0 9px; margin-left: 4px; border: 0; border-radius: 17px; background: #e8f0fe; color: #1a73e8; font: 700 13px/1 system-ui, sans-serif; flex: none; }
+#btnLang .fl { font-size: 17px; }
+#searchbar:has(#btnClear:not(.hidden)) #btnLang { display: none; }
+.langs { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px; }
+.langs button { display: flex; align-items: center; gap: 12px; padding: 13px 16px; border: 2px solid #dadce0; border-radius: 14px; background: #fff; font: 600 17px/1 system-ui, sans-serif; color: #202124; text-align: left; }
+.langs button .fl { font-size: 26px; }
+.langs button.on { border-color: #1a73e8; background: #e8f0fe; color: #1a73e8; }
+.seg { display: flex; gap: 6px; margin: 6px 0 4px; }
+.seg button { flex: 1; padding: 10px 0; border: 2px solid #dadce0; border-radius: 12px; background: #fff; font: 700 15px/1 system-ui, sans-serif; color: #202124; }
+.seg button.on { border-color: #1a73e8; background: #e8f0fe; color: #1a73e8; }

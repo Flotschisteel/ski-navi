@@ -306,3 +306,38 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 .seg { display: flex; gap: 6px; margin: 6px 0 4px; }
 .seg button { flex: 1; padding: 10px 0; border: 2px solid #dadce0; border-radius: 12px; background: #fff; font: 700 15px/1 system-ui, sans-serif; color: #202124; }
 .seg button.on { border-color: #1a73e8; background: #e8f0fe; color: #1a73e8; }
+
+/* Wetter */
+.wtabs { display: flex; gap: 6px; overflow-x: auto; margin: 2px -4px 8px; padding: 0 4px 2px; scrollbar-width: none; }
+.wtabs .chip { flex: none; font-size: 13px; }
+.wtabs .chip.on { background: #1a73e8; color: #fff; }
+.wtabs .chip.on .muted { color: #dbe8ff; }
+.wnow { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; font-size: 14px; }
+.wnow .wbig { font-size: 34px; font-weight: 700; white-space: nowrap; }
+.wwarn { background: #fff4e5; border: 1px solid #ffd59e; color: #7a4a00; border-radius: 12px; padding: 8px 10px; margin: 6px 0; font-size: 13.5px; }
+.wfacts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.wfacts span { text-align: center; font-size: 11.5px; line-height: 1.35; color: #5f6368; }
+.wfacts span b { font-size: 15px; color: #202124; }
+.whours { display: flex; overflow-x: auto; gap: 2px; margin: 10px -4px; padding: 6px 4px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.wh { flex: none; width: 46px; text-align: center; font-size: 12px; padding: 4px 0; border-radius: 10px; }
+.wh.mid { border-left: 1px dashed #c9d3de; border-radius: 0; }
+.whh { color: #5f6368; font-size: 11px; } .whi { font-size: 20px; line-height: 26px; } .wht { font-weight: 700; font-size: 14px; }
+.whw { display: flex; align-items: center; justify-content: center; gap: 1px; color: #3c4043; } .whs { color: #3b7de0; font-size: 11px; min-height: 14px; }
+.warr { display: inline-block; }
+.wcl { font-size: 13px; margin: 8px 0 2px; }
+.wchart { width: 100%; height: auto; display: block; background: #f7fafd; border-radius: 10px; }
+.wchart .ct { font: 600 9.5px system-ui, sans-serif; fill: #5f6368; } .wchart .ct.b { fill: #202124; }
+.days { overflow-x: auto; margin-top: 10px; scrollbar-width: none; }
+.day { min-width: 62px; flex: none; } .day .snow { color: #2f6fde; font-weight: 600; }
+.btn.wide { width: 100%; margin-top: 12px; justify-content: center; }
+#wxBar { position: absolute; left: 10px; right: 10px; bottom: calc(52px + var(--safe-b)); z-index: 8; display: flex; align-items: center; gap: 10px; background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: 16px; padding: 8px 10px; box-shadow: 0 4px 14px #0b2a5a2e; }
+#wxBar.hidden { display: none; }
+#wxBar button { width: 40px; height: 40px; border-radius: 20px; border: 0; background: #1a73e8; color: #fff; font-size: 15px; flex: none; }
+#wxBar #wxClose { background: #eef2f6; color: #3c4043; }
+.wxmid { flex: 1; min-width: 0; } #wxTime { font: 700 14px system-ui, sans-serif; margin-bottom: 2px; }
+#wxRange { width: 100%; accent-color: #1a73e8; }
+body.wxmap #fabs { bottom: 120px !important; }
+body.navigating #wxBar { display: none; }
+.avtop { display: flex; align-items: center; gap: 10px; }
+.avpyr { width: 84px; height: 56px; flex: none; }
+.avpyr .pv { font: 800 13px system-ui, sans-serif; fill: #111; } .avpyr .pb { font: 600 8.5px system-ui, sans-serif; fill: #3c4043; }

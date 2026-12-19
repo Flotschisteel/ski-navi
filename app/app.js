@@ -674,11 +674,65 @@ function showPlace(p) {
 
 // ---------- Wetter ----------
 function refreshWx() { SkiWeather.load().then(() => { const c = $('wxChip'); c.textContent = SkiWeather.chip(); c.classList.remove('hidden'); }).catch(() => {}); }
-$('wxChip').onclick = async () => {
+async function showWx() {
   state.mode = 'place'; state.place = null; $('btnBack').classList.remove('hidden'); setMarker('goal', null);
   sheet('<h2>Wetter am Arlberg</h2><div class="sub">Lade …</div>');
   try { await SkiWeather.load(); } catch (e) {}
-  sheet('<h2>Wetter am Arlberg</h2>' + SkiWeather.html());
+  const draw = () => {
+    sheet('<h2>Wetter am Arlberg</h2>' + SkiWeather.html());
+    document.querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { SkiWeather.select(+b.dataset.wx); const sc = $('sheetBody').scrollTop; draw(); $('sheetBody').scrollTop = sc; });
+    if ($('wxMapBtn')) $('wxMapBtn').onclick = () => { hideSheet(); wxMapOn(); };
+  };
+  draw();
+}
+$('wxChip').onclick = showWx;
+
+// ---------- Wetterkarte (Wind-Pfeile + Temperatur, Zeitregler wie bei Wetter-Apps) ----------
+let wxIdx = 0, wxPlay = null;
+function wxArrowImg() {
+  if (map.hasImage('wxarrow')) return;
+  const S = 64, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  g.beginPath(); g.moveTo(32, 4); g.lineTo(54, 58); g.lineTo(32, 45); g.lineTo(10, 58); g.closePath();
+  g.fillStyle = '#000'; g.fill();
+  map.addImage('wxarrow', g.getImageData(0, 0, S, S), { pixelRatio: 2, sdf: true });
+}
+async function wxMapOn() {
+  toast('Lade Wetterkarte …');
+  try { await SkiWeather.loadMap(); } catch (e) { toast('Wetterkarte gerade nicht erreichbar'); return; }
+  wxArrowImg();
+  wxIdx = SkiWeather.mapNowIdx();
+  if (!map.getSource('wx')) {
+    map.addSource('wx', { type: 'geojson', data: SkiWeather.mapGeo(wxIdx) });
+    map.addSource('wxl', { type: 'geojson', data: SkiWeather.mapGeo(wxIdx) });
+    // Pfeile und Beschriftung getrennt: Pfeile erscheinen auch, wenn die Schrift noch lädt
+    map.addLayer({ id: 'wx-arrows', type: 'symbol', source: 'wx', layout: { 'icon-image': 'wxarrow', 'icon-size': ['get', 'sz'], 'icon-rotate': ['get', 'rot'], 'icon-rotation-alignment': 'map', 'icon-allow-overlap': true, 'icon-ignore-placement': true },
+      paint: { 'icon-color': ['get', 'wc'], 'icon-halo-color': '#fff', 'icon-halo-width': 2 } });
+    map.addLayer({ id: 'wx-labels', type: 'symbol', source: 'wxl', layout: { 'text-field': ['get', 'lbl'], 'text-font': FONT.b, 'text-size': 13, 'text-offset': [0, 1.7], 'text-allow-overlap': true },
+      paint: { 'text-color': '#1f2a33', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
+  } else { map.getSource('wx').setData(SkiWeather.mapGeo(wxIdx)); map.getSource('wxl').setData(SkiWeather.mapGeo(wxIdx)); ['wx-arrows', 'wx-labels'].forEach(id => map.setLayoutProperty(id, 'visibility', 'visible')); }
+  const T = SkiWeather.mapData.times;
+  $('wxRange').max = T.length - 1; $('wxRange').value = wxIdx; wxLabel();
+  $('wxBar').classList.remove('hidden'); document.body.classList.add('wxmap');
+  $('legend').innerHTML = '<b>Wind km/h</b>' + [[0, '<15'], [20, '30'], [40, '45'], [50, '60'], [70, '80'], [90, '80+']].map(([v, t]) => `<span style="background:${SkiWeather.windCol(v)}"></span>${t}`).join('');
+  $('legend').classList.remove('hidden');
+  map.easeTo({ center: [10.19, 47.19], zoom: 11.2, pitch: Math.min(map.getPitch(), 40), duration: 700 });
+}
+function wxLabel() {
+  const t = SkiWeather.mapData.times[wxIdx], d = new Date(t), now = SkiWeather.mapNowIdx();
+  $('wxTime').textContent = (wxIdx === now ? 'Jetzt · ' : '') + d.toLocaleDateString(I18N.lang === 'de' ? 'de-AT' : I18N.lang, { weekday: 'short' }) + ' ' + t.slice(11, 16);
+}
+function wxSet(i) { wxIdx = Math.max(0, Math.min(SkiWeather.mapData.times.length - 1, i)); $('wxRange').value = wxIdx; wxLabel(); const g = SkiWeather.mapGeo(wxIdx); map.getSource('wx').setData(g); map.getSource('wxl').setData(g); }
+function wxMapOff() {
+  if (wxPlay) { clearInterval(wxPlay); wxPlay = null; $('wxPlay').textContent = '▶'; }
+  ['wx-arrows', 'wx-labels'].forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'none'));
+  $('wxBar').classList.add('hidden'); document.body.classList.remove('wxmap'); legend(null);
+}
+$('wxRange').oninput = e => wxSet(+e.target.value);
+$('wxClose').onclick = wxMapOff;
+$('wxPlay').onclick = () => {
+  if (wxPlay) { clearInterval(wxPlay); wxPlay = null; $('wxPlay').textContent = '▶'; return; }
+  $('wxPlay').textContent = '❚❚';
+  wxPlay = setInterval(() => wxSet(wxIdx + 1 >= SkiWeather.mapData.times.length ? SkiWeather.mapNowIdx() : wxIdx + 1), 700);
 };
 
 // ---------- Hangneigung & Lawinen ----------
@@ -692,6 +746,18 @@ function updateAvBtn() {
 const AV_SPOTS = [['St. Anton · St. Christoph', [10.24, 47.14]], ['Rendl', [10.27, 47.11]], ['Lech · Zürs', [10.15, 47.19]], ['Warth · Schröcken', [10.17, 47.26]], ['Stuben · Sonnenkopf', [10.13, 47.12]]];
 const ASP_ORDER = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const aspTxt = l => l.length >= 8 ? 'alle Hangrichtungen' : ASP_ORDER.filter(x => l.includes(x)).map(x => I18N.lang === 'en' ? x : x.replace('E', 'O')).join(', ');
+// Gefahr nach Höhe als kleiner Berg: oben/unten in der Farbe der Warnstufe, Grenze beschriftet
+function avPyr(rs) {
+  const L = r => ({ low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 }[r.mainValue] || 0);
+  const lab = v => v === 'treeline' ? 'Waldgr.' : v + ' m';
+  let hi = 0, lo = 0, bound = null;
+  for (const r of rs) { const e = r.elevation || {}; if (e.lowerBound) { hi = Math.max(hi, L(r)); bound = e.lowerBound; } else if (e.upperBound) { lo = Math.max(lo, L(r)); bound = e.upperBound; } else { hi = Math.max(hi, L(r)); lo = Math.max(lo, L(r)); } }
+  if (!hi && !lo) return '';
+  if (!bound) lo = hi = Math.max(hi, lo);
+  const C = l => SkiTerrain.LEVEL_COL[l] || '#ccc';
+  return `<svg class="avpyr" viewBox="0 0 84 56"><path d="M42 3 L64 30 L20 30 Z" fill="${C(hi)}"/><path d="M20 30 L64 30 L82 53 L2 53 Z" fill="${C(lo)}"/><path d="M42 3 L82 53 L2 53 Z" fill="none" stroke="#fff" stroke-width="1.5"/>
+    <text x="42" y="25" text-anchor="middle" class="pv">${hi}</text><text x="42" y="48" text-anchor="middle" class="pv">${lo}</text>${bound ? `<text x="66" y="29" class="pb">${lab(bound)}</text>` : ''}</svg>`;
+}
 async function showAvSheet() {
   state.mode = 'place'; state.place = null; $('btnBack').classList.remove('hidden'); setMarker('goal', null);
   sheet('<h2>Lawinenlage & Hangneigung</h2><div class="sub">Lade Lawinenbericht …</div>');
@@ -712,14 +778,16 @@ async function showAvSheet() {
     }).join('<br>');
     const aa = b.avalancheActivity || {}, sp = b.snowpackStructure || {}, td = (b.tendency || [])[0];
     const more = [aa.comment, sp.comment].filter(Boolean).map(x => `<p>${esc(x)}</p>`).join('');
-    rows += `<li><div class="avn">${esc(name)}</div><div>${lv}</div>${pr ? `<div class="muted small">${pr}</div>` : ''}
+    rows += `<li><div class="avn">${esc(name)}</div><div class="avtop">${avPyr(b.dangerRatings || [])}<div>${lv}</div></div>${pr ? `<div class="muted small">${pr}</div>` : ''}
       ${aa.highlights ? `<div class="avh notranslate">${esc(aa.highlights)}</div>` : ''}
       ${td && td.tendencyType ? `<div class="muted small">Tendenz danach: <b>${SkiTerrain.TEND_DE[td.tendencyType] || td.tendencyType}</b>${td.highlights ? ' · ' + esc(td.highlights) : ''}</div>` : ''}
       ${more ? `<details class="avd"><summary>Ganzer Bericht</summary><div class="notranslate">${more}</div></details>` : ''}</li>`;
   }
-  const until = SkiTerrain.bulletins && SkiTerrain.bulletins[0] ? new Date(SkiTerrain.bulletins[0].validTime.endTime) : null;
+  const b0 = SkiTerrain.bulletins && SkiTerrain.bulletins[0];
+  const until = b0 && b0.validTime ? new Date(b0.validTime.endTime) : null, pub = b0 && b0.publicationTime ? new Date(b0.publicationTime) : null;
+  const fmtT = d => d.toLocaleString(I18N.lang === 'de' ? 'de-AT' : I18N.lang, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   const sh = SkiTerrain.shown;
-  sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? 'Lawinenwarndienste Tirol & Vorarlberg' + (until ? ` · gültig bis ${until.toLocaleString(I18N.lang === 'de' ? 'de-AT' : I18N.lang, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : '') : 'Lawinenbericht gerade nicht erreichbar'}</div>
+  sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? 'Lawinenwarndienste Tirol & Vorarlberg' + (pub ? ` · ausgegeben ${fmtT(pub)}` : '') + (until ? ` · gültig bis ${fmtT(until)}` : '') + ' · neuer Bericht meist um 17 Uhr' : 'Lawinenbericht gerade nicht erreichbar'}</div>
     <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button><button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button></div>
     ${rows ? `<ul class="avl">${rows}</ul>` : ''}
     <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Gefahr pro Hang = Warnstufe × Hangneigung × Ausrichtung/Höhe (vereinfachte Reduktionsmethode). Geöffnete Pisten und Skirouten sichert der Pistendienst; die Einstufung gilt fürs freie Gelände. Vor Ort zählen Sperren und Lawinenwarnlampen.

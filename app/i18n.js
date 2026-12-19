@@ -251,5 +251,6 @@ const I18N = (() => {
   function start() { walk(document.body); mo.observe(document.body, { subtree: true, childList: true, characterData: true }); document.documentElement.lang = lang; }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
   function set(l) { if (!LANGS[l]) return; lang = l; localStorage.setItem('skinavi.lang', l); document.documentElement.lang = l; busy = true; try { walk(document.body); } finally { mo.takeRecords(); busy = false; } }
-  return { tr, set, chosen, get lang() { return lang; }, LANGS, get speech() { return LANGS[lang].speech; } };
+  const LOCALE = { de: 'de-DE', en: 'en-GB', nl: 'nl-NL' };
+  return { tr, set, chosen, get lang() { return lang; }, LANGS, get speech() { return LANGS[lang].speech; }, get speechLocale() { return LOCALE[lang]; } };
 })();

@@ -114,16 +114,21 @@ const Nav = (() => {
     if (want) { const v = speechSynthesis.getVoices().find(x => x.voiceURI === want); if (v && inLang(v)) return (voiceCache = v); }
     const vs = speechSynthesis.getVoices().filter(inLang);
     if (!vs.length) return null;
+    // Spaß-/Effektstimmen (iPhone hat davon viele auf Englisch) klingen wie Kauderwelsch → nie automatisch wählen
+    const FUN = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|fred|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley|novelty|eloquence)\b/i;
     const score = v => {
       const n = v.name + ' ' + (v.voiceURI || '');
       let p = 0;
+      if (FUN.test(n)) p -= 500;
       if (/premium/i.test(n)) p += 100;
       if (/enhanced|erweitert/i.test(n)) p += 80;
       if (/siri/i.test(n)) p += 60;
       if (/neural|natural|online|google/i.test(n)) p += 50;
-      if (/compact|eloquence|grandma|grandpa|rocko|shelley|flo|sandy|reed/i.test(n)) p -= 50;
-      if (/^(de-(DE|AT)|en-(GB|US)|nl-NL)/i.test(v.lang)) p += 5;
-      if (/anna|helena|petra|markus|yannick|viktor|katja|conrad|serena|daniel|samantha|ava|xander|claire|ellen/i.test(n)) p += 3;
+      if (/compact/i.test(n)) p -= 20;
+      if (v.lang.replace('_', '-').toLowerCase() === I18N.speechLocale.toLowerCase()) p += 12; // en-GB vor en-US/en-IN …
+      if (/^(de-(DE|AT)|en-(GB|US|IE|AU)|nl-(NL|BE))/i.test(v.lang.replace('_', '-'))) p += 5;
+      if (/anna|helena|petra|markus|yannick|viktor|katja|conrad|serena|daniel|samantha|ava|xander|claire|ellen|kate|oliver|arthur|martha|karen|moira|tessa|zoe|evan|nathan|noelle|fiona|joelle|tom|susan|allison/i.test(n)) p += 10;
+      if (v.localService === false) p -= 3;
       return p;
     };
     voiceCache = vs.sort((a, b) => score(b) - score(a))[0];
@@ -176,7 +181,7 @@ const Nav = (() => {
     if ('speechSynthesis' in window && !muted) {
       try {
         if (speechSynthesis.paused) speechSynthesis.resume();
-        if (!speechSynthesis.speaking && !speechSynthesis.pending) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = I18N.speech; unlockBusy = true; u.onend = u.onerror = () => { unlockBusy = false; }; setTimeout(() => { unlockBusy = false; }, 1500); speechSynthesis.speak(u); }
+        if (!speechSynthesis.speaking && !speechSynthesis.pending) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = I18N.speechLocale; unlockBusy = true; u.onend = u.onerror = () => { unlockBusy = false; }; setTimeout(() => { unlockBusy = false; }, 1500); speechSynthesis.speak(u); }
       } catch (e) {}
     }
   }
@@ -210,7 +215,7 @@ const Nav = (() => {
   }
   function sysSay(t, tk, fin) {
     if (!('speechSynthesis' in window)) { tk.started = true; setTimeout(fin, tk.est * 1000); return; }
-    const u = new SpeechSynthesisUtterance(t); u.lang = I18N.speech; u.rate = +(localStorage.getItem('skinavi.rate') || 1); const v = bestVoice(); if (v) { u.voice = v; u.lang = v.lang; }
+    const u = new SpeechSynthesisUtterance(t); u.lang = I18N.speechLocale; u.rate = +(localStorage.getItem('skinavi.rate') || 1); const v = bestVoice(); if (v) { u.voice = v; u.lang = v.lang; }
     tk.real = true;
     u.onstart = () => { tk.t0 = performance.now(); tk.started = true; };
     u.onboundary = ev => { if (ev.charIndex > 0) tk.bnd = { ci: ev.charIndex, t: performance.now() }; };
@@ -563,7 +568,8 @@ const Nav = (() => {
   // Für die Einstellungen: Stimmen-Liste, Probe, Ton an/aus
   function voices() {
     if (!('speechSynthesis' in window)) return [];
-    const q = v => (/premium/i.test(v.name) ? 3 : /enhanced|erweitert|siri|neural|natural/i.test(v.name) ? 2 : 1);
+    const FUN = /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|junior|ralph|fred|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;
+    const q = v => (FUN.test(v.name) ? 0 : /premium/i.test(v.name) ? 3 : /enhanced|erweitert|siri|neural|natural/i.test(v.name) ? 2 : 1);
     const L = new RegExp('^' + I18N.speech, 'i');
     return speechSynthesis.getVoices().slice().sort((a, b) => (L.test(b.lang) - L.test(a.lang)) || (q(b) - q(a)) || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name))
       .map(v => ({ uri: v.voiceURI, name: v.name, lang: v.lang, q: q(v) }));

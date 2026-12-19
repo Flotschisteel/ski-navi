@@ -546,7 +546,7 @@ $('toSlope').innerHTML = ico('walk') + '<span>Zur Piste</span>';
 $('btnSettings').innerHTML = ico('sliders');
 function showSettings() {
   const vs = Nav.voices(), cur = Nav.currentVoice(), want = localStorage.getItem('skinavi.voice') || '';
-  const opt = v => `<option value="${esc(v.uri)}" ${v.uri === want ? 'selected' : ''}>${v.q === 3 ? '★ ' : v.q === 2 ? '☆ ' : ''}${esc(v.name)} (${esc(v.lang)})</option>`;
+  const opt = v => `<option value="${esc(v.uri)}" ${v.uri === want ? 'selected' : ''}>${v.q === 3 ? '★ ' : v.q === 2 ? '☆ ' : ''}${esc(v.name)} (${esc(v.lang)})${v.q === 0 ? ' · Effekt' : ''}</option>`;
   const LR = new RegExp('^' + I18N.speech, 'i'), de = vs.filter(v => LR.test(v.lang)), other = vs.filter(v => !LR.test(v.lang));
   sheet(`<h2>Einstellungen</h2>
     <div class="set">

@@ -27,8 +27,11 @@ const Nav = (() => {
   }
   const dirAt = (dist, back, fwd) => bearing(pointAt(dist - back), pointAt(dist + fwd));
   // Punkt auf die Route projizieren (lokal um den letzten Index suchen, sonst überall)
-  function project(p) {
+  // Position auf die Route legen. Nicht nur „nächster Punkt“: Fahrtrichtung (GPS-Kurs) und bisheriger Fortschritt zählen mit,
+  // damit z. B. im Lift nicht die Piste darunter gewählt wird (Lift bergauf, Piste bergab = entgegengesetzte Richtung).
+  function project(p, fx) {
     const cosLat = Math.cos(toRad(p[1])), M = 111320;
+    const hd = fx && fx.heading != null && !isNaN(fx.heading) && fx.speed > 1.2 ? fx.heading : null;
     let best = null;
     const scan = (lo, hi) => {
       for (let i = Math.max(1, lo); i < Math.min(line.length, hi); i++) {
@@ -37,7 +40,11 @@ const Nav = (() => {
         const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9;
         let t = -(ax * dx + ay * dy) / L2; t = Math.max(0, Math.min(1, t));
         const qx = ax + t * dx, qy = ay + t * dy, off = Math.hypot(qx, qy);
-        if (!best || off < best.off) best = { i, off, d: cum[i - 1] + t * (cum[i] - cum[i - 1]) };
+        const cd = cum[i - 1] + t * (cum[i] - cum[i - 1]);
+        let cost = off;
+        if (hd != null && L2 > 25) { const sb = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360, df = Math.abs(((hd - sb + 540) % 360) - 180); if (df > 70) cost += 35 + (df - 70) * 0.4; }
+        if (!sim) { if (cd < d - 40) cost += 40; if (cd > d + 400) cost += (cd - d - 400) * 0.05; }
+        if (!best || cost < best.cost) best = { i, off, d: cd, cost };
       }
     };
     scan(idx - 10, idx + 80);
@@ -364,18 +371,45 @@ const Nav = (() => {
     if (simD < total) simTimer = requestAnimationFrame(simFrame);
   }
 
-  function onPosition(p) { if (active && !sim) update(p); }
+  // Live: GPS-Punkt mit Kurs/Tempo/Genauigkeit. Im Lift läuft der Punkt zwischen den (in der Gondel oft seltenen)
+  // GPS-Meldungen mit Liftgeschwindigkeit weiter bergauf, statt stehen zu bleiben.
+  let fix = null, drTimer = null;
+  function onPosition(p, fx) {
+    if (!active || sim) return;
+    if (fx && fx.acc > 120) return; // sehr ungenauer Punkt (z. B. in der Station): ignorieren
+    fix = { t: performance.now(), fx: fx || null };
+    update(p, null, fx);
+    fix.d = d;
+    if (!drTimer) drTimer = setInterval(liftDR, 250);
+  }
+  function liftDR() {
+    if (!active || sim || !fix) { clearInterval(drTimer); drTimer = null; return; }
+    const cur = steps[Math.max(0, k)];
+    if (!cur || cur.kind !== 'lift' || d >= cur.endDist - 5) return;
+    const v = (cur.endDist - cur.startDist) / Math.max(30, cur.time - 60); // Fahrt ohne Wartezeit
+    const age = (performance.now() - fix.t) / 1000;
+    if (age > 45) return; // lange kein GPS: nicht ins Blaue fahren
+    const dEst = Math.min(cur.endDist - 3, fix.d + v * age, fix.d + 400);
+    if (dEst > d + 0.5) update(pointAt(dEst), dEst);
+  }
 
-  function update(p) {
+  function update(p, dForce, fx) {
     lastPos = p;
-    const pr = project(p);
+    const pr = dForce != null ? { i: idx, off: 0, d: dForce } : project(p, fx);
     if (!pr) return;
-    idx = pr.i;
-    const onWalk = steps[Math.max(0, k)] && steps[Math.max(0, k)].kind === 'walk';
+    if (dForce == null) idx = pr.i;
+    const curK = steps[Math.max(0, k)];
+    const onWalk = curK && curK.kind === 'walk', onLift = curK && curK.kind === 'lift';
     if (marker) marker.getElement().classList.toggle('walking', !!onWalk);
-    if (pr.off > (onWalk ? 120 : OFF_ROUTE_M) && !sim) { // zu Fuß im Ort: Gehsteig/Straßenseite nicht gleich „falsch“
+    // im Lift nie neu berechnen (GPS in der Gondel springt), zu Fuß im Ort großzügig
+    if (!sim && !onLift && pr.off > (onWalk ? 120 : OFF_ROUTE_M)) {
       if (++offCount >= 3) return reroute(p);
     } else offCount = 0;
+    // Einstieg in den Lift früh erkennen: an der Talstation und es geht in Liftrichtung voran → sofort Liftabschnitt
+    if (!sim && fx && fx.speed > 2) {
+      const nl = steps.find(s => s.kind === 'lift' && s.startDist > d - 20 && s.startDist < d + 120);
+      if (nl && Math.abs(pr.d - nl.startDist) < 90 && pr.d >= nl.startDist - 25) pr.d = Math.max(pr.d, nl.startDist + 6);
+    }
     d = Math.max(sim ? 0 : d - 30, pr.d); // nicht zurückspringen durch GPS-Zittern
     let nk = 0; for (let i = 0; i < steps.length; i++) if (steps[i].startDist <= d + 5) nk = i;
     const cur = steps[nk];

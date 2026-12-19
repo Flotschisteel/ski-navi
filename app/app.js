@@ -383,7 +383,7 @@ function onGps(p) {
   if (!meMarker) { meMarker = new maplibregl.Marker({ element: skierEl('me-skier'), rotationAlignment: 'viewport' }).setLngLat(me).addTo(map); }
   else meMarker.setLngLat(me);
   updateMeHeading();
-  if (typeof Nav !== 'undefined' && Nav.active) { Nav.onPosition(me); return; }
+  if (typeof Nav !== 'undefined' && Nav.active) { Nav.onPosition(me, { heading: p.coords.heading, speed: p.coords.speed, acc: p.coords.accuracy }); return; }
   if (pendingSlope) { pendingSlope = false; pendingRoute = false; goToSlope(); return; }
   if (pendingWc) { pendingWc = false; pendingRoute = false; goToWc(); return; }
   if (pendingRoute) { pendingRoute = false; if (state.mode === 'dir' || state.mode === 'pick') { state.mode = 'dir'; computeRoute(); } return; }

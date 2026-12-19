@@ -135,6 +135,40 @@ const Nav = (() => {
   // Sprechgeschwindigkeit (Zeichen/s) wird an der echten Stimme gelernt
   const cps = () => +(localStorage.getItem('skinavi.cps') || 13.5) * +(localStorage.getItem('skinavi.rate') || 1) / +(localStorage.getItem('skinavi.cpsRate') || localStorage.getItem('skinavi.rate') || 1);
   const estSpeech = t => Math.max(1.2, t.length / cps()); // Sekunden
+  // ---------- KI-Stimme (Google über eigenen Server), sonst Systemstimme ----------
+  const AI = { ok: null, audio: new Audio(), cache: new Map() };
+  AI.audio.preload = 'auto'; AI.audio.setAttribute('playsinline', '');
+  const aiOn = () => localStorage.getItem('skinavi.ai') !== '0' && AI.ok !== false && navigator.onLine !== false;
+  function aiClip(t) {
+    const rate = +(localStorage.getItem('skinavi.rate') || 1), key = I18N.lang + '|' + rate + '|' + t;
+    if (AI.cache.has(key)) return AI.cache.get(key);
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 3500);
+    const p = fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, lang: I18N.lang, rate }), signal: ctl.signal })
+      .then(async r => {
+        if (r.status === 503 || r.status === 403 || r.status === 404 || r.status === 405) { AI.ok = false; return null; }
+        if (!r.ok || !/audio/.test(r.headers.get('Content-Type') || '')) return null;
+        AI.ok = true; return URL.createObjectURL(await r.blob());
+      }).catch(() => null).finally(() => clearTimeout(to));
+    AI.cache.set(key, p); p.then(u => { if (!u) AI.cache.delete(key); });
+    return p;
+  }
+  function sayAI(t, tk, fin, fallback) {
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    const a = AI.audio; a.pause();
+    aiClip(t).then(url => {
+      if (talk !== tk || tk.done) return;
+      if (!url) return fallback();
+      tk.real = true;
+      a.onloadedmetadata = () => { if (isFinite(a.duration) && a.duration > 0.3) tk.est = a.duration; };
+      a.onplaying = () => { if (!tk.started) { tk.t0 = performance.now(); tk.started = true; } };
+      a.onended = () => { if (talk === tk) fin(); };
+      a.onerror = () => { if (talk === tk && !tk.started) fallback(); };
+      a.src = url; a.play().catch(() => { if (talk === tk && !tk.started) fallback(); });
+    });
+  }
+  // iPhone spielt Ton nur nach einem Tipp: beim Tippen auf Start/Vorschau kurz „stumm“ abspielen
+  const SILENT = 'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  function unlock() { try { const a = AI.audio; a.src = SILENT; const p = a.play(); if (p) p.catch(() => {}); } catch (e) {} if ('speechSynthesis' in window) { try { speechSynthesis.resume(); } catch (e) {} } }
   function say(t, onEnd) {
     t = I18N.tr(t);
     const tk = talk = { t0: performance.now(), est: estSpeech(t), done: false, len: Math.max(1, t.length), started: false, bnd: null };
@@ -153,7 +187,12 @@ const Nav = (() => {
       }
       if (onEnd) onEnd();
     };
-    if (muted || !('speechSynthesis' in window)) { tk.started = true; setTimeout(fin, tk.est * 1000); return; }
+    if (muted) { tk.started = true; setTimeout(fin, tk.est * 1000); return; }
+    if (aiOn()) { sayAI(t, tk, fin, () => { if (talk === tk && !tk.done) sysSay(t, tk, fin); }); return; }
+    sysSay(t, tk, fin);
+  }
+  function sysSay(t, tk, fin) {
+    if (!('speechSynthesis' in window)) { tk.started = true; setTimeout(fin, tk.est * 1000); return; }
     const u = new SpeechSynthesisUtterance(t); u.lang = I18N.speech; u.rate = +(localStorage.getItem('skinavi.rate') || 1); const v = bestVoice(); if (v) { u.voice = v; u.lang = v.lang; }
     tk.real = true;
     u.onstart = () => { tk.t0 = performance.now(); tk.started = true; };
@@ -460,6 +499,7 @@ const Nav = (() => {
     active = false; if (simTimer) cancelAnimationFrame(simTimer); simTimer = null;
     if (wake) { wake.release().catch(() => {}); wake = null; }
     if ('speechSynthesis' in window) speechSynthesis.cancel();
+    AI.audio.pause();
     if (marker) marker.remove();
     if (typeof meMarker !== 'undefined' && meMarker) meMarker.getElement().style.display = '';
     document.body.classList.remove('navigating');
@@ -487,5 +527,5 @@ const Nav = (() => {
   function setVoice(uri) { if (uri) localStorage.setItem('skinavi.voice', uri); else localStorage.removeItem('skinavi.voice'); voiceCache = null; }
   function test() { const was = muted; muted = false; say('In 200 m links abbiegen auf Piste Seichböden (blau).'); muted = was; }
   function setMuted(m) { muted = !!m; localStorage.setItem('skinavi.mute', muted ? '1' : '0'); if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); }
-  return { resetVoice: () => { voiceCache = null; }, start, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, _pos: () => (sim ? pointAt(simD) : lastPos), voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
+  return { unlock, aiStatus: () => AI.ok, resetVoice: () => { voiceCache = null; AI.cache.clear(); }, _rv: () => { voiceCache = null; }, start, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, _pos: () => (sim ? pointAt(simD) : lastPos), voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
 })();

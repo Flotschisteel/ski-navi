@@ -169,6 +169,10 @@ const I18N = (() => {
     // ---------- Einstellungen ----------
     ['^Einstellungen$', 'Settings', 'Instellingen'], ['^Ansagen$', 'Voice guidance', 'Gesproken aanwijzingen'], ['^Stimme$', 'Voice', 'Stem'], ['^Sprache$', 'Language', 'Taal'],
     ['Automatisch – beste Stimme', 'Automatic – best voice', 'Automatisch – beste stem'], ['Sprechtempo', 'Speaking rate', 'Spreektempo'], ['Probe anhören', 'Play sample', 'Voorbeeld afspelen'],
+    ['KI-Stimme \\(natürlich, braucht Netz\\)', 'AI voice (natural, needs internet)', 'AI-stem (natuurlijk, internet nodig)'],
+    ['Noch nicht eingerichtet, es spricht die iPhone-Stimme\\.', 'Not set up yet, the iPhone voice speaks.', 'Nog niet ingesteld, de iPhone-stem spreekt.'],
+    ['Aktiv\\. Ohne Netz spricht die iPhone-Stimme\\.', 'Active. Without internet the iPhone voice speaks.', 'Actief. Zonder internet spreekt de iPhone-stem.'],
+    ['Wird beim ersten Sprechen geprüft\\.', 'Checked the first time it speaks.', 'Wordt bij het eerste spreken gecontroleerd.'],
     ['Andere Sprachen', 'Other languages', 'Andere talen'],
     ['Stimmen werden geladen … Einstellungen kurz schließen und neu öffnen\\.', 'Loading voices … close and reopen settings.', 'Stemmen laden … sluit en open instellingen opnieuw.'],
     ['Daten konnten nicht geladen werden:', 'Data could not be loaded:', 'Gegevens konden niet worden geladen:'],

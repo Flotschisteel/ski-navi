@@ -516,6 +516,7 @@ function showSettings() {
       <div class="setl col"><span>Sprache</span>
         <select id="setLang" class="notranslate">${Object.entries(I18N.LANGS).map(([k, v]) => `<option value="${k}" ${k === I18N.lang ? 'selected' : ''}>${v.name}</option>`).join('')}</select></div>
       <label class="setl">${ico('speaker')}<span>Ansagen</span><input type="checkbox" id="setOn" ${Nav.muted ? '' : 'checked'} class="sw-in"></label>
+      <label class="setl">${ico('speaker')}<span>KI-Stimme (natürlich, braucht Netz)<br><span class="sm muted">${Nav.aiStatus() === false ? 'Noch nicht eingerichtet, es spricht die iPhone-Stimme.' : Nav.aiStatus() ? 'Aktiv. Ohne Netz spricht die iPhone-Stimme.' : 'Wird beim ersten Sprechen geprüft.'}</span></span><input type="checkbox" id="setAi" ${localStorage.getItem('skinavi.ai') === '0' ? '' : 'checked'} class="sw-in"></label>
       <div class="setl col"><span>Stimme</span>
         <select id="setVoice"><option value="">Automatisch – beste Stimme${cur && !want ? ` (${esc(cur.name)})` : ''}</option>
           ${de.length ? `<optgroup label="${I18N.LANGS[I18N.lang].name}">${de.map(opt).join('')}</optgroup>` : ''}
@@ -532,7 +533,8 @@ function showSettings() {
   $('setLang').onchange = e => { I18N.set(e.target.value); localStorage.removeItem('skinavi.voice'); Nav.resetVoice(); showSettings(); };
   $('setRate').oninput = e => { localStorage.setItem('skinavi.rate', e.target.value); $('setRateV').textContent = (+e.target.value).toFixed(2).replace('.', ',') + '×'; };
   $('setOn').onchange = e => Nav.setMuted(!e.target.checked);
-  $('setTest').onclick = () => Nav.test();
+  $('setAi').onchange = e => localStorage.setItem('skinavi.ai', e.target.checked ? '1' : '0');
+  $('setTest').onclick = () => { Nav.unlock(); Nav.test(); setTimeout(() => { if ($('setAi')) showSettings(); }, 4000); };
 }
 $('btnSettings').onclick = showSettings;
 $('toSlope').onclick = goToSlope;
@@ -918,8 +920,8 @@ function renderRoute(fit) {
     <ul class="steps">${steps}</ul>`);
   // erst starten, wenn die echten Gehwege da sind (max. 4 s warten), sonst Luftlinie durch Häuser
   const ready = () => Promise.race([state.footP || Promise.resolve(), new Promise(r => setTimeout(r, 4000))]);
-  $('aGo').onclick = async () => { await ready(); Nav.start(alts[state.sel].route, false); };
-  $('aSim').onclick = async () => { await ready(); Nav.start(alts[state.sel].route, true); };
+  $('aGo').onclick = async () => { Nav.unlock(); await ready(); Nav.start(alts[state.sel].route, false); };
+  $('aSim').onclick = async () => { Nav.unlock(); await ready(); Nav.start(alts[state.sel].route, true); };
   document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
     state.sel = +b.dataset.i; localStorage.setItem('skinavi.opt', alts[state.sel].id); renderRoute(false);
   });

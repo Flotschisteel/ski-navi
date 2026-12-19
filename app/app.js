@@ -62,10 +62,20 @@ async function loadData() {
   return r.json();
 }
 
+function pisteBadges() {
+  const r = 2, w = 24 * r, h = 18 * r, rad = 6 * r;
+  [0, 1, 2, 3, 4].forEach(d => {
+    if (map.hasImage('pb-' + d)) return;
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d');
+    g.beginPath(); g.roundRect ? g.roundRect(r, r, w - 2 * r, h - 2 * r, rad) : g.rect(r, r, w - 2 * r, h - 2 * r);
+    g.fillStyle = d === 1 ? '#1e6ff0' : COLORS[d]; g.fill(); g.lineWidth = 1.6 * r; g.strokeStyle = '#fff'; g.stroke();
+    map.addImage('pb-' + d, g.getImageData(0, 0, w, h), { pixelRatio: r, stretchX: [[rad + r, w - rad - r]], stretchY: [[rad + r, h - rad - r]], content: [rad, r * 2, w - rad, h - r * 2] });
+  });
+}
 function toGeoJSON(segs) {
   const features = [];
   segs.forEach((s, i) => {
-    const props = { i, kind: s.kind, diff: s.diff ?? -1, name: s.name || '', area: !!s.area };
+    const props = { i, kind: s.kind, diff: s.diff ?? -1, name: s.name || '', ref: s.kind !== 'lift' ? (s.ref || '').split('/')[0] : '', area: !!s.area };
     // Pistenflächen als Fläche, alles andere als Linie
     features.push({ type: 'Feature', id: i, properties: props, geometry: s.area ? { type: 'Polygon', coordinates: [s.coords] } : { type: 'LineString', coordinates: s.coords } });
     if (s.kind === 'lift') {
@@ -118,8 +128,15 @@ map.on('load', async () => {
   map.addLayer({ id: 'lift-names', type: 'symbol', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'], minzoom: 12.5,
     layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 11, 16, 13.5], 'text-font': FONT.b, 'text-letter-spacing': 0.02 },
     paint: { 'text-color': '#1f2a33', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
-  map.addLayer({ id: 'piste-names', type: 'symbol', source: 'ski', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'name'], '']], minzoom: 14,
-    layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': FONT.b },
+  // Pistennummer wie auf dem Pistenplan: farbiges Schild direkt auf der Linie, Name erst ganz nah
+  pisteBadges();
+  map.addLayer({ id: 'piste-refs', type: 'symbol', source: 'ski', filter: ['all', ['!=', ['get', 'kind'], 'lift'], ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'ref'], '']], minzoom: 12.3,
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': ['interpolate', ['linear'], ['zoom'], 12.3, 260, 16, 420], 'text-field': ['get', 'ref'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12.3, 10.5, 16, 13], 'text-font': FONT.b,
+      'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport', 'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport',
+      'icon-image': ['concat', 'pb-', ['to-string', ['get', 'diff']]], 'icon-text-fit': 'both', 'icon-text-fit-padding': [2, 5, 2, 5], 'text-padding': 6, 'symbol-sort-key': ['-', 0, ['get', 'diff']] },
+    paint: { 'text-color': ['case', ['==', ['get', 'diff'], 4], '#1f2a33', '#ffffff'] } });
+  map.addLayer({ id: 'piste-names', type: 'symbol', source: 'ski', filter: ['all', ['==', ['get', 'kind'], 'piste'], ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'name'], '']], minzoom: 15,
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': 500, 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': FONT.b, 'text-offset': [0, 1.1] },
     paint: { 'text-color': pisteColor, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
 
   map.addSource('alts', { type: 'geojson', data: EMPTY });
@@ -129,6 +146,10 @@ map.on('load', async () => {
   map.addLayer({ id: 'route-walk', type: 'line', source: 'route', filter: ['==', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8], 'line-dasharray': [0, 1.7] } });
   map.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 14], 'line-opacity': ['case', ['get', 'lift'], 0.22, 1] } });
   map.addLayer({ id: 'route', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7], 'line-opacity': ['case', ['get', 'lift'], 0, 1] } });
+  map.addLayer({ id: 'route-refs', type: 'symbol', source: 'route', filter: ['all', ['has', 'ref'], ['!=', ['get', 'ref'], '']],
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': 300, 'text-field': ['get', 'ref'], 'text-size': 13, 'text-font': FONT.b, 'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport',
+      'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport', 'icon-image': ['concat', 'pb-', ['to-string', ['get', 'diff']]], 'icon-text-fit': 'both', 'icon-text-fit-padding': [3, 6, 3, 6], 'icon-allow-overlap': false },
+    paint: { 'text-color': ['case', ['==', ['get', 'diff'], 4], '#1f2a33', '#ffffff'] } });
 
   const bb = new maplibregl.LngLatBounds();
   segs.forEach(s => { if (s.kind === 'lift') s.coords.forEach(c => bb.extend(c)); });
@@ -139,7 +160,7 @@ map.on('load', async () => {
   // Beschriftungen (Orte, Gipfel) über Pisten und Lifte legen
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 6000);
-  startGps();
+  geoInit();
   SkiTerrain.loadAvalanche().then(ok => {
     if (!ok) return;
     updateAvBtn();
@@ -341,7 +362,9 @@ function setMarker(name, c) {
 // ---------- GPS ----------
 let meMarker = null, gpsWatch = null, meHeading = null;
 const GPS_ERR = {
-  1: 'Standort blockiert. iPhone: Einstellungen › Datenschutz › Ortungsdienste › Safari-Websites › „Beim Verwenden“, dann Seite neu laden.',
+  1: (navigator.standalone || matchMedia('(display-mode: standalone)').matches)
+    ? 'Standort blockiert. iPhone: Einstellungen › Datenschutz & Sicherheit › Ortungsdienste › an, und „Safari-Websites“ › „Beim Verwenden“. Dann die App ganz schließen, neu öffnen und auf ◎ tippen, „Erlauben“ wählen.'
+    : 'Standort blockiert. iPhone: Einstellungen › Datenschutz & Sicherheit › Ortungsdienste › Safari-Websites › „Beim Verwenden“, dann Seite neu laden.',
   2: 'Kein GPS-Signal. Kurz ins Freie gehen und nochmal tippen.',
   3: 'Standort braucht zu lange. Nochmal auf ◎ tippen.'
 };
@@ -366,6 +389,19 @@ function onGpsErr(err) {
   wantCenter = false;
 }
 let wantCenter = false;
+// Standort beim Öffnen nur automatisch holen, wenn er schon erlaubt ist. Sonst fragt das iPhone
+// (v. a. als App am Homebildschirm, die eine eigene Erlaubnis hat) ohne Tippen oft gar nicht
+// oder lehnt still ab → dann deutlich auf ◎ hinweisen; ein Tipp darauf fragt sauber nach.
+function geoInit() {
+  const hint = () => { $('btnLocate').classList.add('pulse'); toast('Tippe auf ◎ und erlaube den Standort.'); };
+  if (!navigator.permissions || !navigator.permissions.query) { startGps(); return; }
+  navigator.permissions.query({ name: 'geolocation' }).then(st => {
+    if (st.state === 'granted') startGps();
+    else if (st.state === 'denied') toast(GPS_ERR[1]);
+    else hint();
+    st.onchange = () => { if (st.state === 'granted') { $('btnLocate').classList.remove('pulse'); startGps(); } };
+  }).catch(() => startGps());
+}
 function startGps() {
   if (!navigator.geolocation) { toast('Dieses Gerät liefert keinen Standort'); return; }
   if (!window.isSecureContext) { toast('Standort geht nur über https'); return; }
@@ -407,6 +443,7 @@ function centerOnMe() {
   }
 }
 $('btnLocate').onclick = () => {
+  $('btnLocate').classList.remove('pulse');
   startCompass();
   // Auf iOS Abfrage direkt aus dem Tippen heraus starten (sonst kommt die Freigabe-Frage nicht)
   if (!me) {
@@ -862,7 +899,7 @@ function walkRoute(a, b) {
 }
 function routeFeatures(edges) {
   return { type: 'FeatureCollection', features: edges.map(e => ({ type: 'Feature',
-    properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', color: e.kind === 'lift' ? '#ffffff' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
+    properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', ref: e.seg != null && e.kind !== 'lift' && G.segs[e.seg] ? (G.segs[e.seg].ref || '').split('/')[0] : '', diff: e.diff ?? 1, color: e.kind === 'lift' ? '#ffffff' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
     geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) };
 }
 // Live-Liftstatus gibt es nur auf der offiziellen Seite (kein offener Datenfeed) → verlinken
@@ -909,7 +946,7 @@ function renderRoute(fit) {
     const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : `d${s.diff ?? 1}`;
     const ic = ico(s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : 'ski');
     const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Skiroute: markiert und gesichert, nicht präpariert · steilste Stelle ${s.risk.slope}° · Lawinenstufe ${s.risk.level}</div>` : '';
-    return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div>${rw}</span></li>`;
+    return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}${s.sub ? ` <span class="pname notranslate">${esc(s.sub)}</span>` : ''}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div>${rw}</span></li>`;
   }).join('');
   const hard = cur.hardest >= 0 ? `<span class="sw d${cur.hardest}"></span>max. ${DIFF_TXT[cur.hardest]}` : '';
   sheet(`<div class="summary"><span class="big">${fmtMin(r.time)}</span><span class="small">${lenTxt}${cur.lifts ? ' · ' + liftTxt(cur.lifts) : ''}</span></div>
@@ -1009,7 +1046,7 @@ function featureAt(pt) {
 function placeFromFeature(f, lngLat) {
   if (f.layer && f.layer.id === 'poi') return SkiPOI.place(f.properties.i);
   const s = G.segs[f.properties.i];
-  const name = s.name || (s.kind === 'lift' ? SkiGraph.LIFT_NAMES[s.liftType] : 'Piste ohne Namen');
+  const name = s.kind === 'lift' ? (s.name || SkiGraph.LIFT_NAMES[s.liftType]) : (s.ref || s.name ? SkiGraph.pisteTitle(s) + (SkiGraph.pisteSub(s) ? ' · ' + SkiGraph.pisteSub(s) : '') : 'Piste ohne Namen');
   const sub = s.kind === 'lift' ? (SkiGraph.LIFT_NAMES[s.liftType] || 'Lift') : `Piste · ${DIFF_TXT[s.diff]}`;
   const coord = s.kind === 'lift' ? s.coords[0] : [lngLat.lng, lngLat.lat];
   return { name, sub: s.kind === 'lift' ? sub + ' · Talstation' : sub, icon: s.kind === 'lift' ? '🚡' : '⛷️', coord, seg: s };

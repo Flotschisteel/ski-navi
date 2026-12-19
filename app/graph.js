@@ -39,6 +39,25 @@
     return null;
   }
 
+  function refOf(tags) {
+    const r = tags && (tags['piste:ref'] || tags.ref);
+    if (!r) return '';
+    return [...new Set(String(r).split(/[,;]/).map(x => x.trim()).filter(Boolean))].join('/');
+  }
+  // Anzeigename einer Piste: Nummer zuerst (wie auf dem Pistenplan), Name nur als Zusatz
+  function pisteTitle(s) {
+    if (!s) return 'Piste';
+    if (s.kind === 'connection') return s.ref ? `Verbindungsweg ${s.ref}` : (s.name ? `Verbindungsweg ${s.name}` : 'Verbindungsweg');
+    const sk = s.diff === 4 || /skiroute/i.test(s.name || '');
+    if (s.ref) return `${sk ? 'Skiroute' : 'Piste'} ${s.ref}`;
+    return s.name ? (sk && /skiroute/i.test(s.name) ? s.name : `Piste ${s.name}`) : (sk ? 'Skiroute' : 'Piste');
+  }
+  // Name ohne Nummer/„Skiroute“-Vorsatz, nur wenn er etwas Neues sagt
+  function pisteSub(s) {
+    if (!s || !s.ref || !s.name) return '';
+    const n = s.name.replace(/^skiroute\s*/i, '').replace(new RegExp('^' + s.ref + '\\b\\s*[-–:]?\\s*'), '').replace(/^[-–:]\s*/, '').trim();
+    return n && n !== s.ref ? n : '';
+  }
   function nameOf(tags) {
     if (!tags) return '';
     return tags['piste:name'] || tags.name || tags['piste:ref'] || tags.ref || '';
@@ -96,7 +115,7 @@
       if (d == null) d = pt === 'connection' ? 1 : 2;
       segs.push({
         kind: pt === 'connection' ? 'connection' : 'piste',
-        id: w.id, name: nameOf(tags), diff: d, coords, eles, nodes, area,
+        id: w.id, name: nameOf(tags), ref: refOf(tags), diff: d, coords, eles, nodes, area,
         oneway: !(area || tags['piste:oneway'] === 'no'), tags
       });
     }
@@ -253,15 +272,14 @@
       const e = es[ei];
       const s = e.seg != null ? g.segs[e.seg] : null;
       const kind = e.kind;
-      const key = kind + ':' + (s ? (s.name || s.id) : '') + (e.down ? ':down' : '');
+      const key = kind + ':' + (s ? (s.kind === 'lift' ? (s.name || s.id) : (s.ref || s.name || s.id)) : '') + (e.down ? ':down' : '');
       const last = steps[steps.length - 1];
       if (last && last.key === key) { last.len += e.len; last.time += e.cost; continue; }
       let label;
       if (kind === 'lift') label = (LIFT_NAMES[s.liftType] || 'Lift') + (s.name ? ' ' + s.name : '') + (e.down ? ' (Talfahrt)' : '');
       else if (kind === 'walk') label = 'Schieben/Gehen';
-      else if (kind === 'connection') label = 'Verbindungsweg' + (s.name ? ' ' + s.name : '');
-      else label = 'Piste' + (s.name ? ' ' + s.name : '');
-      steps.push({ key, kind, label, name: s ? s.name : '', liftType: s ? s.liftType : null, down: !!e.down, diff: kind === 'piste' ? s.diff : null, len: e.len, time: e.cost, segId: s ? s.id : null, e0: ei });
+      else label = pisteTitle(s);
+      steps.push({ key, kind, label, name: s ? s.name : '', ref: s && kind !== 'lift' ? s.ref || '' : '', sub: s && kind !== 'lift' ? pisteSub(s) : '', liftType: s ? s.liftType : null, down: !!e.down, diff: kind === 'piste' ? s.diff : null, len: e.len, time: e.cost, segId: s ? s.id : null, e0: ei });
     }
     // Aufräumen wie bei einer Navi-Ansage: Mini-Stücke in Nachbarn aufgehen lassen
     const out = [];
@@ -269,9 +287,9 @@
       const prev = out[out.length - 1];
       const tiny = (st.kind === 'walk' && st.len < 40) || ((st.kind === 'piste' || st.kind === 'connection') && st.len < 80);
       if (tiny && prev && prev.kind !== 'lift') { prev.len += st.len; prev.time += st.time; continue; }
-      if (prev && prev.kind !== 'lift' && st.kind !== 'lift' && (prev.label === st.label || prev.label === 'Piste' || (prev.kind === 'walk' && prev.len < 40))) {
+      if (prev && prev.kind !== 'lift' && st.kind !== 'lift' && (prev.label === st.label || /^(Piste|Skiroute|Verbindungsweg)$/.test(prev.label) || (prev.kind === 'walk' && prev.len < 40))) {
         // gleiche Piste mehrfach hintereinander oder namenloses Stück: zusammenfassen, Name des benannten Teils behalten
-        if (prev.label === 'Piste' || prev.kind === 'walk') { prev.label = st.label; prev.kind = st.kind; prev.key = st.key; prev.name = st.name; }
+        if (/^(Piste|Skiroute|Verbindungsweg)$/.test(prev.label) || prev.kind === 'walk') { prev.label = st.label; prev.kind = st.kind; prev.key = st.key; prev.name = st.name; prev.ref = st.ref; prev.sub = st.sub; }
         prev.len += st.len; prev.time += st.time;
         if (st.diff != null) prev.diff = Math.max(prev.diff ?? 0, st.diff);
         continue;
@@ -378,6 +396,6 @@
     return out;
   }
 
-  const api = { extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };
+  const api = { pisteTitle, pisteSub, extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };
   if (typeof module !== 'undefined') module.exports = api; else root.SkiGraph = api;
 })(this);

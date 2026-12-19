@@ -11,6 +11,10 @@ const I18N = (() => {
   const R = [
     ['★ = Premium-Stimme, klingt am echtesten\\..*Danach erscheint sie hier\\.', '★ = premium voice, sounds most natural. On iPhone: Settings › Accessibility › Spoken Content › Voices › English › e.g. “Serena (Premium)”. It then appears here.', '★ = premium-stem, klinkt het meest echt. Op iPhone: Instellingen › Toegankelijkheid › Gesproken materiaal › Stemmen › Nederlands › bijv. „Xander (Premium)”. Daarna verschijnt hij hier.'],
     // ---------- Navigation: Ansagen & Banner ----------
+    ['Tippe auf ◎ und erlaube den Standort\\.', 'Tap ◎ and allow your location.', 'Tik op ◎ en sta uw locatie toe.'],
+    ['Vorschau-Tempo ', 'Preview speed ', 'Voorbeeldsnelheid '],
+    [' \\(fährt ohne auf die Ansage zu warten\\)', ' (does not wait for announcements)', ' (wacht niet op aankondigingen)'],
+    ['Skiroute (\\d+)', 'Ski route $1', 'Skiroute $1'],
     ['Du hast dein Ziel erreicht\\.', 'You have reached your destination.', 'U hebt uw bestemming bereikt.'],
     ['dein Ziel erreicht', 'your destination', 'uw bestemming'],
     ['Ziel erreicht', 'Arrived', 'Aangekomen'],

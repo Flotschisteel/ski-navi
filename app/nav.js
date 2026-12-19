@@ -62,8 +62,8 @@ const Nav = (() => {
   function target(s) {
     if (s.kind === 'lift') return s.label;
     if (s.kind === 'walk') return s.approach ? s.label : 'zu Fuß weiter';
-    if (s.kind === 'connection') return s.name ? `Verbindungsweg ${s.name}` : 'Verbindungsweg';
-    return (s.name ? `Piste ${s.name}` : 'Piste') + ` (${DIFF_TXT[s.diff ?? 1]})`;
+    if (s.kind === 'connection') return s.label;
+    return /^Skiroute/.test(s.label) ? s.label : `${s.label} (${DIFF_TXT[s.diff ?? 1]})`;
   }
   // Text für Banner (kurz) und Sprache (ganzer Satz)
   function instr(ev) {
@@ -168,7 +168,24 @@ const Nav = (() => {
   }
   // iPhone spielt Ton nur nach einem Tipp: beim Tippen auf Start/Vorschau kurz „stumm“ abspielen
   const SILENT = 'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
-  function unlock() { try { const a = AI.audio; a.src = SILENT; const p = a.play(); if (p) p.catch(() => {}); } catch (e) {} if ('speechSynthesis' in window) { try { speechSynthesis.resume(); } catch (e) {} } }
+  // iPhone: Sprachausgabe muss einmal direkt im Tippen starten, sonst bleibt sie stumm.
+  // Darum bei jedem Start-Tipp sofort eine leise Mini-Ansage + stummer Ton (Audio für KI-Stimme)
+  let unlockBusy = false;
+  function unlock() {
+    if (AI.ok !== false) { try { const a = AI.audio; a.src = SILENT; const p = a.play(); if (p) p.catch(() => {}); } catch (e) {} }
+    if ('speechSynthesis' in window && !muted) {
+      try {
+        if (speechSynthesis.paused) speechSynthesis.resume();
+        if (!speechSynthesis.speaking && !speechSynthesis.pending) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = I18N.speech; unlockBusy = true; u.onend = u.onerror = () => { unlockBusy = false; }; setTimeout(() => { unlockBusy = false; }, 1500); speechSynthesis.speak(u); }
+      } catch (e) {}
+    }
+  }
+  // Ist die KI-Stimme auf dem Server überhaupt eingerichtet? Einmal beim Laden fragen,
+  // damit ohne Schlüssel sofort (und noch im Tippen) die iPhone-Stimme spricht
+  if (localStorage.getItem('skinavi.ai') !== '0' && location.protocol === 'https:') {
+    fetch('/api/tts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"text":""}' })
+      .then(r => { if (r.status !== 400) AI.ok = false; }).catch(() => { AI.ok = false; });
+  } else AI.ok = false;
   function say(t, onEnd) {
     t = I18N.tr(t);
     const tk = talk = { t0: performance.now(), est: estSpeech(t), done: false, len: Math.max(1, t.length), started: false, bnd: null };
@@ -200,7 +217,10 @@ const Nav = (() => {
     setTimeout(() => { if (!tk.started) { tk.started = true; } }, 1500); // falls „Start“ nie gemeldet wird
     u.onend = fin;
     u.onerror = () => setTimeout(fin, Math.max(0, tk.est * 1000 - (performance.now() - tk.t0))); // ohne Stimme: geschätzte Dauer
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    // cancel() direkt vor speak() verschluckt auf dem iPhone manchmal die Ansage → nur wenn nötig
+    if ((speechSynthesis.speaking || speechSynthesis.pending) && !unlockBusy) speechSynthesis.cancel();
+    if (speechSynthesis.paused) speechSynthesis.resume();
+    speechSynthesis.speak(u);
   }
   const speaking = () => !muted && 'speechSynthesis' in window && (speechSynthesis.speaking || speechSynthesis.pending);
   const roundDist = m => m >= 1000 ? (Math.round(m / 100) / 10).toString().replace('.', ',') + ' km' : (m >= 100 ? Math.round(m / 50) * 50 : Math.max(10, Math.round(m / 10) * 10)) + ' m';
@@ -227,7 +247,7 @@ const Nav = (() => {
   }
 
   function start(route, simulate) {
-    R = route; sim = !!simulate; active = true; tracking = true; announced = new Set(); offCount = 0; idx = 0; k = -1; d = 0; arrived = false;
+    R = route; sim = !!simulate; active = true; tracking = true; camLock = 0; camLast = 0; $('nav').classList.toggle('sim', sim); announced = new Set(); offCount = 0; idx = 0; k = -1; d = 0; arrived = false;
     line = []; cum = []; const edgeStart = [];
     route.edges.forEach(e => {
       const c = edgeCoords(e);
@@ -300,22 +320,30 @@ const Nav = (() => {
   // Höchsttempo in der Vorschau (m/s): ist die Ansage kurz, fährt der Punkt gleichmäßig mit diesem Tempo weiter
   // statt zu springen; ist sie lang, wird er langsamer und kommt mit dem letzten Wort an.
   const VMAX = { lift: 220, walk: 80, piste: 110 };
-  function simFrame() {
+  // Vorschau-Tempo (Knopf unten): bei 0,5× und 1× wartet der Punkt auf die Ansage, bei 2× und 4× fährt er durch
+  const SPEEDS = [0.5, 1, 2, 4];
+  let simF = SPEEDS.includes(+localStorage.getItem('skinavi.simSpeed')) ? +localStorage.getItem('skinavi.simSpeed') : 1;
+  const speedTxt = () => (simF === 0.5 ? '0,5' : simF) + '×';
+  function setSimSpeed(f) {
+    simF = f; localStorage.setItem('skinavi.simSpeed', f); $('navSpeed').textContent = speedTxt();
+    if (seg) { seg.vm = (VMAX[seg.s.kind] || VMAX.piste) * simF; seg.tMin = (seg.L - (simD - seg.d0)) / seg.vm; seg.d0 = simD; seg.L = Math.max(0, seg.s.endDist - simD); seg.ts = performance.now(); }
+  }
+  function simFrame(ts) {
     simTimer = null;
     if (!active || !sim || arrived) return;
     const s = steps.find(x => simD >= x.startDist - 0.01 && simD < x.endDist) || steps[steps.length - 1];
     const now = performance.now();
     if (!seg || seg.s !== s) {
-      const L = Math.max(0, s.endDist - simD), vm = VMAX[s.kind] || VMAX.piste;
+      const L = Math.max(0, s.endDist - simD), vm = (VMAX[s.kind] || VMAX.piste) * simF;
       const prev = seg; seg = { s, d0: simD, L, T: talk, t0: now, last: prev ? prev.last : now, tMin: L / vm, go: !!prev, ts: now, v: prev ? Math.min(prev.v, vm) : 0, vm };
     }
     const T = seg.T, dt = Math.min(0.1, (now - seg.last) / 1000); seg.last = now;
     // los geht's, sobald die Stimme spricht (spätestens nach 1,2 s)
-    if (!seg.go && (T.started || T.done || now - seg.t0 > 1200)) { seg.go = true; seg.ts = now; }
+    if (!seg.go && (simF > 1 || T.started || T.done || now - seg.t0 > 1200)) { seg.go = true; seg.ts = now; }
     if (seg.go) {
       const el = (now - seg.ts) / 1000;
       let rest = 0;
-      if (!T.done) { const p = speechProgress(T, now); rest = Math.max(0.2, (1 - p) * (T.bnd ? T.len / Math.max(1, T.bnd.ci / Math.max(0.25, (T.bnd.t - T.t0) / 1000)) : T.est)); }
+      if (!T.done && simF <= 1) { const p = speechProgress(T, now); rest = Math.max(0.2, (1 - p) * (T.bnd ? T.len / Math.max(1, T.bnd.ci / Math.max(0.25, (T.bnd.t - T.t0) / 1000)) : T.est)); }
       const tEnd = Math.max(el + rest, seg.tMin), left = seg.L - (simD - seg.d0);
       let v = left / Math.max(0.05, tEnd - el);
       v = Math.min(v, seg.vm * 1.15);
@@ -324,6 +352,7 @@ const Nav = (() => {
       if (simD >= s.endDist - 0.05) simD = Math.min(total, s.endDist + 0.6);
     }
     update(pointAt(simD));
+    if (tracking) camApply(ts || now);
     if (simD < total) simTimer = requestAnimationFrame(simFrame);
   }
 
@@ -394,8 +423,9 @@ const Nav = (() => {
     }
 
     // Symbol auf der Piste (wie Auto auf der Straße), Blick in Fahrtrichtung
-    const here = pointAt(d), ahead = pointAt(d + 40);
-    const br = SkiGraph.dist(here, ahead) > 3 ? bearing(here, ahead) : lastBearing;
+    const here = pointAt(d), la = sim && seg ? Math.max(45, Math.min(160, seg.v * 0.9)) : 40;
+    const ahead = pointAt(d + la), behind = pointAt(Math.max(0, d - la * 0.4));
+    const br = SkiGraph.dist(behind, ahead) > 3 ? bearing(behind, ahead) : lastBearing;
     lastBearing = br;
     const pos = sim || pr.off <= SNAP_M ? here : p;
     marker.setLngLat(pos);
@@ -443,21 +473,32 @@ const Nav = (() => {
   }
 
   // Weiche Kamerafahrt mit jumpTo pro Frame (easeTo-Ketten frieren die Geländehöhe ein → Kamera im Berg)
-  let camTarget = null, camRaf = null, safe = null, safeT = 0;
+  let camTarget = null, camRaf = null, safe = null, safeT = 0, camLast = 0, camLock = 0;
+  // Kamera wie im Auto-Navi: der Skifahrer bleibt fest an seiner Stelle im Bild, die Karte läuft darunter.
+  // Glättung zeitbasiert (gleich weich bei 30 und 120 Bildern/s); in der Vorschau wird die Kamera im
+  // selben Bild wie der Punkt bewegt → kein Zittern zwischen Punkt und Karte.
+  function camApply(ts) {
+    if (!active || !tracking || !camTarget) return;
+    const dt = camLast ? Math.min(0.1, Math.max(0.001, (ts - camLast) / 1000)) : 0.016; camLast = ts;
+    if (map._elevationFreeze) map._elevationFreeze = false;
+    if (!safe || ts - safeT > 300) { safe = safeView(camTarget); safeT = ts; } else safe = Object.assign({}, safe, { center: camTarget.center, bearing: camTarget.bearing });
+    camLock = Math.min(1, camLock + dt / 1.2);
+    const c = map.getCenter(), t = safe;
+    const kc = sim ? Math.max(1 - Math.exp(-dt * 5), camLock * camLock) : 1 - Math.exp(-dt * 4);
+    const kb = 1 - Math.exp(-dt * 2.2), kz = 1 - Math.exp(-dt * 1.2);
+    const nb = map.getBearing() + angDiff(map.getBearing(), t.bearing) * kb;
+    map.jumpTo({ center: [c.lng + (t.center[0] - c.lng) * kc, c.lat + (t.center[1] - c.lat) * kc], bearing: nb, pitch: map.getPitch() + (t.pitch - map.getPitch()) * kz, zoom: map.getZoom() + (t.zoom - map.getZoom()) * kz });
+    const cone = marker && marker.getElement().querySelector('.cone');
+    if (cone) cone.style.transform = `rotate(${lastBearing - map.getBearing()}deg)`;
+    airOffset();
+  }
   function startCam() {
     if (camRaf) return;
     map.setPadding({ top: Math.round(innerHeight * 0.34), bottom: 40, left: 0, right: 0 });
     const step = (ts) => {
       camRaf = null;
       if (!active || !tracking || !camTarget) return;
-      if (map._elevationFreeze) map._elevationFreeze = false;
-      if (!safe || ts - safeT > 250) { safe = safeView(camTarget); safeT = ts; } else safe = Object.assign({}, safe, { center: camTarget.center, bearing: camTarget.bearing });
-      const c = map.getCenter(), t = safe, f = 0.12;
-      const nb = map.getBearing() + angDiff(map.getBearing(), t.bearing) * f;
-      map.jumpTo({ center: [c.lng + (t.center[0] - c.lng) * f, c.lat + (t.center[1] - c.lat) * f], bearing: nb, pitch: map.getPitch() + (t.pitch - map.getPitch()) * 0.08, zoom: map.getZoom() + (t.zoom - map.getZoom()) * 0.08 });
-      const cone = marker && marker.getElement().querySelector('.cone');
-      if (cone) cone.style.transform = `rotate(${lastBearing - map.getBearing()}deg)`;
-      airOffset();
+      if (!sim || !simTimer) camApply(ts); // Vorschau: simFrame bewegt die Kamera selbst
       camRaf = requestAnimationFrame(step);
     };
     camRaf = requestAnimationFrame(step);
@@ -511,8 +552,10 @@ const Nav = (() => {
   }
 
   $('navExit').onclick = stop;
+  $('navSpeed').textContent = speedTxt();
+  $('navSpeed').onclick = () => { setSimSpeed(SPEEDS[(SPEEDS.indexOf(simF) + 1) % SPEEDS.length]); toast(`Vorschau-Tempo ${speedTxt()}${simF > 1 ? ' (fährt ohne auf die Ansage zu warten)' : ''}`); };
   $('navMute').onclick = () => { muted = !muted; localStorage.setItem('skinavi.mute', muted ? '1' : '0'); $('navMute').textContent = muted ? '🔇' : '🔊'; if (muted) speechSynthesis.cancel(); };
-  $('navRecenter').onclick = () => { tracking = true; $('navRecenter').classList.add('hidden'); if (lastPos) update(lastPos); startCam(); };
+  $('navRecenter').onclick = () => { tracking = true; camLock = 0; $('navRecenter').classList.add('hidden'); if (lastPos) update(lastPos); startCam(); };
   map.on('dragstart', () => { if (active) { tracking = false; $('navRecenter').classList.remove('hidden'); } });
   document.addEventListener('visibilitychange', () => { if (active && document.visibilityState === 'visible' && 'wakeLock' in navigator) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {}); });
 

@@ -22,15 +22,18 @@
     const items = [];
     const seenPiste = new Map();
     for (const s of G.segs) {
-      if (!s.name) continue;
+      if (!s.name && !(s.kind === 'piste' && s.ref)) continue;
       if (s.kind === 'lift') {
         const type = G.LIFT_NAMES ? G.LIFT_NAMES[s.liftType] : 'Lift';
         items.push({ name: s.name, sub: (type || 'Lift') + ' · Talstation', icon: '🚡', coord: s.coords[0], kind: 'lift', seg: s });
         items.push({ name: s.name + ' Bergstation', sub: (type || 'Lift') + ' · Bergstation', icon: '🚡', coord: s.coords[s.coords.length - 1], kind: 'lift', seg: s });
       } else if (s.kind === 'piste' && !s.area) {
-        const k = norm(s.name).replace(/[^a-z0-9]+/g, '') + '|' + s.diff;
+        const k = (s.ref || norm(s.name).replace(/[^a-z0-9]+/g, '')) + '|' + s.diff;
         if (seenPiste.has(k)) continue; // gleiche Piste in mehreren Stücken: Anfang des ersten Stücks
-        const it = { name: s.name, sub: 'Piste · ' + DIFF_TXT[s.diff], icon: '⛷️', coord: s.coords[0], kind: 'piste', diff: s.diff, seg: s };
+        // Nummer zuerst (wie Pistenplan), Name dahinter; Suche nach „53“ oder „Seichböden“ findet beide
+        const sub = root.SkiGraph ? root.SkiGraph.pisteSub(s) : '';
+        const title = root.SkiGraph ? root.SkiGraph.pisteTitle(s) : s.name;
+        const it = { name: title + (sub ? ' · ' + sub : ''), sub: (/^Skiroute/.test(title) ? 'Skiroute' : 'Piste · ' + DIFF_TXT[s.diff]), icon: '⛷️', coord: s.coords[0], kind: 'piste', diff: s.diff, seg: s };
         seenPiste.set(k, it); items.push(it);
       }
     }

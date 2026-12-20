@@ -1096,28 +1096,39 @@ function computeRoute() {
   const altsNow = state.alts;
   if (!state.to.station) Promise.all([BUS.load(), SkiTerrain.load().catch(() => {})]).then(() => {
     if (state.alts !== altsNow || state.mode !== 'dir' || Nav.active) return;
-    const x = busAlt(a, b, nb);
-    if (!x) return;
-    // immer als Möglichkeit zeigen (wie Google Maps), nur reine Hopser (unter 3 min Busfahrt) nicht
-    const ride = x.bus.legs.filter(l => l.type === 'bus').reduce((t, l) => t + (l.arr - l.dep), 0);
-    if (ride < 180000) return;
+    // Bus + zu Fuß, und (wenn die Lifte noch fahren und es schneller ist) Bus + Lift/Abfahrt als zweite Variante
+    const xs = [busAlt(a, b, nb, false)];
+    const xk = busAlt(a, b, nb, true);
     const bo = Math.min(...altsNow.map(o => o.route.time));
-    // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal) weglassen; reine Tal-Busfahrt (Ort → Ort) aber immer zeigen wie Google Maps
-    if (isFinite(bo) && !x.valley && !liftsClosed() && x.route.time > 2 * bo && x.route.time > bo + 900) return;
-    const bestOther = Math.min(...altsNow.map(o => o.route.time));
+    // Bus + Ski nur, wenn schneller als reiner Bus UND als die reinen Ski-Routen (sonst Umweg über halbes Skigebiet);
+    // ist der reine Bus unmöglich (Ziel am Berg), reicht „nicht unsinnig langsam“
+    // Vergleich ohne die Wartezeit auf den ersten Bus (abends zählt die Fahrt morgen früh, nicht die Nacht)
+    const act = x => x.route.time - Math.max(0, (x.bus.dep - Date.now()) / 1000 - (x.route.edges.findIndex(e => e.kind === 'bus') > 0 ? x.route.edges.slice(0, x.route.edges.findIndex(e => e.kind === 'bus')).reduce((t, e) => t + e.cost, 0) : 0));
+    if (xk && xk.skiEnd && !(act(xk) > bo) && (!xs[0] || act(xk) < act(xs[0]) - 60)) xs.push(xk);
+    const add = xs.filter(x => {
+      if (!x) return false;
+      // nur reine Hopser (unter 3 min Busfahrt) nicht
+      const ride = x.bus.legs.filter(l => l.type === 'bus').reduce((t, l) => t + (l.arr - l.dep), 0);
+      if (ride < 180000) return false;
+      // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal) weglassen; Tal-Busfahrt (Ort → Ort) und abends aber immer zeigen wie Google Maps
+      return !(isFinite(bo) && !x.valley && !liftsClosed() && x.route.time > 2 * bo && x.route.time > bo + 900);
+    });
+    if (!add.length) return;
+    const bestOther = bo;
     const selObj = altsNow[state.sel];
-    altsNow.push(x);
-    // höchstens 5 Vorschläge, schnellste zuerst; der Bus bleibt drin (langsamste Ski-Variante fliegt raus)
+    add.forEach(x => altsNow.push(x));
+    // höchstens 5 Vorschläge, schnellste zuerst; Busse bleiben drin (langsamste Ski-Variante fliegt raus)
     altsNow.sort((p, q) => p.route.time - q.route.time);
-    while (altsNow.length > 5) { const k = altsNow.map((o, i) => [o, i]).reverse().find(([o]) => o !== x && o !== selObj); if (!k) break; altsNow.splice(k[1], 1); }
+    while (altsNow.length > 5) { const k = altsNow.map((o, i) => [o, i]).reverse().find(([o]) => !add.includes(o) && o !== selObj); if (!k) break; altsNow.splice(k[1], 1); }
     // Bus immer zuerst in der Liste (wie der ÖV-Reiter bei Google Maps)
-    altsNow.splice(altsNow.indexOf(x), 1); altsNow.unshift(x);
+    add.slice().reverse().forEach(x => { altsNow.splice(altsNow.indexOf(x), 1); altsNow.unshift(x); });
     markClosed(altsNow);
     // Lifte zu: gleich den Bus vorwählen
     state.sel = selObj && selObj.closed ? 0 : Math.max(0, altsNow.indexOf(selObj));
-    if (x.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); x.fastest = true; }
+    const fx = add.reduce((m, x) => x.route.time < m.route.time ? x : m);
+    if (fx.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); fx.fastest = true; }
     renderRoute(false);
-    footPaths([x], a).then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
+    footPaths(add, a).then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
   }).catch(() => {});
   state.footP = footPaths(altsNow, a);
   state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
@@ -1251,6 +1262,7 @@ function liftStatusUrl(c) {
   return `https://www.skiarlberg.at/en/${reg}/live-info/cable-cars-lifts`;
 }
 // Lifte fahren grob 8:30–16:15 (kein offener Live-Feed). Route mit Lift, die nicht in die Betriebszeit passt = „Lifte zu“
+function liftsOpenAt(ms, sec) { const d = new Date(ms), h = d.getHours() + d.getMinutes() / 60; return isFinite(sec) && h >= 8.5 && h + sec / 3600 <= 16.25; }
 function liftsClosed(sec) { const n = new Date(), h = n.getHours() + n.getMinutes() / 60; return h < 8.5 || h + (sec || 0) / 3600 > 16.25; }
 function markClosed(alts) { alts.forEach(a => { a.closed = a.lifts > 0 && liftsClosed(liftSecBefore(a.route)); }); }
 // Zeit bis zum letzten Lift der Route (danach nur noch Abfahrt/Fußweg/Bus)
@@ -1280,12 +1292,12 @@ function renderRoute(fit) {
   const cur = alts[state.sel];
   highlightLifts(cur.route);
   // Alle anderen Routen grau mit Fahrzeit-Schild, antippen wählt sie (wie bei Google Maps)
-  map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.map((a, i) => i === state.sel ? null : ({ type: 'Feature', properties: { i, t: fmtMin(a.route.time) + (a.fastest ? ' ⚡' : '') }, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })).filter(Boolean) });
+  map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.map((a, i) => i === state.sel ? null : ({ type: 'Feature', properties: { i, t: altTime(a) + (a.fastest && !a.closed ? ' ⚡' : '') }, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })).filter(Boolean) });
   map.getSource('route').setData(routeFeatures(cur.route.edges));
 
   const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}${a.closed ? ' closed' : ''}" data-i="${i}">
-      <div class="time">${fmtMin(a.route.time)}</div>
-      <div class="lbl">${a.fastest ? '<b class="fastb">⚡ Schnellste</b> ' : ''}${esc(a.labels.length >= 3 ? 'Beste Route' : a.labels.join(' · '))}</div>
+      <div class="time">${altTime(a)}</div>
+      <div class="lbl">${a.fastest && !a.closed ? '<b class="fastb">⚡ Schnellste</b> ' : ''}${esc(a.labels.length >= 3 ? 'Beste Route' : a.labels.join(' · '))}</div>
       ${a.closed ? '<div class="closedb">Lifte zu</div>' : ''}<div class="meta">${a.bus ? `${ico('bus')} ab ${hhmm(a.bus.dep)} · ` : ''}${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]} · ` : ''}${liftTxt(a.lifts)}</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
   const r = cur.route;
   const len = r.edges.filter(e => e.kind !== 'lift' && e.kind !== 'walk' && e.kind !== 'bus').reduce((s, e) => s + e.len, 0);
@@ -1299,8 +1311,9 @@ function renderRoute(fit) {
     return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}${s.sub ? ` <span class="pname notranslate">${esc(s.sub)}</span>` : ''}</div><div class="sm">${s.kind === 'bus' ? esc(s.info) : `${fmtLen(s.len)} · ${fmtMin(s.time)}`}</div>${rw}</span></li>`;
   }).join('');
   const hard = cur.hardest >= 0 ? `<span class="sw d${cur.hardest}"></span>max. ${DIFF_TXT[cur.hardest]}` : '';
-  sheet(`<div class="summary"><span class="big">${fmtMin(r.time)}</span><span class="small">${lenTxt}${cur.lifts ? ' · ' + liftTxt(cur.lifts) : ''}</span></div>
-    <div class="subsum">${hard}${hard ? ' · ' : ''}Ankunft ca. ${arrival(r.time)}</div>
+  const late = lateBus(cur);
+  sheet(`<div class="summary"><span class="big">${late ? 'an ' + arrival(r.time) : fmtMin(r.time)}</span><span class="small">${lenTxt}${cur.lifts ? ' · ' + liftTxt(cur.lifts) : ''}</span></div>
+    <div class="subsum">${hard}${hard ? ' · ' : ''}${late ? `Abfahrt ${new Date(cur.bus.dep).toDateString() !== new Date().toDateString() ? 'morgen ' : ''}${hhmm(cur.bus.dep)}` : `Ankunft ca. ${arrival(r.time)}`}</div>
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
     ${cur.bus ? busHint(cur) : liftHint(r)}
@@ -1310,7 +1323,7 @@ function renderRoute(fit) {
   $('aGo').onclick = async () => { Nav.unlock(); await ready(); Nav.start(alts[state.sel].route, false); };
   $('aSim').onclick = async () => { Nav.unlock(); await ready(); Nav.start(alts[state.sel].route, true); };
   document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
-    state.sel = +b.dataset.i; if (alts[state.sel].id !== 'bus') localStorage.setItem('skinavi.opt', alts[state.sel].id); renderRoute(false);
+    state.sel = +b.dataset.i; if (!alts[state.sel].bus) localStorage.setItem('skinavi.opt', alts[state.sel].id); renderRoute(false);
   });
   if (fit) {
     const bb = new maplibregl.LngLatBounds(); routeLine(r).forEach(c => bb.extend(c));
@@ -1373,12 +1386,19 @@ function busDepartures(p) {
   clearTimeout(busDepartures.t);
   busDepartures.t = setTimeout(() => { if (state.place === p) busDepartures(p); }, 60000);
 }
+// Bus erst später (> 90 min): statt „10 h 15 min“ wie Google Abfahrt–Ankunft zeigen
+function lateBus(a) { return a && a.bus && a.bus.dep - Date.now() > 90 * 60000; }
+function altTime(a) { return lateBus(a) ? `${hhmm(a.bus.dep)}–${arrival(a.route.time)}` : fmtMin(a.route.time); }
 function busHint(alt) {
   const w = Math.round((alt.bus.dep - Date.now()) / 60000);
-  return `<div class="lifthint ${w < 5 ? 'warn' : ''}">${ico('bus')}<span>Bus fährt ${w <= 0 ? 'jetzt' : `in ${w} min`} (${hhmm(alt.bus.dep)}) ab ${esc(BUS.name(alt.bus.legs.find(l => l.type === 'bus').fromStop))}.</span></div>`;
+  const day = new Date(alt.bus.dep).toDateString() === new Date().toDateString() ? '' : new Date(alt.bus.dep).toDateString() === new Date(Date.now() + 864e5).toDateString() ? 'morgen ' : new Date(alt.bus.dep).toLocaleDateString('de-AT', { weekday: 'long' }) + ' ';
+  const when = w <= 0 ? 'jetzt' : w <= 90 ? `in ${w} min (${hhmm(alt.bus.dep)})` : `${day}um ${hhmm(alt.bus.dep)}`;
+  return `<div class="lifthint ${w < 5 || w > 90 ? 'warn' : ''}">${ico('bus')}<span>${w > 90 ? 'Nächster Bus ' : 'Bus fährt '}${when} ab ${esc(BUS.name(alt.bus.legs.find(l => l.type === 'bus').fromStop))}.</span></div>`;
 }
 // Bus als Routen-Option: Fußweg → Bus (Umsteigen möglich) → zu Fuß oder mit Ski weiter zum Ziel
-function busAlt(a, b, nb) {
+// ski=false: nur Bus + Fußweg (Pisten/Lifte nur, wenn Start am Berg liegt).
+// ski=true: letzter Abschnitt darf mit Lift + Abfahrt gehen, aber nur, wenn die Lifte bei Ankunft am Bus noch fahren.
+function busAlt(a, b, nb, ski) {
   if (SkiGraph.dist(a, b) < 1200) return null;
   const tailNb = nb ? SkiGraph.dist(G.nodes[nb[0]], b) / WALK_MS : 0;
   let toC = null;
@@ -1398,15 +1418,18 @@ function busAlt(a, b, nb) {
   // (sonst z. B. Stuben → Albonabahn → Piste zur Rauz statt Bus ab Stuben, oder Bus nur bis St. Christoph und dann abfahren)
   const valleyFrom = BUS.nearStops(a, 1500).some(([i, m]) => originOk(i, m));
   const valleyTo = BUS.nearStops(b, 2000).some(([i, m]) => walkOk(BUS.coord(i), m));
-  const tail = i => {
+  const tail = (i, at) => {
     const c = BUS.coord(i), m = SkiGraph.dist(c, b);
     const w = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity;
-    if (valleyTo) return w;
+    if (!ski) return w;
     const sk = skiTail(c)[0];
+    if (!liftsOpenAt(at, sk)) return w;
     return sk < w - 180 ? sk : w; // Ski nur, wenn klar schneller als zu Fuß
   };
   // Zubringer: erst mit Lift/Piste ins Tal, dann zu Fuß zur Haltestelle (nur vom Berg aus)
-  let seeds = valleyFrom ? [] : SkiGraph.entrySeeds(G, a, 1500); if (!seeds.length && !valleyFrom) seeds = SkiGraph.entrySeeds(G, a, 4000);
+  // (abends/früh, Lifte zu: kein Zubringer über Lift/Piste)
+  const noPre = valleyFrom || liftsClosed();
+  let seeds = noPre ? [] : SkiGraph.entrySeeds(G, a, 1500); if (!seeds.length && !noPre) seeds = SkiGraph.entrySeeds(G, a, 4000);
   seeds = seeds.map(x => [x[0], x[1]]);
   const pre = [];
   if (seeds.length) {
@@ -1454,7 +1477,7 @@ function busAlt(a, b, nb) {
   });
   // letztes Stück: zu Fuß oder mit Ski
   const c = BUS.coord(j.stop), m = SkiGraph.dist(c, b), walkT = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity;
-  const [skiT, seed] = valleyTo ? [Infinity] : skiTail(c);
+  const [skiT, seed] = ski && liftsOpenAt(j.arrStop, skiTail(c)[0]) ? skiTail(c) : [Infinity];
   if (walkT <= skiT + 180) {
     if (m > 15) { edges.push({ kind: 'walk', approach: true, len: m * 1.3, cost: walkT, coords: [c, b], from: -3, to: -2 }); steps.push({ key: 'walk:goal', kind: 'walk', approach: true, label: `Zu Fuß ${state.to && state.to.name ? 'zu ' + state.to.name : 'zum Ziel'}`, name: '', len: m * 1.3, time: walkT, e0: edges.length - 1 }); }
   } else {
@@ -1472,7 +1495,8 @@ function busAlt(a, b, nb) {
   }
   const time = edges.reduce((x, e) => x + e.cost, 0);
   const lines = [...new Set(j.legs.filter(l => l.type === 'bus').map(l => l.line))];
-  return { id: 'bus', key: 'bus', labels: [`Bus ${lines.join(' + ')}`], maxDiff: 3, hardest, lifts, bus: j, valley: valleyFrom && valleyTo, route: { time, edges, steps, start: -1 } };
+  const skiEnd = ski && lifts > 0 && steps.some(st => st.kind === 'lift' && st.e0 > steps.findIndex(x => x.kind === 'bus'));
+  return { id: ski ? 'busski' : 'bus', key: ski ? 'busski' : 'bus', labels: [`Bus ${lines.join(' + ')}${skiEnd ? ' + Ski' : ''}`], maxDiff: 3, hardest, lifts, bus: j, skiEnd, valley: valleyFrom && valleyTo, route: { time, edges, steps, start: -1 } };
 }
 
 // ---------- Kopfbereich ----------
@@ -1574,7 +1598,7 @@ map.on('click', e => {
   // graue Alternativroute angetippt → diese wählen
   if (state.mode === 'dir' && map.getLayer('alts-hit')) {
     const f = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ['alts-hit'] })[0];
-    if (f && state.alts[f.properties.i]) { state.sel = f.properties.i; if (state.alts[state.sel].id !== 'bus') localStorage.setItem('skinavi.opt', state.alts[state.sel].id); renderRoute(false); return; }
+    if (f && state.alts[f.properties.i]) { state.sel = f.properties.i; if (!state.alts[state.sel].bus) localStorage.setItem('skinavi.opt', state.alts[state.sel].id); renderRoute(false); return; }
   }
   if (suggestOpen && state.mode !== 'pick') { suggestOpen = false; renderSuggest(); q.blur(); return; }
   if (state.pickOnMap) {

@@ -115,10 +115,22 @@ const BUS = (() => {
       if (j.t === 'foot') { legs.unshift({ type: 'walk', from: coord(j.from), to: coord(x), fromStop: j.from, toStop: x, len: j.w * WALK, time: j.w }); x = j.from; continue; }
       const tr = D.trips[j.trip], st = tr[3];
       const s0 = st[j.bi][0];
-      legs.unshift({ type: 'bus', trip: j.trip, line: line(j.trip), head: head(j.trip), from: coord(s0), to: coord(st[j.ai][0]), fromStop: s0, toStop: st[j.ai][0],
+      legs.unshift({ type: 'bus', trip: j.trip, bi: j.bi, ai: j.ai, line: line(j.trip), head: head(j.trip), from: coord(s0), to: coord(st[j.ai][0]), fromStop: s0, toStop: st[j.ai][0],
         dep: base + st[j.bi][1] * 1000, arr: base + st[j.ai][1] * 1000, stops: j.ai - j.bi,
         coords: shapeCoords(tr, j.bi, j.ai) });
       x = s0;
+    }
+    // Umweg vermeiden: fährt ein späterer Bus auch an einer früheren Einstiegs-Haltestelle vorbei, gleich dort einsteigen
+    for (let k = legs.length - 1; k > 0; k--) {
+      const L = legs[k]; if (L.type !== 'bus') continue;
+      const st = D.trips[L.trip][3];
+      for (let jj = 0; jj < k; jj++) {
+        const E = legs[jj]; if (E.type !== 'bus') continue;
+        const x = st.findIndex((y, q) => q > L.bi && q < L.ai && y[0] === E.fromStop && base + y[1] * 1000 >= E.dep);
+        if (x < 0) continue;
+        const nl = Object.assign({}, L, { bi: x, from: coord(E.fromStop), fromStop: E.fromStop, dep: base + st[x][1] * 1000, stops: L.ai - x, coords: shapeCoords(D.trips[L.trip], x, L.ai) });
+        legs.splice(jj, k - jj + 1, nl); k = jj; break;
+      }
     }
     // kurzer Hopser (1 Halt, ≤ 2,5 min) zum Umsteigen: lieber gleich zur Umsteige-Haltestelle gehen, wenn der Anschluss reicht
     const b0 = legs.findIndex(l => l.type === 'bus'), b1 = legs.findIndex((l, i) => i > b0 && l.type === 'bus');

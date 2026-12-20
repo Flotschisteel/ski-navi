@@ -922,11 +922,12 @@ function computeRoute() {
     if (state.alts !== altsNow || state.mode !== 'dir') return;
     const x = busAlt(a, b, nb);
     if (!x) return;
-    // nur anbieten, wenn der Bus wirklich Zeit spart (sonst ist er nur ein Hopser statt ein paar Schritte)
-    const best = Math.min(...altsNow.map(o => o.route.time));
-    if (isFinite(best) && x.route.time > best - Math.max(180, best * 0.1)) return;
+    // immer als Möglichkeit zeigen (wie Google Maps), nur reine Hopser (unter 3 min Busfahrt) nicht
+    const ride = x.bus.legs.filter(l => l.type === 'bus').reduce((t, l) => t + (l.arr - l.dep), 0);
+    if (ride < 180000) return;
+    const bestOther = Math.min(...altsNow.map(o => o.route.time));
     altsNow.push(x);
-    if (x.route.time < Math.min(...altsNow.map(o => o.route.time)) + 1) { altsNow.forEach(o => { o.fastest = false; }); x.fastest = true; }
+    if (x.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); x.fastest = true; }
     if (localStorage.getItem('skinavi.opt') === 'bus') state.sel = altsNow.length - 1;
     renderRoute(false);
     footPaths([x], a).then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });

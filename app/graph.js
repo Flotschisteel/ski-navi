@@ -428,13 +428,13 @@
     if (base) {
       const segLen = r => { const m = new Map(); r.edges.forEach(e => { if (e.seg != null && e.kind !== 'walk') m.set(e.seg, (m.get(e.seg) || 0) + e.len); }); return m; };
       const pen = new Set(segLen(base.route).keys());
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < 4; k++) {
         const r = route(g, from, to, base.maxDiff, { segPen: pen, segPenF: 2.2 });
         if (!r) break;
         const L = segLen(r), tot = [...L.values()].reduce((a, b) => a + b, 0) || 1;
         let shared = 0; for (const [sg, l] of L) if (segLen(base.route).has(sg)) shared += l;
         const key = r.path.join(',');
-        if (shared / tot < 0.7 && r.time <= base.route.time * 1.4 + 240 && !out.some(x => x.key === key)) out.push(meta(r, base, 'other' + k, 'Andere Strecke'));
+        if (shared / tot < 0.7 && r.time <= base.route.time * 1.5 + 300 && !out.some(x => x.key === key)) out.push(meta(r, base, 'other' + k, 'Andere Strecke'));
         L.forEach((_, sg) => pen.add(sg));
       }
     }
@@ -456,7 +456,7 @@
     const fin = res.filter(x => x.hardest < 4 || x.route.time < bestNo * 0.9 - 60);
     // Schnellste (ohne Skirouten) markieren
     let fast = null; fin.forEach(x => { if (x.hardest < 4 && (!fast || x.route.time < fast.route.time)) fast = x; }); if (fast) fast.fastest = true;
-    return fin.sort((a, b) => a.route.time - b.route.time).slice(0, 4);
+    return fin.sort((a, b) => a.route.time - b.route.time).slice(0, 5); // bis zu 5 Vorschläge, schnellste zuerst
   }
 
   const api = { costsFrom, costsTo, pisteTitle, pisteSub, extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };

@@ -630,7 +630,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v47';
+window.SKINAVI_VER = 'v48';
 function showJoin() {
   sheet(`<h2>Hilf mit, SkiNavi besser zu machen</h2>
     <div class="join">
@@ -1016,6 +1016,8 @@ function computeRoute() {
   if (state.to.station) state.alts = [];  // „Zur Piste“: nur der Fußweg zur Talstation
   if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time)))) {
     state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
+    state.alts.sort((p, q) => p.route.time - q.route.time);
+    if (state.alts.length > 5) state.alts.length = 5;
   }
   const altsNow = state.alts;
   if (!state.to.station) Promise.all([BUS.load(), SkiTerrain.load().catch(() => {})]).then(() => {
@@ -1028,7 +1030,12 @@ function computeRoute() {
     const bo = Math.min(...altsNow.map(o => o.route.time));
     if (isFinite(bo) && x.route.time > 2 * bo && x.route.time > bo + 900) return; // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal)
     const bestOther = Math.min(...altsNow.map(o => o.route.time));
+    const selObj = altsNow[state.sel];
     altsNow.push(x);
+    // höchstens 5 Vorschläge, schnellste zuerst; der Bus bleibt drin (langsamste Ski-Variante fliegt raus)
+    altsNow.sort((p, q) => p.route.time - q.route.time);
+    while (altsNow.length > 5) { const k = altsNow.map((o, i) => [o, i]).reverse().find(([o]) => o !== x && o !== selObj); if (!k) break; altsNow.splice(k[1], 1); }
+    state.sel = Math.max(0, altsNow.indexOf(selObj));
     if (x.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); x.fastest = true; }
     renderRoute(false);
     footPaths([x], a).then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });

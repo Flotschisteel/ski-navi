@@ -122,6 +122,9 @@ const SkiTerrain = (() => {
     const cx = canvas.getContext('2d'), out = cx.createImageData(meta.w, meta.h), o = out.data;
     const SL = [[45, [143, 42, 156]], [40, [224, 27, 36]], [35, [240, 138, 36]], [30, [246, 211, 45]]];
     const RC = [null, [249, 168, 37], [239, 108, 0], [198, 40, 40]];
+    // Risiko hängt nur von Region, Höhe, Ausrichtung und Neigung ab → je Kombination einmal rechnen, dann nachschlagen
+    // (vorher ~1 Mio. Einzelrechnungen beim Start: 1 s Standbild am PC, am Handy mehrere Sekunden)
+    const REG = new Map(), memo = new Int8Array(8 * 8 * 256 * 256).fill(-2);
     for (let y = 0; y < meta.h; y++) {
       // geografische Breite/Länge der Zeile/Spalte nur für Risiko nötig
       const my = meta.my0 + (y + 0.5) / meta.h * (meta.my1 - meta.my0);
@@ -133,8 +136,11 @@ const SkiTerrain = (() => {
         if (mode === 'slope') { if (s >= 30) col = SL.find(z => s >= z[0])[1]; }
         else {
           const lon = (meta.mx0 + (x + 0.5) / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180;
-          const rk = risk([lon, lat], { slope: s, asp: Math.round(px[i + 1] / 32) % 8, ele: px[i + 2] * 20 });
-          if (rk && rk.cls > (subtle ? 2 : 0)) { col = RC[rk.cls]; a = 110 + rk.cls * 35; }
+          const reg = regionOf([lon, lat]); let ri = REG.get(reg); if (ri == null) REG.set(reg, ri = REG.size);
+          const asp = Math.round(px[i + 1] / 32) % 8, mk = ((ri * 8 + asp) * 256 + px[i + 2]) * 256 + s;
+          let cls = memo[mk];
+          if (cls === -2) { const rk = risk([lon, lat], { slope: s, asp, ele: px[i + 2] * 20 }); cls = memo[mk] = rk ? rk.cls : -1; }
+          if (cls > (subtle ? 2 : 0)) { col = RC[cls]; a = 110 + cls * 35; }
         }
         if (col) { o[i] = col[0]; o[i + 1] = col[1]; o[i + 2] = col[2]; o[i + 3] = a; }
       }

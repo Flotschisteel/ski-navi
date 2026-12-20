@@ -536,7 +536,7 @@ function choose(it) {
   showPlace(it);
 }
 
-document.querySelectorAll('.chip[data-q]').forEach(ch => { const [e, ...rest] = ch.textContent.trim().split(' '); ch.dataset.label = rest.join(' '); ch.innerHTML = ico(e) + '<span>' + rest.join(' ') + '</span>'; });
+document.querySelectorAll('.chip[data-q]').forEach(ch => { const [e, ...rest] = ch.textContent.trim().split(' '); ch.dataset.label = rest.join(' '); ch.dataset.ic = e; ch.innerHTML = ico(e) + '<span>' + rest.join(' ') + '</span>'; });
 $('btnLocate').innerHTML = ico('locate');
 // „Zur Piste“: schnellster Fußweg vom Standort zur nächsten Talstation
 let pendingSlope = false;
@@ -705,12 +705,69 @@ $('btnLang').onclick = showLang;
 // Sprechtempo ist fest (natürlich klingend); früher gespeicherte Werte zurücksetzen
 localStorage.removeItem('skinavi.rate');
 $('toSlope').onclick = goToSlope;
-document.querySelectorAll('.chip[data-q]').forEach(ch => ch.onclick = async () => {
-  q.value = ch.dataset.label; suggestOpen = true; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
-  remote = []; lastQ = ch.dataset.q; renderSuggest();
-  try { remote = await SkiSearch.searchRemote(ch.dataset.q); lastQ = q.value; remote.forEach(r => r._chip = true); } catch (e) { toast('Suche nicht erreichbar (offline?)'); }
-  renderSuggest();
-});
+// ---------- Auswahlleiste: Kategorien sofort aus den Karten-Daten (offline), sortiert nach Entfernung ----------
+const CHIP_CATS = { hut: ['hut'], food: ['restaurant', 'fast_food', 'cafe'], apres: ['bar', 'pub'], ski_school: ['ski_school'], sports: ['sports'], parking: ['parking'] };
+function setChip(el) { document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', c === el)); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
+function poiFocus(cats) { // Karte: nur diese Kategorie zeigen, auch weiter herausgezoomt
+  if (!map.getLayer('poi')) return;
+  map.setFilter('poi', cats ? ['in', ['get', 'cat'], ['literal', cats]] : ['>=', ['zoom'], ['get', 'z']]);
+  map.setLayerZoomRange('poi', cats ? 10 : 11.5, 24);
+}
+const fmtDist = m => m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 9500 ? 1 : 0).replace('.', ',') + ' km';
+function openNow(h) { // einfache OSM-Öffnungszeiten (Mo-Fr 09:00-18:00; Sa 10:00-12:00 …): true/false, null = unklar
+  if (!h || /PH|SH|week|\[|"|sunrise|sunset/.test(h)) return null;
+  if (h.trim() === '24/7') return true;
+  const D = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'], now = new Date(), wd = D[now.getDay()], hm = now.getHours() * 60 + now.getMinutes();
+  let res = false, any = false;
+  for (const part of h.split(';')) {
+    const m = part.trim().match(/^((?:[A-Z][a-z](?:-[A-Z][a-z])?,?)+)?\s*(off|(?:\d\d:\d\d-\d\d:\d\d,?\s*)+)$/); if (!m) return null;
+    const days = m[1] ? m[1].split(',').some(r => { const [a, b] = r.split('-'); const ia = D.indexOf(a), ib = D.indexOf(b || a), i = D.indexOf(wd); return ia <= ib ? i >= ia && i <= ib : i >= ia || i <= ib; }) : true;
+    if (!days) continue; any = true;
+    if (m[2] === 'off') { res = false; continue; }
+    res = m[2].split(',').some(r => { const [s, e] = r.trim().split('-').map(t => +t.slice(0, 2) * 60 + +t.slice(3)); return e > s ? hm >= s && hm < e : hm >= s || hm < e; });
+  }
+  return any ? res : false;
+}
+async function showCategory(ch, tries = 0) {
+  if (ch.classList.contains('on') && !tries) { goBack(); return; }
+  if (ch.dataset.cat !== 'bus' && !SkiPOI.all().length && tries < 10) { setChip(ch); setTimeout(() => showCategory(ch, tries + 1), 600); return; } // Ortsdaten laden noch
+  const cat = ch.dataset.cat, label = ch.dataset.label;
+  suggestOpen = false; $('suggest').classList.add('hidden'); q.blur();
+  state.mode = 'list'; setChip(ch); $('btnBack').classList.remove('hidden');
+  setMarker('goal', null); setMarker('start', null); clearRoute();
+  const ref = me && meInArea() ? me : map.getCenter().toArray(), fromMe = ref === me;
+  let items = [];
+  if (cat === 'bus') {
+    try { await BUS.load(); busLayer(); } catch (e) { toast('Busdaten nicht erreichbar'); }
+    if (BUS.ready()) items = BUS.stopsGeo().features.map(f => ({ ...busPlace(f.properties.i), d: SkiGraph.dist(ref, f.geometry.coordinates) }));
+  } else {
+    const cats = CHIP_CATS[cat] || [cat];
+    poiFocus(cats);
+    items = SkiPOI.all().map((o, i) => ({ o, i })).filter(x => cats.includes(x.o.cat) && (x.o.n || cat === 'parking'))
+      .map(x => ({ ...SkiPOI.place(x.i), d: SkiGraph.dist(ref, x.o.c), open: openNow(x.o.opening_hours) }));
+  }
+  items.sort((a, b) => a.d - b.d); items = items.slice(0, 40);
+  const draw = extra => {
+    if (state.mode !== 'list' || !ch.classList.contains('on')) return;
+    const all = items.concat(extra || []);
+    sheet(`<h2>${ico(ch.dataset.ic || 'pin')} ${esc(label)}</h2>
+      <div class="sm muted lsub">${fromMe ? 'Nach Entfernung von deinem Standort' : 'Nach Entfernung von der Kartenmitte'} · ${all.length} Treffer</div>
+      <ul class="clist">${all.map((it, k) => `<li data-k="${k}"><span class="ic k-${EMO[it.icon] || 'pin'}">${ico(it.icon)}</span><span class="cl"><div class="t">${esc(it.name)}</div><div class="s">${esc(it.sub || '')}${it.open === true ? ' · <b class="opn">geöffnet</b>' : it.open === false ? ' · <span class="cls">geschlossen</span>' : ''}</div></span><span class="cd">${it.d != null ? fmtDist(it.d) : ''}</span></li>`).join('')}</ul>
+      ${all.length ? '' : '<div class="sm">Hier in der Nähe nichts gefunden.</div>'}`);
+    document.querySelectorAll('.clist li').forEach(li => li.onclick = () => { setChip(null); poiFocus(null); showPlace(all[+li.dataset.k]); });
+    // Karte so zoomen, dass die nächsten Treffer sichtbar sind
+    const near = all.slice(0, 6).map(x => x.coord);
+    if (near.length && !extra) { const b = new maplibregl.LngLatBounds(ref, ref); near.forEach(c => b.extend(c)); map.fitBounds(b, { padding: { top: 140, bottom: Math.round(innerHeight * 0.5), left: 40, right: 60 }, maxZoom: 15.5, duration: 700 }); }
+  };
+  draw();
+  // Ergänzend online (OpenStreetMap-Suche): Treffer, die in den Karten-Daten fehlen
+  if (cat !== 'bus') try {
+    const r = await SkiSearch.searchRemote(ch.dataset.q);
+    const extra = r.filter(x => !items.some(it => SkiGraph.dist(it.coord, x.coord) < 120)).map(x => ({ ...x, d: SkiGraph.dist(ref, x.coord) })).sort((a, b) => a.d - b.d);
+    if (extra.length) { items = items.concat(extra).sort((a, b) => a.d - b.d); draw([]); }
+  } catch (e) {}
+}
+document.querySelectorAll('.chip[data-cat]').forEach(ch => ch.onclick = () => showCategory(ch));
 
 
 // ---------- Events (nur offizielle Quellen, mit Link) ----------
@@ -720,57 +777,74 @@ async function loadEvents() { if (!EVENTS) EVENTS = await (await fetch('data/eve
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 function eventsOn(day) { // alle Termine an einem Tag (YYYY-MM-DD)
   const wd = new Date(day + 'T12:00').getDay();
-  return EVENTS.events.filter(e => (e.d && e.d.includes(day)) || (e.frm && day >= e.frm && day <= e.to && (e.daily || e.weekly === wd)));
+  return EVENTS.events.filter(e => (e.d && e.d.includes(day)) || (e.frm && day >= e.frm && day <= e.to && (e.daily || e.weekly === wd || (e.wd && e.wd.includes(wd)))));
 }
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], MON = ['Jän', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+const EV_TOWNS = ['Alle', 'St. Anton', 'Lech', 'Zürs', 'Klostertal', 'Warth'];
+const isRegular = e => !!(e.frm && e.to && (new Date(e.to) - new Date(e.frm)) / 864e5 >= 13 && (e.daily || e.wd || (e.weekly != null && !e.d))); // laufende Angebote (jede Woche gleich)
+function stillOn(e, now) { // heute schon vorbei? (Ende bekannt: Ende vorbei; nur Beginn: 3 h danach ausblenden)
+  const hm = now.getHours() * 60 + now.getMinutes(), m = (e.time || '').match(/(\d\d):(\d\d)(?:–(\d\d):(\d\d))?/); if (!m) return true;
+  return m[3] ? +m[3] * 60 + +m[4] > hm : +m[1] * 60 + +m[2] + 180 > hm;
+}
+function eventsToday() { if (!EVENTS) return []; const now = new Date(); return eventsOn(ymd(now)).filter(e => stillOn(e, now)); }
+const srcName = u => /instagram\.com/.test(u) ? 'Instagram' : /skiarlberg\.at/.test(u) ? 'Ski Arlberg' : /lechzuers\.com/.test(u) ? 'Lech Zürs Tourismus' : /stantonamarlberg\.com/.test(u) ? 'St. Anton Tourismus' : /alpenregion\.at/.test(u) ? 'Klostertal Tourismus' : /arlbergerbergbahnen/.test(u) ? 'Arlberger Bergbahnen' : 'Quelle';
+let evTown = 'Alle', evShowRegular = false;
 async function showEvents(town) {
   try { await loadEvents(); } catch (e) { toast('Events nicht erreichbar (offline?)'); return; }
-  state.mode = 'events'; $('btnBack').classList.remove('hidden');
-  const towns = ['Alle', 'St. Anton', 'Lech', 'Zürs'], t = town || 'Alle';
-  const days = []; const now = new Date();
-  for (let i = 0; i < 21; i++) { const d = new Date(now); d.setDate(now.getDate() + i); days.push(d); }
-  let html = '', shown = 0, n = 0;
-  for (const d of days) {
-    const k = ymd(d); let list = eventsOn(k).filter(e => t === 'Alle' || e.town === t);
-    // tägliche Dauerangebote nur heute und morgen zeigen, sonst wird die Liste lang
-    if (shown > 1) list = list.filter(e => !e.daily);
-    // heute schon vorbei? (Ende bekannt: Ende vorbei; nur Beginn: 3 h danach ausblenden)
-    if (shown === 0) { const hm = now.getHours() * 60 + now.getMinutes();
-      list = list.filter(e => { const m = (e.time || '').match(/(\d\d):(\d\d)(?:–(\d\d):(\d\d))?/); if (!m) return true;
-        return m[3] ? +m[3] * 60 + +m[4] > hm : +m[1] * 60 + +m[2] + 180 > hm; }); }
-    if (!list.length) { shown++; continue; }
+  if (town) evTown = town;
+  suggestOpen = false; $('suggest').classList.add('hidden');
+  state.mode = 'events'; setChip($('evChip')); poiFocus(null); $('btnBack').classList.remove('hidden');
+  const t = evTown, now = new Date();
+  const inTown = e => t === 'Alle' || e.town === t;
+  const card = e => {
+    const i = EVENTS.events.indexOf(e), im = EVENTS.images && EVENTS.images[e.img];
+    return `<article class="evr">${im ? `<div class="evth" style="background-image:url('${esc(im.u)}')"></div>` : ''}
+      <div class="evbody"><div class="evtop"><span class="evtime notranslate">${e.time ? esc(e.time) : 'ganztags'}</span><span class="evtown">${esc(e.town)}</span></div>
+      <div class="evn notranslate">${esc(loc(e, 't'))}</div>
+      <div class="evp">${ico('pin')} <span class="notranslate">${esc(e.place)}</span></div>${e.info ? `<div class="evi notranslate">${esc(loc(e, 'info'))}</div>` : ''}
+      <div class="eva">${e.c ? `<button class="btn sm primary" data-go="${i}">➜ Hin</button>` : `<button class="btn sm" data-find="${i}">Auf Karte</button>`}<a class="btn sm" href="${esc(e.src)}" target="_blank" rel="noopener">${srcName(e.src)}</a></div>
+      ${im ? `<div class="evcr">Symbolfoto: <a href="${esc(im.page)}" target="_blank" rel="noopener">${esc(im.by)}, ${esc(im.lic)}</a></div>` : ''}</div></article>`;
+  };
+  let html = '', n = 0;
+  for (let k = 0; k < 28; k++) {
+    const d = new Date(now); d.setDate(now.getDate() + k);
+    let list = eventsOn(ymd(d)).filter(inTown).filter(e => !isRegular(e));
+    if (k === 0) list = list.filter(e => stillOn(e, now));
+    if (!list.length) continue;
     list.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
-    const lbl = shown === 0 ? 'Heute' : shown === 1 ? 'Morgen' : WD[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()];
-    html += `<div class="evday">${lbl}${shown > 1 ? '' : ` <span>${WD[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]}</span>`}</div>`;
-    for (const e of list) {
-      const i = EVENTS.events.indexOf(e);
-      const im = EVENTS.images && EVENTS.images[e.img];
-      html += `<article class="evc">${im ? `<div class="evimg" style="background-image:url('${esc(im.u)}')"><span class="evtime">${e.time ? `<span class="notranslate">${esc(e.time)}</span>` : 'ganztags / Zeit s. Quelle'}</span><span class="evtown">${esc(e.town)}</span></div>` : ''}
-        <div class="evbody"><div class="evn notranslate">${esc(loc(e, 't'))}</div>
-        <div class="evp">${ico('pin')} <span class="notranslate">${esc(e.place)}</span></div>${e.info ? `<div class="evi notranslate">${esc(loc(e, 'info'))}</div>` : ''}
-        <div class="eva">${e.c ? `<button class="btn sm primary" data-go="${i}">➜ Hin</button>` : `<button class="btn sm" data-find="${i}">Auf Karte</button>`}<a class="btn sm" href="${esc(e.src)}" target="_blank" rel="noopener">Quelle</a></div>
-        ${im ? `<div class="evcr">Symbolfoto: <a href="${esc(im.page)}" target="_blank" rel="noopener">${esc(im.by)}, ${esc(im.lic)}</a></div>` : ''}</div></article>`;
-      n++;
-    }
-    shown++;
+    const lbl = k === 0 ? 'Heute' : k === 1 ? 'Morgen' : WD[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()];
+    html += `<div class="evday">${lbl}${k > 1 ? '' : ` <span>${WD[d.getDay()]}, ${d.getDate()}. ${MON[d.getMonth()]}</span>`}</div>` + list.map(card).join('');
+    n += list.length;
   }
+  // Regelmäßige Angebote (jede Woche / täglich) gesammelt, damit sie die Tagesliste nicht verstopfen
+  const reg = EVENTS.events.filter(inTown).filter(isRegular).filter(e => e.to >= ymd(now));
+  const when = e => e.daily ? 'täglich' : e.wd ? e.wd.length >= 5 ? 'täglich außer ' + [0, 1, 2, 3, 4, 5, 6].filter(x => !e.wd.includes(x)).map(x => WD[x]).join(' + ') : e.wd.map(x => WD[x]).join(', ') : 'jeden ' + ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][e.weekly];
+  const regHtml = reg.length ? `<button class="evreg" id="evReg">${ico('calendar')}<span><b>Jede Woche</b> · ${reg.length} regelmäßige Angebote</span><span class="gchev">${evShowRegular ? '▾' : '›'}</span></button>
+    ${evShowRegular ? reg.map(e => card({ ...e, time: when(e) + (e.time ? ' · ' + e.time : '') })).join('') : ''}` : '';
   sheet(`<h2>${ico('calendar')} Events am Arlberg</h2>
-    <div class="evtabs">${towns.map(x => `<button class="chip ${x === t ? 'on' : ''}" data-town="${x}">${x}</button>`).join('')}</div>
-    ${n ? html : '<div class="sm">In den nächsten 3 Wochen keine Termine in den offiziellen Kalendern gefunden.</div>'}
+    <div class="evtabs">${EV_TOWNS.map(x => `<button class="chip ${x === t ? 'on' : ''}" data-town="${x}">${x}</button>`).join('')}</div>
+    ${regHtml}
+    ${n ? html : '<div class="sm">In den nächsten 4 Wochen keine weiteren Termine in den offiziellen Kalendern gefunden.</div>'}
     <div class="disc"><span class="notranslate">${esc(loc(EVENTS, 'note'))}</span> Stand ${EVENTS.updated.split('-').reverse().join('.')}.<br>${EVENTS.links.map(l => `<a class="notranslate" href="${esc(loc(l, 'u'))}" target="_blank" rel="noopener">${esc(loc(l, 'n'))}</a>`).join(' · ')}</div>`);
+  if ($('evReg')) $('evReg').onclick = () => { evShowRegular = !evShowRegular; showEvents(); };
   document.querySelectorAll('.evtabs [data-town]').forEach(b => b.onclick = () => showEvents(b.dataset.town));
-  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const e = EVENTS.events[+b.dataset.go]; showPlace({ name: e.place, sub: e.t, coord: e.c, icon: '📅' }); });
+  const tab = document.querySelector('.evtabs .chip.on'); if (tab) tab.scrollIntoView({ inline: 'center', block: 'nearest' });
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const e = EVENTS.events[+b.dataset.go]; setChip(null); showPlace({ name: e.place, sub: e.t, coord: e.c, icon: '📅' }); });
   document.querySelectorAll('[data-find]').forEach(b => b.onclick = async () => {
     const e = EVENTS.events[+b.dataset.find]; toast('Suche ' + e.place + ' …');
-    try { const r = (await SkiSearch.searchRemote(e.place + (e.place.includes(e.town) ? '' : ' ' + e.town)))[0] || (await SkiSearch.searchRemote(e.town === 'St. Anton' ? 'St. Anton am Arlberg' : e.town))[0];
-      if (r) showPlace({ ...r, name: e.place, sub: e.t + (r.name !== e.place ? ' · ungefähr: ' + r.name : '') }); else toast('Ort nicht gefunden');
+    const townQ = { 'St. Anton': 'St. Anton am Arlberg', Klostertal: 'Klösterle', Warth: 'Warth' }[e.town] || e.town;
+    try { const r = (await SkiSearch.searchRemote(e.place + (e.place.includes(e.town) ? '' : ' ' + townQ)))[0] || (await SkiSearch.searchRemote(townQ))[0];
+      if (r) { setChip(null); showPlace({ ...r, name: e.place, sub: e.t + (r.name !== e.place ? ' · ungefähr: ' + r.name : '') }); } else toast('Ort nicht gefunden');
     } catch (x) { toast('Suche nicht erreichbar (offline?)'); }
   });
 }
+function evBadge() { const n = eventsToday().length, c = $('evChip'); c.innerHTML = ico('calendar') + '<span>Events</span>' + (n ? `<b class="badge">${n} heute</b>` : ''); }
 $('evChip').innerHTML = ico('calendar') + '<span>Events</span>';
-$('evChip').onclick = () => showEvents();
+$('evChip').onclick = () => { if ($('evChip').classList.contains('on')) goBack(); else showEvents(); };
+loadEvents().then(evBadge).catch(() => {});
 // ---------- Ort ----------
 function showPlace(p) {
+  setChip(null); poiFocus(null);
   state.mode = 'place'; state.place = p;
   q.value = p.name; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
   setMarker('goal', p.coord); setMarker('start', null); clearRoute();
@@ -1422,7 +1496,7 @@ function toBrowse() {
   q.value = ''; q.placeholder = 'Wohin? Hütte, Lift, Piste, Ort …';
   $('btnBack').classList.add('hidden'); $('btnClear').classList.add('hidden');
   $('dirhead').classList.add('hidden'); $('searchbar').classList.remove('hidden');
-  setMarker('goal', null); setMarker('start', null); clearRoute(); hideSheet();
+  setMarker('goal', null); setMarker('start', null); clearRoute(); hideSheet(); setChip(null); poiFocus(null);
   map.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
 }
 

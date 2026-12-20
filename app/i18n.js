@@ -236,6 +236,13 @@ const I18N = (() => {
     ['Regenschauer', 'rain showers', 'regenbuien'], ['heftige Schauer', 'violent showers', 'hevige buien'], ['\\bRegen\\b', 'rain', 'regen'], ['leichter Niesel', 'light drizzle', 'lichte motregen'], ['starker Niesel', 'heavy drizzle', 'zware motregen'], ['\\bNiesel\\b', 'drizzle', 'motregen'],
     ['Gewitter mit Hagel', 'thunderstorm with hail', 'onweer met hagel'], ['\\bGewitter\\b', 'thunderstorm', 'onweer'],
     // ---------- Events ----------
+    ['^Skiverleih$', 'Ski hire', 'Skiverhuur'], ['Nach Entfernung von deinem Standort', 'By distance from your location', 'Op afstand van uw locatie'], ['Nach Entfernung von der Kartenmitte', 'By distance from the map centre', 'Op afstand van het kaartmidden'],
+    [' · (\\d+) Treffer', ' · $1 results', ' · $1 resultaten'], ['^geöffnet$', 'open', 'open'], ['^geschlossen$', 'closed', 'gesloten'], ['Hier in der Nähe nichts gefunden\\.', 'Nothing found nearby.', 'Niets gevonden in de buurt.'],
+    ['^(\\d+) heute$', '$1 today', '$1 vandaag'], ['^Jede Woche$', 'Every week', 'Elke week'], [' · (\\d+) regelmäßige Angebote', ' · $1 regular offers', ' · $1 vaste activiteiten'], ['^ganztags$', 'all day', 'hele dag'],
+    ['täglich außer ', 'daily except ', 'dagelijks behalve '], ['^täglich', 'daily', 'dagelijks'], ['jeden Montag', 'every Monday', 'elke maandag'], ['jeden Dienstag', 'every Tuesday', 'elke dinsdag'], ['jeden Mittwoch', 'every Wednesday', 'elke woensdag'],
+    ['jeden Donnerstag', 'every Thursday', 'elke donderdag'], ['jeden Freitag', 'every Friday', 'elke vrijdag'], ['jeden Samstag', 'every Saturday', 'elke zaterdag'], ['jeden Sonntag', 'every Sunday', 'elke zondag'],
+    ['In den nächsten 4 Wochen keine weiteren Termine in den offiziellen Kalendern gefunden\\.', 'No further dates in the official calendars for the next 4 weeks.', 'Geen verdere data in de officiële agenda’s voor de komende 4 weken.'],
+    ['^Lech Zürs Tourismus$', 'Lech Zürs Tourism', 'Lech Zürs Toerisme'], ['^St\\. Anton Tourismus$', 'St. Anton Tourism', 'St. Anton Toerisme'], ['^Klostertal Tourismus$', 'Klostertal Tourism', 'Klostertal Toerisme'],
     ['Events am Arlberg', 'Events at the Arlberg', 'Evenementen aan de Arlberg'], ['^Alle$', 'All', 'Alle'], ['ganztags / Zeit s\\. Quelle', 'all day / see source', 'hele dag / zie bron'],
     ['Auf Karte', 'On map', 'Op kaart'], ['Symbolfoto: ', 'Illustrative photo: ', 'Sfeerfoto: '], ['^Quelle$', 'Source', 'Bron'], ['➜ Hin', '➜ Go', '➜ Erheen'],
     ['In den nächsten 3 Wochen keine Termine in den offiziellen Kalendern gefunden\\.', 'No dates in the official calendars for the next 3 weeks.', 'Geen data in de officiële agenda’s voor de komende 3 weken.'],

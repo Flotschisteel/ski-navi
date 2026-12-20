@@ -1,6 +1,6 @@
 {
- "updated": "2026-12-18",
- "note": "Nur offizielle Quellen. Termine können sich ändern – im Zweifel beim Veranstalter prüfen.",
+ "updated": "2026-12-20",
+ "note": "Nur offizielle Quellen (Tourismusbüros, Bergbahnen und ihre Instagram-Kanäle). Termine können sich ändern – im Zweifel beim Veranstalter prüfen.",
  "links": [
   {
    "n": "St. Anton – alle Veranstaltungen",
@@ -27,6 +27,24 @@
    "u": "https://www.skiarlberg.at/en/events",
    "n_en": "Ski Arlberg – events on the slopes",
    "n_nl": "Ski Arlberg – evenementen in het skigebied"
+  },
+  {
+   "n": "Klostertal (Klösterle, Stuben) – Wochenprogramm",
+   "u": "https://www.vorarlberg-alpenregion.at/klostertal/en/vacation-planning/events/weekly-program",
+   "n_en": "Klostertal (Klösterle, Stuben) – weekly programme",
+   "n_nl": "Klostertal (Klösterle, Stuben) – weekprogramma"
+  },
+  {
+   "n": "Instagram St. Anton",
+   "u": "https://www.instagram.com/stantonamarlberg/"
+  },
+  {
+   "n": "Instagram Lech Zürs",
+   "u": "https://www.instagram.com/lechzuers/"
+  },
+  {
+   "n": "Instagram Warth-Schröcken",
+   "u": "https://www.instagram.com/warthschroecken/"
   }
  ],
  "events": [
@@ -37,14 +55,14 @@
     "2026-12-20"
    ],
    "town": "St. Anton",
-   "place": "St. Anton am Arlberg",
-   "info": "Winterfest mit Kerzenlicht",
-   "src": "https://www.stantonamarlberg.com/en/events",
+   "place": "Museumspark St. Anton",
+   "info": "Punsch am Feuer, Kiachl, Weihnachtsmusik",
+   "src": "https://www.instagram.com/stantonamarlberg/p/DhFMF6HiGvL/",
    "img": "xmas",
    "t_en": "Advent Magic",
    "t_nl": "Adventsbetovering",
-   "info_en": "Winter festival by candlelight",
-   "info_nl": "Winterfeest bij kaarslicht"
+   "info_en": "Punch by the fire, Kiachl doughnuts, Christmas music",
+   "info_nl": "Punch bij het vuur, Kiachl, kerstmuziek"
   },
   {
    "t": "Konzert Wiltener Sängerknaben",
@@ -72,10 +90,13 @@
     10.25077,
     47.13734
    ],
-   "src": "https://www.stantonamarlberg.com/en/events",
+   "src": "https://www.skiarlberg.at/en/st-anton/events/evening-tobogganing_e_1485",
    "img": "stanton",
    "t_en": "Evening tobogganing at Gampen",
-   "t_nl": "Avondrodelen op de Gampen"
+   "t_nl": "Avondrodelen op de Gampen",
+   "time": "18:00–21:00",
+   "info": "Auffahrt mit der Nassereinbahn ab 18 Uhr, Rodelverleih an der Talstation, Abendessen im Gampen-Restaurant. Reservierung +43 5446 2352 532",
+   "info_en": "Nassereinbahn up from 6 pm, toboggan hire at the valley station, dinner at Gampen restaurant. Booking +43 5446 2352 532"
   },
   {
    "t": "Skishow „Schneetreiben – The Snow must go on“",
@@ -99,10 +120,14 @@
    ],
    "town": "St. Anton",
    "place": "St. Anton am Arlberg",
-   "src": "https://www.stantonamarlberg.com/en/events",
+   "src": "https://www.instagram.com/stantonamarlberg/p/DhDNWsAiNRr/",
    "img": "drone",
    "t_en": "New Year’s Eve drone show",
-   "t_nl": "Oudejaars-dronenshow"
+   "t_nl": "Oudejaars-dronenshow",
+   "time": "23:55",
+   "info": "Get-together ab 23:00 Uhr",
+   "info_en": "Get-together from 11 pm",
+   "info_nl": "Samenkomst vanaf 23:00"
   },
   {
    "t": "Arlberger Neujahrskonzert",
@@ -279,7 +304,7 @@
    "t": "DJ-Sound auf der Rud-Alpe",
    "weekly": 5,
    "frm": "2026-12-18",
-   "to": "2026-12-25",
+   "to": "2027-04-02",
    "time": "ab 13:30",
    "town": "Lech",
    "place": "Rud-Alpe",
@@ -287,12 +312,12 @@
     10.13451,
     47.21089
    ],
-   "info": "Laut Wochenprogramm jeden Freitag",
-   "src": "https://www.lechzuers.com/media/55550/download/Wochenprogramm%20%20DE%2018.12.%20-%2025.12.2026.pdf?v=1",
+   "info": "Jeden Freitag Musik und DJs auf der Hütte",
+   "src": "https://www.skiarlberg.at/en/lech-zuers/events/musical-entertainment-at-the-rud-alpe_e_2008",
    "img": "apres",
    "t_en": "DJ sound at Rud-Alpe",
    "t_nl": "DJ-sound op de Rud-Alpe",
-   "info_en": "Every Friday according to the weekly programme",
+   "info_en": "Music and DJs every Friday",
    "info_nl": "Volgens het weekprogramma elke vrijdag"
   },
   {
@@ -305,7 +330,8 @@
    "src": "https://www.lechzuers.com/de/events",
    "img": "fire",
    "t_en": "Sound & fireworks Zürs",
-   "t_nl": "Klank-vuurwerk Zürs"
+   "t_nl": "Klank-vuurwerk Zürs",
+   "time": "22:00"
   },
   {
    "t": "Neujahrskonzert mit Bergson Phil'",
@@ -317,7 +343,274 @@
    "src": "https://www.lechzuers.com/de/events",
    "img": "concert",
    "t_en": "New Year’s concert with Bergson Phil'",
-   "t_nl": "Nieuwjaarsconcert met Bergson Phil'"
+   "t_nl": "Nieuwjaarsconcert met Bergson Phil'",
+   "time": "20:15",
+   "info": "Tickets nötig"
+  },
+  {
+   "t": "Arlberg Pickleball – Finaltag",
+   "d": [
+    "2026-12-20"
+   ],
+   "town": "St. Anton",
+   "place": "St. Anton am Arlberg",
+   "info": "Europa-Finale der RTA Pickleball Tour",
+   "src": "https://www.stantonamarlberg.com/en/events",
+   "img": "stanton",
+   "t_en": "Arlberg Pickleball – finals day",
+   "t_nl": "Arlberg Pickleball – finaledag",
+   "info_en": "RTA Pickleball Tour European Finals"
+  },
+  {
+   "t": "Weihnachtsbläser am Adventsmarkt Lech",
+   "d": [
+    "2026-12-20"
+   ],
+   "time": "18:30",
+   "town": "Lech",
+   "place": "Kirchplatz Lech",
+   "src": "https://www.lechzuers.com/en/culture-and-lifestyle/events/advent-programme",
+   "img": "xmas",
+   "t_en": "Christmas brass band at the Lech Advent market",
+   "t_nl": "Kerstblazers op de adventsmarkt Lech"
+  },
+  {
+   "t": "Mountain Dance Academy – Show",
+   "d": [
+    "2026-12-21",
+    "2026-12-22"
+   ],
+   "time": "17:00",
+   "town": "Zürs",
+   "place": "Edelweissplatz Zürs",
+   "src": "https://www.lechzuers.com/en/culture-and-lifestyle/events/advent-programme",
+   "img": "zuers",
+   "t_en": "Mountain Dance Academy – show",
+   "t_nl": "Mountain Dance Academy – show"
+  },
+  {
+   "t": "Spaziergang mit den Alpakas",
+   "d": [
+    "2026-12-22"
+   ],
+   "time": "16:30",
+   "town": "Zürs",
+   "place": "Zürs",
+   "src": "https://www.lechzuers.com/en/culture-and-lifestyle/events/advent-programme",
+   "img": "zuers",
+   "t_en": "Walk with the alpacas",
+   "t_nl": "Wandeling met de alpaca’s"
+  },
+  {
+   "t": "Candlelight-Dinner Verwallstube",
+   "d": [
+    "2026-12-23"
+   ],
+   "time": "19:00–22:00",
+   "town": "St. Anton",
+   "place": "Verwallstube (Bergstation Galzigbahn)",
+   "c": [
+    10.2305,
+    47.1311
+   ],
+   "info": "Auffahrt mit der Galzigbahn 19–20 Uhr, Live-Musik, Reservierung nötig",
+   "info_en": "Galzigbahn up 7–8 pm, live music, booking required",
+   "src": "https://www.skiarlberg.at/en/st-anton/events/candlelight-dinner_e_309348",
+   "img": "fondue",
+   "t_en": "Candlelight dinner at Verwallstube",
+   "t_nl": "Candlelight-diner Verwallstube"
+  },
+  {
+   "t": "Hüttenabend auf der Rud-Alpe",
+   "d": [
+    "2026-12-26",
+    "2026-12-29",
+    "2027-01-05"
+   ],
+   "weekly": 4,
+   "frm": "2027-01-07",
+   "to": "2027-03-25",
+   "time": "19:00–23:00",
+   "town": "Lech",
+   "place": "Rud-Alpe",
+   "c": [
+    10.13451,
+    47.21089
+   ],
+   "info": "Essen am offenen Feuer; zu Fuß über den beleuchteten Winterwanderweg ab Lech (ca. 30 min). Reservierung nötig",
+   "info_en": "Dinner by the open fire; walk up the lit winter trail from Lech (~30 min). Booking required",
+   "src": "https://www.skiarlberg.at/en/lech-zuers/events/mountain-hut-evening_e_2011",
+   "img": "fondue",
+   "t_en": "Hut evening at the Rud-Alpe",
+   "t_nl": "Hutavond op de Rud-Alpe"
+  },
+  {
+   "t": "Panorama-Fondueabend Rüfikopf",
+   "weekly": 5,
+   "frm": "2026-12-04",
+   "to": "2027-04-16",
+   "time": "18:00",
+   "town": "Lech",
+   "place": "Talstation Rüfikopfbahn",
+   "c": [
+    10.1425,
+    47.2079
+   ],
+   "info": "Fondue auf 2.350 m mit Champagner-Empfang, Bahn 18–21:30 Uhr, Reservierung nötig",
+   "info_en": "Fondue at 2,350 m with champagne reception, cable car 6–9:30 pm, booking required",
+   "src": "https://www.skiarlberg.at/en/lech-zuers/events/fondue-a-la-carte-evening-at-rufikopf_e_741",
+   "img": "fondue",
+   "t_en": "Panorama fondue evening Rüfikopf",
+   "t_nl": "Panorama-fondueavond Rüfikopf"
+  },
+  {
+   "t": "Trittkopf BBQ-Brunch",
+   "weekly": 6,
+   "frm": "2026-12-05",
+   "to": "2027-04-17",
+   "time": "09:30–11:30",
+   "town": "Zürs",
+   "place": "BBQ-Station Bergstation Trittkopfbahn II",
+   "c": [
+    10.1849,
+    47.1618
+   ],
+   "info": "Mit gültigem Skipass, mindestens 2 Tage vorher buchen: +43 5583 2283",
+   "info_en": "With valid ski pass, book at least 2 days ahead: +43 5583 2283",
+   "src": "https://www.skiarlberg.at/en/lech-zuers/events/trittkopf-bbq-brunch_e_136088",
+   "img": "zuers",
+   "t_en": "Trittkopf BBQ brunch",
+   "t_nl": "Trittkopf BBQ-brunch"
+  },
+  {
+   "t": "Frühstart Zürser Täli",
+   "weekly": 4,
+   "frm": "2026-12-03",
+   "to": "2027-04-15",
+   "time": "07:45",
+   "town": "Zürs",
+   "place": "Talstation Seekopfbahn",
+   "c": [
+    10.1615,
+    47.176
+   ],
+   "info": "Erste Spuren vor allen anderen, danach Frühstück am Seekopf. Anmeldung bis 16:30 am Vortag",
+   "info_en": "First tracks before everyone else, then breakfast at Seekopf. Register by 4:30 pm the day before",
+   "src": "https://www.skiarlberg.at/en/lech-zuers/events/early-start-zurser-tali_e_739",
+   "img": "zuers",
+   "t_en": "Early start Zürser Täli",
+   "t_nl": "Vroege start Zürser Täli"
+  },
+  {
+   "t": "Der Weiße Ring – Das Rennen",
+   "d": [
+    "2027-01-16"
+   ],
+   "town": "Lech",
+   "place": "Skigebiet Lech Zürs",
+   "info": "Kult-Skirennen auf der 22-km-Runde, rund 1000 Starter",
+   "info_en": "Cult ski race on the 22 km circuit, about 1,000 racers",
+   "src": "https://www.skiarlberg.at/en/lech-zuers/events/der-weisse-ring-the-race_e_736",
+   "img": "lech",
+   "t_en": "Der Weiße Ring – The Race",
+   "t_nl": "Der Weiße Ring – de race"
+  },
+  {
+   "t": "Bergfrühstück am Sonnenkopf",
+   "daily": true,
+   "frm": "2026-12-21",
+   "to": "2026-12-23",
+   "time": "09:00",
+   "town": "Klostertal",
+   "place": "Sonnenkopf",
+   "c": [
+    10.0556,
+    47.1113
+   ],
+   "src": "https://www.vorarlberg-alpenregion.at/klostertal/en/mountain-breakfast-at-the-sonnenkopf-1_vc5363/1797840000",
+   "img": "ruefi",
+   "t_en": "Mountain breakfast at the Sonnenkopf",
+   "t_nl": "Bergontbijt op de Sonnenkopf"
+  },
+  {
+   "t": "Geführte Winterwanderung mit Genuss-Überraschung",
+   "daily": true,
+   "frm": "2026-12-21",
+   "to": "2026-12-23",
+   "time": "10:00",
+   "town": "Klostertal",
+   "place": "Klösterle am Arlberg",
+   "src": "https://www.vorarlberg-alpenregion.at/klostertal/en/guided-winter-hike-with-culinaric-surprise-in-klostertal_vc4192/1797843600",
+   "img": "stanton",
+   "t_en": "Guided winter hike with a culinary surprise",
+   "t_nl": "Begeleide winterwandeling met culinaire verrassing"
+  },
+  {
+   "t": "Après-Ski live in der KeloBar",
+   "d": [
+    "2026-12-22"
+   ],
+   "time": "16:00",
+   "town": "Klostertal",
+   "place": "KeloBar, Wald am Arlberg",
+   "src": "https://www.vorarlberg-alpenregion.at/klostertal/en/apres-ski-live-at-the-kelobar-5nvdxx2o_vc17056/1797951600",
+   "img": "apres",
+   "t_en": "Live après-ski at the KeloBar",
+   "t_nl": "Live après-ski in de KeloBar"
+  },
+  {
+   "t": "Laternenwanderung Klösterle",
+   "d": [
+    "2026-12-23",
+    "2026-12-30",
+    "2027-01-06"
+   ],
+   "weekly": 4,
+   "frm": "2027-01-14",
+   "to": "2027-04-29",
+   "time": "19:00",
+   "town": "Klostertal",
+   "place": "Tourismusbüro Klösterle",
+   "info": "ca. 2 h mit Hütteneinkehr, 19,50 € mit Gästekarte. Anmeldung bis 16 Uhr am Vortag: +43 676 46 76 452",
+   "info_en": "About 2 h with a hut stop, €19.50 with guest card. Register by 4 pm the day before: +43 676 46 76 452",
+   "src": "https://www.vorarlberg-alpenregion.at/klostertal/en/lantern-hike-in-kloesterle-am-arlberg_vc4262",
+   "img": "torch",
+   "t_en": "Lantern hike Klösterle",
+   "t_nl": "Lantaarnwandeling Klösterle"
+  },
+  {
+   "t": "Frühschoppen zum Heiligabend",
+   "d": [
+    "2026-12-24"
+   ],
+   "time": "08:00",
+   "town": "Klostertal",
+   "place": "s'FRITZ Café & Bistro, Wald am Arlberg",
+   "src": "https://www.vorarlberg-alpenregion.at/klostertal/en/fruehschoppen-zum-heiligabend-s-fritz-cafe-bistro-1_vc17883/1798095600",
+   "img": "xmas",
+   "t_en": "Christmas Eve morning pint",
+   "t_nl": "Kerstavond-frühschoppen"
+  },
+  {
+   "t": "Krippenausstellung Wäldermetzge",
+   "wd": [
+    0,
+    1,
+    3,
+    4,
+    5
+   ],
+   "frm": "2026-12-11",
+   "to": "2027-02-02",
+   "time": "09:00–18:00",
+   "town": "Warth",
+   "place": "Wäldermetzge Warth",
+   "info": "Eintritt frei, außer Di und Sa",
+   "info_en": "Free entry, closed Tue and Sat",
+   "src": "https://www.instagram.com/warthschroecken/reel/Dg0Uqw4xpcH/",
+   "img": "xmas",
+   "t_en": "Nativity scene exhibition",
+   "t_nl": "Kerststallententoonstelling"
   }
  ],
  "images": {
@@ -388,6 +681,6 @@
    "page": "https://commons.wikimedia.org/wiki/File:Drone_light_show_for_the_2026_Telluride_Film_Festival.jpg"
   }
  },
- "note_en": "Official sources only. Dates may change – if in doubt, check with the organiser.",
- "note_nl": "Alleen officiële bronnen. Data kunnen veranderen – controleer bij twijfel bij de organisator."
+ "note_en": "Official sources only (tourist offices, lift companies and their Instagram channels). Dates can change – check with the organiser if in doubt.",
+ "note_nl": "Alleen officiële bronnen (toeristenbureaus, bergbanen en hun Instagram-kanalen). Data kunnen wijzigen – controleer bij twijfel bij de organisator."
 }

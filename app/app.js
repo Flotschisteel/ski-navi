@@ -630,7 +630,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v51';
+window.SKINAVI_VER = 'v52';
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">
@@ -1028,7 +1028,8 @@ function computeRoute() {
     const ride = x.bus.legs.filter(l => l.type === 'bus').reduce((t, l) => t + (l.arr - l.dep), 0);
     if (ride < 180000) return;
     const bo = Math.min(...altsNow.map(o => o.route.time));
-    if (isFinite(bo) && x.route.time > 2 * bo && x.route.time > bo + 900) return; // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal)
+    // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal) weglassen; reine Tal-Busfahrt (Ort → Ort) aber immer zeigen wie Google Maps
+    if (isFinite(bo) && !x.valley && x.route.time > 2 * bo && x.route.time > bo + 900) return;
     const bestOther = Math.min(...altsNow.map(o => o.route.time));
     const selObj = altsNow[state.sel];
     altsNow.push(x);
@@ -1299,13 +1300,19 @@ function busAlt(a, b, nb) {
   const flat = (p, q, m) => { const e1 = eleOf(p), e2 = eleOf(q); return e1 == null || e2 == null ? m <= 500 : Math.abs(e1 - e2) <= 120; };
   const originOk = (i, m) => flat(a, BUS.coord(i), m);
   const walkOk = (c, m) => m <= 2000 && flat(c, b, m);
+  // Start/Ziel im Tal (Haltestelle zu Fuß erreichbar): Bus-Option bleibt reiner Bus + Fußweg, keine Pisten/Lifte dazwischen
+  // (sonst z. B. Stuben → Albonabahn → Piste zur Rauz statt Bus ab Stuben, oder Bus nur bis St. Christoph und dann abfahren)
+  const valleyFrom = BUS.nearStops(a, 1500).some(([i, m]) => originOk(i, m));
+  const valleyTo = BUS.nearStops(b, 2000).some(([i, m]) => walkOk(BUS.coord(i), m));
   const tail = i => {
     const c = BUS.coord(i), m = SkiGraph.dist(c, b);
-    const w = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity, sk = skiTail(c)[0];
+    const w = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity;
+    if (valleyTo) return w;
+    const sk = skiTail(c)[0];
     return sk < w - 180 ? sk : w; // Ski nur, wenn klar schneller als zu Fuß
   };
-  // Zubringer: erst mit Lift/Piste ins Tal, dann zu Fuß zur Haltestelle (vom Berg aus)
-  let seeds = SkiGraph.entrySeeds(G, a, 1500); if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, 4000);
+  // Zubringer: erst mit Lift/Piste ins Tal, dann zu Fuß zur Haltestelle (nur vom Berg aus)
+  let seeds = valleyFrom ? [] : SkiGraph.entrySeeds(G, a, 1500); if (!seeds.length && !valleyFrom) seeds = SkiGraph.entrySeeds(G, a, 4000);
   seeds = seeds.map(x => [x[0], x[1]]);
   const pre = [];
   if (seeds.length) {
@@ -1353,7 +1360,7 @@ function busAlt(a, b, nb) {
   });
   // letztes Stück: zu Fuß oder mit Ski
   const c = BUS.coord(j.stop), m = SkiGraph.dist(c, b), walkT = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity;
-  const [skiT, seed] = skiTail(c);
+  const [skiT, seed] = valleyTo ? [Infinity] : skiTail(c);
   if (walkT <= skiT + 180) {
     if (m > 15) { edges.push({ kind: 'walk', approach: true, len: m * 1.3, cost: walkT, coords: [c, b], from: -3, to: -2 }); steps.push({ key: 'walk:goal', kind: 'walk', approach: true, label: `Zu Fuß ${state.to && state.to.name ? 'zu ' + state.to.name : 'zum Ziel'}`, name: '', len: m * 1.3, time: walkT, e0: edges.length - 1 }); }
   } else {
@@ -1371,7 +1378,7 @@ function busAlt(a, b, nb) {
   }
   const time = edges.reduce((x, e) => x + e.cost, 0);
   const lines = [...new Set(j.legs.filter(l => l.type === 'bus').map(l => l.line))];
-  return { id: 'bus', key: 'bus', labels: [`Bus ${lines.join(' + ')}`], maxDiff: 3, hardest, lifts, bus: j, route: { time, edges, steps, start: -1 } };
+  return { id: 'bus', key: 'bus', labels: [`Bus ${lines.join(' + ')}`], maxDiff: 3, hardest, lifts, bus: j, valley: valleyFrom && valleyTo, route: { time, edges, steps, start: -1 } };
 }
 
 // ---------- Kopfbereich ----------

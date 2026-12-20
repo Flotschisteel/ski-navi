@@ -630,7 +630,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v46';
+window.SKINAVI_VER = 'v47';
 function showJoin() {
   sheet(`<h2>Hilf mit, SkiNavi besser zu machen</h2>
     <div class="join">
@@ -1012,7 +1012,7 @@ function computeRoute() {
   state.alts.forEach(x => addWalkLegs(x.route, a, b, x.route.start, nb[0]));
   if (seeds.length && seeds[0][2] > WALK_MAX_M) toast(`Du bist ${fmtLen(seeds[0][2])} vom Skigebiet entfernt. Die Anreise ist hier nur grob zu Fuß gerechnet.`);
   // Ziel zu Fuß schneller als über Lifte/Pisten (z. B. beide im Ort) → reiner Fußweg als Option
-  const direct = SkiGraph.dist(a, b), walkT = direct * 1.3 / WALK_MS;
+  const direct = SkiGraph.dist(a, b), walkT = direct * 1.3 / WALK_MS + climbSec(a, b);
   if (state.to.station) state.alts = [];  // „Zur Piste“: nur der Fußweg zur Talstation
   if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time)))) {
     state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
@@ -1144,8 +1144,10 @@ async function footPaths(alts, a) {
   }));
   return changed;
 }
+// Bergauf gehen dauert: ca. 6 s je Höhenmeter zusätzlich (~600 Hm pro Stunde)
+function climbSec(a, b) { const ea = typeof SkiTerrain !== 'undefined' && SkiTerrain.at(a), eb = ea && SkiTerrain.at(b); return ea && eb ? Math.max(0, eb.ele - ea.ele) * 6 : 0; }
 function walkRoute(a, b) {
-  const len = SkiGraph.dist(a, b) * 1.3, t = len / WALK_MS;
+  const len = SkiGraph.dist(a, b) * 1.3, t = len / WALK_MS + climbSec(a, b);
   const e = { kind: 'walk', approach: true, len, cost: t, coords: [a, b], from: -1, to: -2 };
   return { time: t, edges: [e], steps: [{ key: 'walk:direct', kind: 'walk', approach: true, label: state.to && state.to.station ? `Zu Fuß zur ${state.to.name}` : `Zu Fuß ${state.to && /^WC/.test(state.to.name) ? 'zum' : 'zu'} ${(state.to && state.to.name) || 'Ziel'}`, name: '', len, time: t, e0: 0 }], start: -1 };
 }

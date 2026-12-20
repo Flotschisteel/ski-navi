@@ -94,7 +94,11 @@ function toGeoJSON(segs) {
 }
 const EMPTY = { type: 'FeatureCollection', features: [] };
 
-map.on('load', async () => {
+// Eigene Ebenen schon einbauen, sobald der Kartenstil da ist („style.load“) – nicht erst, wenn alle Kacheln
+// der Startansicht geladen sind („load“, am Handy oft Sekunden später). Was zuerst kommt, gewinnt.
+let appInit = false;
+const onMapReady = fn => { const go = () => { if (appInit) return; appInit = true; fn(); }; map.once('style.load', go); map.once('load', go); if (map.isStyleLoaded && map.isStyleLoaded()) go(); };
+onMapReady(async () => {
   set3d(localStorage.getItem('skinavi.3d') !== '0');
   let segs;
   try { const d = await DATA_P; segs = d.segs; G = d.g; } catch (e) { $('splash').classList.add('done'); toast('Daten konnten nicht geladen werden: ' + e.message); return; }
@@ -170,7 +174,7 @@ map.on('load', async () => {
   if (is3d) map.jumpTo({ pitch: 50, bearing: -15, zoom: map.getZoom() + 0.9 });
   // Beschriftungen (Orte, Gipfel) über Pisten und Lifte legen
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
-  map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 6000);
+  map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 2500); // nicht ewig auf die letzte Kachel warten
   geoInit();
   if (I18N.chosen && !REC.asked) setTimeout(() => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) showJoin(); }, 7000);
   if (!I18N.chosen) { const ask = () => $('splash').classList.contains('done') ? setTimeout(() => { localStorage.setItem('skinavi.lang', I18N.lang); showLang(); }, 500) : setTimeout(ask, 300); ask(); }
@@ -640,7 +644,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v58';
+window.SKINAVI_VER = 'v59';
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">

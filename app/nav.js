@@ -557,7 +557,10 @@ const Nav = (() => {
     camLock = Math.min(1, camLock + dt / 1.2);
     const c = map.getCenter(), t = safe;
     const kc = sim ? Math.max(1 - Math.exp(-dt * 5), camLock * camLock) : 1 - Math.exp(-dt * 4);
-    const kb = 1 - Math.exp(-dt * 2.2), kz = 1 - Math.exp(-dt * 1.2);
+    // Einstieg (erste 1,2 s): Zoom und Richtung zügig auf die Startansicht ziehen, statt sekundenlang durch alle
+    // Zoomstufen zu gleiten (jede Zwischenstufe lädt neue Kacheln → „Vorschau lädt so lange“)
+    const intro = camLock < 1 ? camLock * camLock : 0;
+    const kb = Math.max(1 - Math.exp(-dt * 2.2), intro), kz = Math.max(1 - Math.exp(-dt * 1.2), intro);
     const nb = map.getBearing() + angDiff(map.getBearing(), t.bearing) * kb;
     map.jumpTo({ center: [c.lng + (t.center[0] - c.lng) * kc, c.lat + (t.center[1] - c.lat) * kc], bearing: nb, pitch: map.getPitch() + (t.pitch - map.getPitch()) * kz, zoom: map.getZoom() + (t.zoom - map.getZoom()) * kz });
     const cone = marker && marker.getElement().querySelector('.cone');

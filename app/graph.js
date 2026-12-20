@@ -50,7 +50,7 @@
     if (s.kind === 'connection') return s.ref ? `Verbindungsweg ${s.ref}` : (s.name ? `Verbindungsweg ${s.name}` : 'Verbindungsweg');
     const sk = s.diff === 4 || /skiroute/i.test(s.name || '');
     if (s.ref) return `${sk ? 'Skiroute' : 'Piste'} ${s.ref}`;
-    return s.name ? (sk && /skiroute/i.test(s.name) ? s.name : `Piste ${s.name}`) : (sk ? 'Skiroute' : 'Piste');
+    return s.name ? (sk && /skiroute/i.test(s.name) ? s.name : /^piste\b/i.test(s.name) ? s.name : `Piste ${s.name}`) : (sk ? 'Skiroute' : 'Piste');
   }
   // Name ohne Nummer/„Skiroute“-Vorsatz, nur wenn er etwas Neues sagt
   function pisteSub(s) {

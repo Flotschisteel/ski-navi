@@ -83,7 +83,7 @@ const BUS = (() => {
     const k = dayIdx(when), base = midnight(when), t0 = (when.getTime() - base) / 1000;
     const maxWait = opts.maxWait || 5400;
     const n = D.stops.length, T = new Float64Array(n).fill(Infinity), J = new Array(n), board = new Map();
-    for (const [i, m] of nearStops(a, opts.originM || ORIGIN_M)) { T[i] = t0 + m * DETOUR / WALK; J[i] = { t: 'walk', m }; }
+    for (const [i, m] of nearStops(a, opts.originM || ORIGIN_M)) { if (opts.originOk && !opts.originOk(i, m)) continue; T[i] = t0 + m * DETOUR / WALK; J[i] = { t: 'walk', m }; }
     const relaxFoot = i => { for (const [j, w] of foot[i]) if (T[i] + w < T[j]) { T[j] = T[i] + w; J[j] = { t: 'foot', from: i, w }; } };
     for (const c of conns(k)) {
       if (c[0] < t0) continue;
@@ -136,7 +136,7 @@ const BUS = (() => {
     const b0 = legs.findIndex(l => l.type === 'bus'), b1 = legs.findIndex((l, i) => i > b0 && l.type === 'bus');
     if (b0 >= 0 && b1 > 0 && legs[b0].stops <= 2 && legs[b0].arr - legs[b0].dep <= 150000) {
       const m = dist(a, legs[b1].from), wt = m * DETOUR / WALK;
-      if (m <= (opts.originM || ORIGIN_M) && when.getTime() + wt * 1000 + 30000 <= legs[b1].dep) legs.splice(0, b1, { type: 'walk', from: a, to: legs[b1].from, toStop: legs[b1].fromStop, len: m * DETOUR, time: wt });
+      if (m <= (opts.originM || ORIGIN_M) && (!opts.originOk || opts.originOk(legs[b1].fromStop, m)) && when.getTime() + wt * 1000 + 30000 <= legs[b1].dep) legs.splice(0, b1, { type: 'walk', from: a, to: legs[b1].from, toStop: legs[b1].fromStop, len: m * DETOUR, time: wt });
     }
     const firstBus = legs.find(l => l.type === 'bus');
     return { legs, stop: best, arrStop: base + T[best] * 1000, arr: base + bestT * 1000, dep: firstBus.dep, when: when.getTime() };

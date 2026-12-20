@@ -918,8 +918,8 @@ function computeRoute() {
     state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
   }
   const altsNow = state.alts;
-  if (!state.to.station) BUS.load().then(() => {
-    if (state.alts !== altsNow || state.mode !== 'dir') return;
+  if (!state.to.station) Promise.all([BUS.load(), SkiTerrain.load().catch(() => {})]).then(() => {
+    if (state.alts !== altsNow || state.mode !== 'dir' || Nav.active) return;
     const x = busAlt(a, b, nb);
     if (!x) return;
     // immer als Möglichkeit zeigen (wie Google Maps), nur reine Hopser (unter 3 min Busfahrt) nicht
@@ -928,9 +928,8 @@ function computeRoute() {
     const bestOther = Math.min(...altsNow.map(o => o.route.time));
     altsNow.push(x);
     if (x.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); x.fastest = true; }
-    if (localStorage.getItem('skinavi.opt') === 'bus') state.sel = altsNow.length - 1;
     renderRoute(false);
-    footPaths([x], a).then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
+    footPaths([x], a).then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
   }).catch(() => {});
   state.footP = footPaths(altsNow, a);
   state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
@@ -983,6 +982,9 @@ function walkToFirstLift(r, a) {
   if (pisteLen === 0 && L === 1 && r.steps[0].kind === 'walk' && r.edges[0].from === -1 && r.edges.length && r.steps[1].e0 === 1) return; // schon direkt
   if (pisteLen > 700) return;
   const cut = r.steps[L].e0, station = G.nodes[r.edges[cut].from];
+  // steht man deutlich oberhalb der Talstation (am Berg), fährt man hin statt zu gehen
+  const ea = typeof SkiTerrain !== 'undefined' && SkiTerrain.at(a), es = ea && SkiTerrain.at(station);
+  if (ea && es && ea.ele - es.ele > 80) return;
   const len = SkiGraph.dist(a, station) * 1.3, t = len / WALK_MS;
   const oldT = r.edges.slice(0, cut).reduce((x, e) => x + e.cost, 0);
   const e = { kind: 'walk', approach: true, len, cost: t, coords: [a, station], from: -1, to: r.edges[cut].from };
@@ -1110,7 +1112,7 @@ function renderRoute(fit) {
   $('aGo').onclick = async () => { Nav.unlock(); await ready(); Nav.start(alts[state.sel].route, false); };
   $('aSim').onclick = async () => { Nav.unlock(); await ready(); Nav.start(alts[state.sel].route, true); };
   document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
-    state.sel = +b.dataset.i; localStorage.setItem('skinavi.opt', alts[state.sel].id); renderRoute(false);
+    state.sel = +b.dataset.i; if (alts[state.sel].id !== 'bus') localStorage.setItem('skinavi.opt', alts[state.sel].id); renderRoute(false);
   });
   if (fit) {
     const bb = new maplibregl.LngLatBounds(); routeLine(r).forEach(c => bb.extend(c));
@@ -1181,12 +1183,17 @@ function busAlt(a, b, nb) {
     for (const s of SkiGraph.entrySeeds(G, c, 600)) if (s[1] + toC[s[0]] + tailNb < best[0]) best = [s[1] + toC[s[0]] + tailNb, s];
     return best;
   };
+  // Fußwege zum/vom Bus nur im Tal: nicht vom Berg (oder aus dem Lift) zu Fuß zur Haltestelle
+  const eleOf = c => { const t = SkiTerrain.at(c); return t ? t.ele : null; };
+  const flat = (p, q, m) => { const e1 = eleOf(p), e2 = eleOf(q); return e1 == null || e2 == null ? m <= 500 : Math.abs(e1 - e2) <= 120; };
+  const originOk = (i, m) => flat(a, BUS.coord(i), m);
+  const walkOk = (c, m) => m <= 2000 && flat(c, b, m);
   const tail = i => {
     const c = BUS.coord(i), m = SkiGraph.dist(c, b);
-    const w = m <= 2000 ? m * 1.3 / WALK_MS : Infinity, sk = skiTail(c)[0];
+    const w = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity, sk = skiTail(c)[0];
     return sk < w - 180 ? sk : w; // Ski nur, wenn klar schneller als zu Fuß
   };
-  const j = BUS.plan(a, new Date(), tail);
+  const j = BUS.plan(a, new Date(), tail, { originOk });
   if (!j) return null;
   const edges = [], steps = [], now = Date.now();
   let t = 0;
@@ -1208,7 +1215,7 @@ function busAlt(a, b, nb) {
     edges.push(e); t += wait + ride;
   });
   // letztes Stück: zu Fuß oder mit Ski
-  const c = BUS.coord(j.stop), m = SkiGraph.dist(c, b), walkT = m <= 2000 ? m * 1.3 / WALK_MS : Infinity;
+  const c = BUS.coord(j.stop), m = SkiGraph.dist(c, b), walkT = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity;
   const [skiT, seed] = skiTail(c);
   let lifts = 0, hardest = -1;
   if (walkT <= skiT + 180) {
@@ -1330,7 +1337,7 @@ map.on('click', e => {
   // graue Alternativroute angetippt → diese wählen
   if (state.mode === 'dir' && map.getLayer('alts-hit')) {
     const f = map.queryRenderedFeatures([[e.point.x - 12, e.point.y - 12], [e.point.x + 12, e.point.y + 12]], { layers: ['alts-hit'] })[0];
-    if (f && state.alts[f.properties.i]) { state.sel = f.properties.i; localStorage.setItem('skinavi.opt', state.alts[state.sel].id); renderRoute(false); return; }
+    if (f && state.alts[f.properties.i]) { state.sel = f.properties.i; if (state.alts[state.sel].id !== 'bus') localStorage.setItem('skinavi.opt', state.alts[state.sel].id); renderRoute(false); return; }
   }
   if (suggestOpen && state.mode !== 'pick') { suggestOpen = false; renderSuggest(); q.blur(); return; }
   if (state.pickOnMap) {

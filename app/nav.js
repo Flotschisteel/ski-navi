@@ -67,7 +67,7 @@ const Nav = (() => {
     return { w: `Scharf ${side}`, s: `scharf ${side}` };
   }
   function target(s) {
-    if (s.kind === 'lift') return s.label;
+    if (s.kind === 'lift' || s.kind === 'bus') return s.label;
     if (s.kind === 'walk') return s.approach ? s.label : 'zu Fuß weiter';
     if (s.kind === 'connection') return s.label;
     return /^Skiroute/.test(s.label) ? s.label : `${s.label} (${DIFF_TXT[s.diff ?? 1]})`;
@@ -86,6 +86,7 @@ const Nav = (() => {
       return { text: `${side === 'rechts' ? 'Rechts' : 'Links'} halten · ${target(ev.step)}`, say: `${side} halten, weiter auf ${target(ev.step)}` };
     }
     const s = ev.step;
+    if (s.kind === 'bus') return { text: `${s.label} · ${s.depTxt}`, say: `an der Haltestelle ${s.board} ${s.label} nehmen, Abfahrt ${s.depTxt.replace(':', ' Uhr ')}` };
     if (s.kind === 'lift') {
       const tw = Math.abs(ev.turn) >= 40 ? turnWord(ev.turn).s + ' zum ' : '';
       return { text: `${s.label}${s.down ? '' : ' nehmen'}`, say: `${tw}${s.label} nehmen` };
@@ -99,6 +100,7 @@ const Nav = (() => {
   // Pfeil-Symbol wie im Auto-Navi
   function arrowSvg(ev) {
     if (!ev || ev.type === 'end') return '<svg viewBox="0 0 48 48"><path d="M14 42 V8" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M14 8 H36 L31 15 L36 22 H14" fill="#fff"/></svg>';
+    if (ev.type === 'step' && ev.step.kind === 'bus') return '<svg viewBox="0 0 48 48"><rect x="10" y="6" width="28" height="30" rx="5" fill="#fff"/><rect x="14" y="11" width="20" height="10" rx="2" fill="#6a1b9a"/><circle cx="16" cy="29" r="2.5" fill="#6a1b9a"/><circle cx="32" cy="29" r="2.5" fill="#6a1b9a"/><path d="M15 36v5M33 36v5" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>';
     if (ev.type === 'step' && ev.step.kind === 'lift') return '<svg viewBox="0 0 48 48"><path d="M4 12 L44 4" stroke="#fff" stroke-width="3"/><path d="M24 8 V18" stroke="#fff" stroke-width="3"/><rect x="13" y="18" width="22" height="18" rx="5" fill="#fff"/><rect x="17" y="22" width="6" height="6" rx="1" fill="#0d47a1"/><rect x="25" y="22" width="6" height="6" rx="1" fill="#0d47a1"/></svg>';
     let t = ev.type === 'fork' ? Math.sign(ev.turn) * 35 : ev.type === 'walkturn' ? (WALK_TURN[ev.mod] || WALK_TURN.straight).a : ev.turn;
     if (ev.type === 'step' && ev.prevLift) t = 0;
@@ -277,7 +279,7 @@ const Nav = (() => {
     steps.forEach((s, i) => { s.endDist = i + 1 < steps.length ? steps[i + 1].startDist : total; });
 
     // Ereignisse: jeder Wechsel (mit Abbiege-Winkel) + Abzweigungen + Ziel
-    events = steps.slice(1).map((s, j) => ({ type: 'step', step: s, dist: s.startDist, prevLift: steps[j].kind === 'lift', turn: angDiff(dirAt(s.startDist, 30, 0), dirAt(s.startDist, 0, 40)) }));
+    events = steps.slice(1).map((s, j) => ({ type: 'step', step: s, dist: s.startDist, prevLift: steps[j].kind === 'lift' || steps[j].kind === 'bus', turn: angDiff(dirAt(s.startDist, 30, 0), dirAt(s.startDist, 0, 40)) }));
     const forks = findForks(edgeStart).filter(f => !events.some(ev => Math.abs(ev.dist - f.dist) < 60));
     forks.forEach(f => { f.step = steps.filter(s => s.startDist <= f.dist + 1).pop(); });
     events = events.concat(forks.filter(f => f.step && f.step.kind !== 'lift')).sort((a, b) => a.dist - b.dist);
@@ -316,6 +318,7 @@ const Nav = (() => {
 
   function simText(cur, next) {
     const nx = next && next.type !== 'end' ? ` Danach ${instr(next).say}.` : ' Danach bist du am Ziel.';
+    if (cur.kind === 'bus') return `${cur.label}. Aussteigen bei ${cur.alight}.${nx}`;
     if (cur.kind === 'lift') return `${cur.label}. Fahrzeit ${fmtMin(cur.time).replace('min', 'Minuten')}.${nx}`;
     if (cur.diff === 4) return `Achtung: ${target(cur)}, nicht präpariert. Nur fahren, wenn sie geöffnet ist.${nx}`;
     return `${target(cur)}, ${roundDist(cur.endDist - cur.startDist)}.${nx}`;
@@ -333,7 +336,7 @@ const Nav = (() => {
   }
   // Höchsttempo in der Vorschau (m/s): ist die Ansage kurz, fährt der Punkt gleichmäßig mit diesem Tempo weiter
   // statt zu springen; ist sie lang, wird er langsamer und kommt mit dem letzten Wort an.
-  const VMAX = { lift: 220, walk: 80, piste: 110 };
+  const VMAX = { lift: 220, walk: 80, piste: 110, bus: 400 };
   // Vorschau-Tempo (Knopf unten): bei 0,5× und 1× wartet der Punkt auf die Ansage, bei 2× und 4× fährt er durch
   const SPEEDS = [0.5, 1, 2, 4];
   let simF = SPEEDS.includes(+localStorage.getItem('skinavi.simSpeed')) ? +localStorage.getItem('skinavi.simSpeed') : 1;
@@ -385,8 +388,9 @@ const Nav = (() => {
   function liftDR() {
     if (!active || sim || !fix) { clearInterval(drTimer); drTimer = null; return; }
     const cur = steps[Math.max(0, k)];
-    if (!cur || cur.kind !== 'lift' || d >= cur.endDist - 5) return;
-    const v = (cur.endDist - cur.startDist) / Math.max(30, cur.time - 60); // Fahrt ohne Wartezeit
+    if (!cur || (cur.kind !== 'lift' && cur.kind !== 'bus') || d >= cur.endDist - 5) return;
+    if (cur.kind === 'bus' && Date.now() < cur.dep) return; // Bus noch nicht abgefahren
+    const v = (cur.endDist - cur.startDist) / (cur.kind === 'bus' ? Math.max(30, (cur.arr - cur.dep) / 1000) : Math.max(30, cur.time - 60)); // Fahrt ohne Wartezeit
     const age = (performance.now() - fix.t) / 1000;
     if (age > 45) return; // lange kein GPS: nicht ins Blaue fahren
     const dEst = Math.min(cur.endDist - 3, fix.d + v * age, fix.d + 400);
@@ -399,7 +403,7 @@ const Nav = (() => {
     if (!pr) return;
     if (dForce == null) idx = pr.i;
     const curK = steps[Math.max(0, k)];
-    const onWalk = curK && curK.kind === 'walk', onLift = curK && curK.kind === 'lift';
+    const onWalk = curK && curK.kind === 'walk', onLift = curK && (curK.kind === 'lift' || curK.kind === 'bus');
     if (marker) marker.getElement().classList.toggle('walking', !!onWalk);
     // im Lift nie neu berechnen (GPS in der Gondel springt), zu Fuß im Ort großzügig
     if (!sim && !onLift && pr.off > (onWalk ? 120 : OFF_ROUTE_M)) {
@@ -419,7 +423,13 @@ const Nav = (() => {
 
     // Banner oben
     const nav = $('navTop');
-    if (cur.kind === 'lift' && d < cur.endDist - 10) {
+    if (cur.kind === 'bus' && d < cur.endDist - 10) {
+      const wait = (cur.dep - Date.now()) / 1000, left = wait > 30 ? 0 : cur.time * (cur.endDist - d) / Math.max(1, cur.endDist - cur.startDist);
+      $('navIcon').innerHTML = arrowSvg({ type: 'step', step: cur });
+      $('navDist').textContent = !sim && wait > 30 ? `Abfahrt ${cur.depTxt} · in ${fmtMin(wait)}` : `Aussteigen in ${fmtMin(left)}`; $('navDist').classList.add('long');
+      $('navText').textContent = `${cur.label} · bis ${cur.alight}`;
+      nav.classList.add('lift');
+    } else if (cur.kind === 'lift' && d < cur.endDist - 10) {
       const left = cur.time * (cur.endDist - d) / Math.max(1, cur.endDist - cur.startDist);
       $('navIcon').innerHTML = arrowSvg({ type: 'step', step: cur });
       $('navDist').textContent = `${cur.down ? 'Talstation' : 'Bergstation'} in ${fmtMin(left)}`; $('navDist').classList.add('long');
@@ -431,8 +441,8 @@ const Nav = (() => {
       $('navDist').textContent = next.type === 'end' && toNext < 25 ? '' : roundDist(toNext); $('navDist').classList.remove('long');
       $('navText').textContent = instr(next).text;
     }
-    const thenEv = cur.kind === 'lift' && d < cur.endDist - 10 ? next : then;
-    $('navThen').classList.toggle('hidden', !thenEv || thenEv.type === 'end' && cur.kind !== 'lift');
+    const thenEv = (cur.kind === 'lift' || cur.kind === 'bus') && d < cur.endDist - 10 ? next : then;
+    $('navThen').classList.toggle('hidden', !thenEv || thenEv.type === 'end' && cur.kind !== 'lift' && cur.kind !== 'bus');
     if (thenEv) $('navThen').innerHTML = `<span class="mini">${arrowSvg(thenEv)}</span> Dann: ${esc(instr(thenEv).text)}`;
 
     // Restzeit / Ankunft
@@ -451,12 +461,13 @@ const Nav = (() => {
         const rk = cur.risk;
         say(`Achtung: ${target(cur)}, nicht präpariert${rk ? `, steilste Stelle ${rk.slope} Grad` : ''}. Nur fahren, wenn sie geöffnet ist.`);
       } else if (nk > 0) {
-        if (cur.kind === 'lift') say(`${cur.label}. Fahrzeit ${fmtMin(cur.time).replace('min', 'Minuten')}. Danach ${instr(next).say}.`);
+        if (cur.kind === 'bus') say(`${cur.label}. Aussteigen bei ${cur.alight}, Ankunft ${cur.arrTxt.replace(':', ' Uhr ')}.`);
+        else if (cur.kind === 'lift') say(`${cur.label}. Fahrzeit ${fmtMin(cur.time).replace('min', 'Minuten')}. Danach ${instr(next).say}.`);
         else if (next.type !== 'end' && toNext > ANNOUNCE_M) say(`${target(cur)}. In ${roundDist(toNext)} ${instr(next).say}.`);
       }
     }
     const key = next.type + '@' + Math.round(next.dist);
-    if (!sim && next.type !== 'end' && toNext < (next.type === 'walkturn' ? 45 : ANNOUNCE_M) && toNext > (next.type === 'walkturn' ? 5 : 15) && !announced.has(key) && !(cur.kind === 'lift' && d < cur.endDist - 10)) {
+    if (!sim && next.type !== 'end' && toNext < (next.type === 'walkturn' ? 45 : ANNOUNCE_M) && toNext > (next.type === 'walkturn' ? 5 : 15) && !announced.has(key) && !((cur.kind === 'lift' || cur.kind === 'bus') && d < cur.endDist - 10)) {
       announced.add(key); say(`In ${roundDist(toNext)} ${instr(next).say}.`);
     }
     if (next.type === 'end' && (sim ? d >= total - 1 : toNext < 25) && !arrived) {
@@ -478,7 +489,7 @@ const Nav = (() => {
       if (e && e.seg != null) { const m = Math.max(0, Math.min(L, d - cur.startDist)); liftAir = { ll: pos, dh: cableDh(e.seg, e.down ? L - m : m) }; }
     }
     airOffset();
-    camTarget = { center: pos, bearing: br, pitch: cur.kind === 'lift' ? 55 : 58, zoom: cur.kind === 'lift' ? 15.4 : 16.1 };
+    camTarget = { center: pos, bearing: br, pitch: cur.kind === 'lift' ? 55 : 58, zoom: cur.kind === 'lift' ? 15.4 : cur.kind === 'bus' ? 14.6 : 16.1 };
     if (tracking) startCam();
   }
 

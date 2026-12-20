@@ -345,3 +345,14 @@ body.recording #btnSettings { position: relative; }
 body.recording #btnSettings::after { content: ''; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #e53935; box-shadow: 0 0 0 2px #fff; animation: recBlink 1.6s infinite; }
 @keyframes recBlink { 50% { opacity: .35; } }
 .fastb { color: #137333; font-weight: 700; }
+/* Bus */
+.si.bus { background: #8e24aa; color: #fff; }
+.busdep h3 { font-size: 15px; margin: 14px 0 6px; }
+.deps { list-style: none; margin: 0; padding: 0; }
+.deps li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eef1f5; }
+.deps .bline { min-width: 38px; text-align: center; font-weight: 700; font-size: 13px; color: #fff; background: #8e24aa; border-radius: 6px; padding: 3px 6px; }
+.deps .bhead { flex: 1; font-size: 14px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deps .btime { text-align: right; font-size: 14px; display: flex; flex-direction: column; line-height: 1.2; }
+.deps .btime small { color: #1e8e3e; font-size: 12px; }
+.srcnote { font-size: 11px; color: var(--muted); margin: 10px 0 4px; line-height: 1.4; }
+.opt .meta .i { width: 13px; height: 13px; vertical-align: -2px; color: #8e24aa; }

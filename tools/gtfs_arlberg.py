@@ -66,7 +66,8 @@ def main(src, dst):
         s = r['service_id']
         if s not in svidx:
             svidx[s] = len(svidx)
-        trips.append([ridx[rid], (r.get('trip_headsign') or '').strip(), svidx[s], [[x[1], x[2]] for x in v]])
+        shp = r.get('shape_id') or ''
+        trips.append([ridx[rid], (r.get('trip_headsign') or '').strip(), svidx[s], [[x[1], x[2]] for x in v], shp])
 
     cal = {}
     for r in rows(z, 'calendar.txt'):
@@ -77,14 +78,71 @@ def main(src, dst):
         if r['service_id'] in svidx:
             c = cal.setdefault(svidx[r['service_id']], {'d': '0000000', 's': '', 'e': '', 'a': [], 'r': []})
             (c['a'] if r['exception_type'] == '1' else c['r']).append(r['date'])
-    srv = [cal.get(i, {'d': '0000000', 's': '', 'e': '', 'a': [], 'r': []}) for i in range(len(svidx))]
+    srv0 = [cal.get(i, {'d': '0000000', 's': '', 'e': '', 'a': [], 'r': []}) for i in range(len(svidx))]
+    # Kompakt: je Dienst ein Tages-String ab Basisdatum ('1' = fährt)
+    import datetime as dt
+    P = lambda x: dt.date(int(x[:4]), int(x[4:6]), int(x[6:]))
+    alld = [P(x) for c in srv0 for x in ([c['s'], c['e']] if c['s'] else []) + c['a']]
+    d0, d1 = min(alld), max(alld)
+    n = (d1 - d0).days + 1
+    srv = []
+    for c in srv0:
+        bits = ['0'] * n
+        if c['s']:
+            a, b = P(c['s']), P(c['e'])
+            for k in range(n):
+                d = d0 + dt.timedelta(k)
+                if a <= d <= b and c['d'][d.weekday()] == '1': bits[k] = '1'
+        for x in c['a']: bits[(P(x) - d0).days] = '1'
+        for x in c['r']:
+            k = (P(x) - d0).days
+            if 0 <= k < n: bits[k] = '0'
+        srv.append(''.join(bits))
+    # gleiche Liniennummer (mehrere route_ids) zusammenlegen
+    uniq, umap = [], {}
+    for i, r in enumerate(out_routes):
+        k = r[0]
+        if k not in umap: umap[k] = len(uniq); uniq.append(r)
+        out_routes[i] = umap[k]
+    for t in trips: t[0] = out_routes[t[0]]
+    out_routes = uniq
+
+    # Linienverlauf (shapes) nur für benutzte Formen, auf das Gebiet zugeschnitten und vereinfacht (~8 m)
+    need = {t[4] for t in trips if t[4]}
+    pts = {}
+    for r in rows(z, 'shapes.txt'):
+        if r['shape_id'] in need:
+            lon, lat = float(r['shape_pt_lon']), float(r['shape_pt_lat'])
+            pts.setdefault(r['shape_id'], []).append((int(r['shape_pt_sequence']), lon, lat))
+    def simplify(c, tol=0.00008):
+        if len(c) < 3:
+            return c
+        keep = [0]
+        def rec(i, j):
+            a, b = c[i], c[j]; dx, dy = b[0] - a[0], b[1] - a[1]; L = (dx * dx + dy * dy) or 1e-12
+            k, mx = -1, tol
+            for m in range(i + 1, j):
+                t = max(0, min(1, ((c[m][0] - a[0]) * dx + (c[m][1] - a[1]) * dy) / L))
+                d = ((a[0] + t * dx - c[m][0]) ** 2 + (a[1] + t * dy - c[m][1]) ** 2) ** 0.5
+                if d > mx: k, mx = m, d
+            if k >= 0: rec(i, k); keep.append(k); rec(k, j)
+        rec(0, len(c) - 1); keep.append(len(c) - 1)
+        return [c[i] for i in sorted(set(keep))]
+    shapes, shidx = [], {}
+    for sid_, v in pts.items():
+        v.sort()
+        c = [(round(x[1], 5), round(x[2], 5)) for x in v if BBOX[0] - 0.02 <= x[1] <= BBOX[2] + 0.02 and BBOX[1] - 0.02 <= x[2] <= BBOX[3] + 0.02]
+        if len(c) >= 2:
+            shidx[sid_] = len(shapes); shapes.append([list(p) for p in simplify(c)])
+    for t in trips:
+        t[4] = shidx.get(t[4], -1)
 
     used = sorted({s for t in trips for s, _ in t[3]})
     remap = {o: i for i, o in enumerate(used)}
     for t in trips:
         t[3] = [[remap[s], d] for s, d in t[3]]
     out = {'src': 'Soll-Fahrplandaten Österreich (GTFS), Mobilitätsverbünde Österreich, CC BY 4.0', 'built': __import__('datetime').date.today().isoformat(),
-           'stops': [merged[o] for o in used], 'routes': out_routes, 'services': srv, 'trips': trips}
+           'stops': [merged[o] for o in used], 'routes': out_routes, 'day0': d0.strftime('%Y%m%d'), 'services': srv, 'trips': trips, 'shapes': shapes}
     json.dump(out, open(dst, 'w'), ensure_ascii=False, separators=(',', ':'))
     print('geschrieben', dst, len(used), 'Haltestellen', len(trips), 'Fahrten', len(out_routes), 'Linien')
 

@@ -100,6 +100,8 @@ map.on('load', async () => {
     SkiPOI.indexItems().forEach(it => { it.n = SkiSearch.norm(it.name); INDEX.push(it); });
   }).catch(() => {});
 
+  BUS.load().then(busLayer).catch(() => {});
+
   map.addSource('ski', { type: 'geojson', data: toGeoJSON(segs) });
   const pisteColor = ['match', ['get', 'diff'], 0, COLORS[0], 1, COLORS[1], 2, COLORS[2], 3, COLORS[3], 4, COLORS[4], '#888'];
   map.addLayer({ id: 'piste-areas', type: 'fill', source: 'ski', filter: ['==', ['geometry-type'], 'Polygon'],
@@ -706,7 +708,8 @@ function showPlace(p) {
   const pd = p.poi || (p.kind === 'poi-local' && p.poi);
   sheet(`<div class="ptitle"><span class="pic k-${EMO[p.icon] || 'pin'}">${ico(p.icon || '📍')}</span><div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div></div></div>
     <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}${p.seg && p.seg.kind === 'lift' ? `<a class="btn" href="${liftStatusUrl(p.coord)}" target="_blank" rel="noopener">Live-Status</a>` : ''}</div>
-    ${pd ? SkiPOI.detailsHtml(pd) : ''}`);
+    ${pd ? SkiPOI.detailsHtml(pd) : ''}${p.busStop != null ? '<div id="busDep" class="busdep"></div>' : ''}`);
+  if (p.busStop != null) busDepartures(p);
   if (p.seg && p.seg.kind !== 'lift') slopeInfo(p);
   if (p.lookup) reverseName(p);
   if ($('aTop')) $('aTop').onclick = () => { state.to = { name: p.name + ' Bergstation', sub: 'Bergstation', icon: '🚡', coord: p.seg.coords[p.seg.coords.length - 1] }; state.from = null; computeRoute(); };
@@ -915,6 +918,19 @@ function computeRoute() {
     state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
   }
   const altsNow = state.alts;
+  if (!state.to.station) BUS.load().then(() => {
+    if (state.alts !== altsNow || state.mode !== 'dir') return;
+    const x = busAlt(a, b, nb);
+    if (!x) return;
+    // nur anbieten, wenn der Bus wirklich Zeit spart (sonst ist er nur ein Hopser statt ein paar Schritte)
+    const best = Math.min(...altsNow.map(o => o.route.time));
+    if (isFinite(best) && x.route.time > best - Math.max(180, best * 0.1)) return;
+    altsNow.push(x);
+    if (x.route.time < Math.min(...altsNow.map(o => o.route.time)) + 1) { altsNow.forEach(o => { o.fastest = false; }); x.fastest = true; }
+    if (localStorage.getItem('skinavi.opt') === 'bus') state.sel = altsNow.length - 1;
+    renderRoute(false);
+    footPaths([x], a).then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
+  }).catch(() => {});
   state.footP = footPaths(altsNow, a);
   state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
   const pref = localStorage.getItem('skinavi.opt') || 'black';
@@ -1030,7 +1046,7 @@ function walkRoute(a, b) {
 }
 function routeFeatures(edges) {
   return { type: 'FeatureCollection', features: edges.map(e => ({ type: 'Feature',
-    properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', ref: e.seg != null && e.kind !== 'lift' && G.segs[e.seg] ? (G.segs[e.seg].ref || '').split('/')[0] : '', diff: e.diff ?? 1, color: e.kind === 'lift' ? '#ffffff' : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
+    properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', bus: e.kind === 'bus', ref: e.seg != null && e.kind !== 'lift' && G.segs[e.seg] ? (G.segs[e.seg].ref || '').split('/')[0] : '', diff: e.diff ?? 1, color: e.kind === 'lift' ? '#ffffff' : e.kind === 'bus' ? BUS_COL : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
     geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) };
 }
 // Live-Liftstatus gibt es nur auf der offiziellen Seite (kein offener Datenfeed) → verlinken
@@ -1069,24 +1085,25 @@ function renderRoute(fit) {
   const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}" data-i="${i}">
       <div class="time">${fmtMin(a.route.time)}</div>
       <div class="lbl">${a.fastest ? '<b class="fastb">⚡ Schnellste</b> ' : ''}${esc(a.labels.length >= 3 ? 'Beste Route' : a.labels.join(' · '))}</div>
-      <div class="meta">${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]} · ` : ''}${liftTxt(a.lifts)}</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
+      <div class="meta">${a.bus ? `${ico('bus')} ab ${hhmm(a.bus.dep)} · ` : ''}${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]} · ` : ''}${liftTxt(a.lifts)}</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
   const r = cur.route;
-  const len = r.edges.filter(e => e.kind !== 'lift' && e.kind !== 'walk').reduce((s, e) => s + e.len, 0);
+  const len = r.edges.filter(e => e.kind !== 'lift' && e.kind !== 'walk' && e.kind !== 'bus').reduce((s, e) => s + e.len, 0);
   const walkLen = r.edges.filter(e => e.kind === 'walk').reduce((s, e) => s + e.len, 0);
-  const lenTxt = [len > 30 ? fmtLen(len) + ' Abfahrt' : '', walkLen > 30 ? fmtLen(walkLen) + ' zu Fuß' : ''].filter(Boolean).join(' · ');
+  const busLen = r.edges.filter(e => e.kind === 'bus').reduce((s, e) => s + e.len, 0);
+  const lenTxt = [len > 30 ? fmtLen(len) + ' Abfahrt' : '', busLen ? fmtLen(busLen) + ' Bus' : '', walkLen > 30 ? fmtLen(walkLen) + ' zu Fuß' : ''].filter(Boolean).join(' · ');
   const steps = r.steps.map(s => {
-    const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : `d${s.diff ?? 1}`;
-    const ic = ico(s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : 'ski');
+    const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : s.kind === 'bus' ? 'bus' : `d${s.diff ?? 1}`;
+    const ic = ico(s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : s.kind === 'bus' ? 'bus' : 'ski');
     const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Skiroute: markiert und gesichert, nicht präpariert · steilste Stelle ${s.risk.slope}° · Lawinenstufe ${s.risk.level}</div>` : '';
-    return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}${s.sub ? ` <span class="pname notranslate">${esc(s.sub)}</span>` : ''}</div><div class="sm">${fmtLen(s.len)} · ${fmtMin(s.time)}</div>${rw}</span></li>`;
+    return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}${s.sub ? ` <span class="pname notranslate">${esc(s.sub)}</span>` : ''}</div><div class="sm">${s.kind === 'bus' ? esc(s.info) : `${fmtLen(s.len)} · ${fmtMin(s.time)}`}</div>${rw}</span></li>`;
   }).join('');
   const hard = cur.hardest >= 0 ? `<span class="sw d${cur.hardest}"></span>max. ${DIFF_TXT[cur.hardest]}` : '';
   sheet(`<div class="summary"><span class="big">${fmtMin(r.time)}</span><span class="small">${lenTxt}${cur.lifts ? ' · ' + liftTxt(cur.lifts) : ''}</span></div>
     <div class="subsum">${hard}${hard ? ' · ' : ''}Ankunft ca. ${arrival(r.time)}</div>
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
-    ${liftHint(r)}
-    <ul class="steps">${steps}</ul>`);
+    ${cur.bus ? busHint(cur) : liftHint(r)}
+    <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`);
   // erst starten, wenn die echten Gehwege da sind (max. 4 s warten), sonst Luftlinie durch Häuser
   const ready = () => Promise.race([state.footP || Promise.resolve(), new Promise(r => setTimeout(r, 4000))]);
   $('aGo').onclick = async () => { Nav.unlock(); await ready(); Nav.start(alts[state.sel].route, false); };
@@ -1115,6 +1132,103 @@ function highlightLifts(r) {
   CableLayer.rebuild();
 }
 function clearRoute() { highlightLifts(null); if (map.getSource('route')) { map.getSource('route').setData(EMPTY); map.getSource('alts').setData(EMPTY); } state.alts = []; }
+
+
+// ---------- Bus (Fahrplan, offline) ----------
+const BUS_COL = '#8e24aa';
+function hhmm(ms) { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function busSrcTxt() { return `Fahrplan laut Plan, ohne Live-Verspätungen · gültig bis ${BUS.validTo().toLocaleDateString('de-AT')} · Daten: Mobilitätsverbünde Österreich (CC BY 4.0)`; }
+function busLayer() {
+  if (map.getSource('busstops')) return;
+  map.addImage('bus-stop', mapIcon('bus', BUS_COL, 24), { pixelRatio: 2 });
+  map.addSource('busstops', { type: 'geojson', data: BUS.stopsGeo() });
+  map.addLayer({ id: 'bus-stops', type: 'symbol', source: 'busstops', minzoom: 13,
+    layout: { 'icon-image': 'bus-stop', 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.7, 16, 1], 'icon-allow-overlap': true } });
+  map.addLayer({ id: 'bus-stops-lbl', type: 'symbol', source: 'busstops', minzoom: 15.2,
+    layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': FONT.b, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true },
+    paint: { 'text-color': BUS_COL, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
+}
+function busPlace(i) {
+  const c = BUS.coord(i);
+  return { name: BUS.name(i), sub: 'Bushaltestelle · Linie ' + BUS.linesAt(i).join(', '), icon: '🚌', coord: c, busStop: i };
+}
+function busDepartures(p) {
+  const el = $('busDep'); if (!el) return;
+  const list = BUS.departures(p.busStop, new Date(), 10);
+  const now = Date.now();
+  el.innerHTML = `<h3>Nächste Abfahrten</h3>` + (list.length ? `<ul class="deps">${list.map(x => {
+    const m = Math.round((x.at - now) / 60000);
+    return `<li><span class="bline">${esc(x.line)}</span><span class="bhead">${esc(x.head)}</span><span class="btime"><b>${hhmm(x.at)}</b><small>${m <= 0 ? 'jetzt' : m < 60 ? `in ${m} min` : ''}</small></span></li>`;
+  }).join('')}</ul>` : '<div class="sm">Heute keine Abfahrten mehr.</div>') + `<div class="srcnote">${esc(busSrcTxt())}</div>`;
+  // jede Minute auffrischen, solange die Haltestelle offen ist
+  clearTimeout(busDepartures.t);
+  busDepartures.t = setTimeout(() => { if (state.place === p) busDepartures(p); }, 60000);
+}
+function busHint(alt) {
+  const w = Math.round((alt.bus.dep - Date.now()) / 60000);
+  return `<div class="lifthint ${w < 5 ? 'warn' : ''}">${ico('bus')}<span>Bus fährt ${w <= 0 ? 'jetzt' : `in ${w} min`} (${hhmm(alt.bus.dep)}) ab ${esc(BUS.name(alt.bus.legs.find(l => l.type === 'bus').fromStop))}.</span></div>`;
+}
+// Bus als Routen-Option: Fußweg → Bus (Umsteigen möglich) → zu Fuß oder mit Ski weiter zum Ziel
+function busAlt(a, b, nb) {
+  if (SkiGraph.dist(a, b) < 1200) return null;
+  const tailNb = nb ? SkiGraph.dist(G.nodes[nb[0]], b) / WALK_MS : 0;
+  let toC = null;
+  const skiTail = c => {
+    if (!nb) return [Infinity];
+    if (!toC) toC = SkiGraph.costsTo(G, nb[0], 3);
+    let best = [Infinity];
+    for (const s of SkiGraph.entrySeeds(G, c, 600)) if (s[1] + toC[s[0]] + tailNb < best[0]) best = [s[1] + toC[s[0]] + tailNb, s];
+    return best;
+  };
+  const tail = i => {
+    const c = BUS.coord(i), m = SkiGraph.dist(c, b);
+    const w = m <= 2000 ? m * 1.3 / WALK_MS : Infinity, sk = skiTail(c)[0];
+    return sk < w - 180 ? sk : w; // Ski nur, wenn klar schneller als zu Fuß
+  };
+  const j = BUS.plan(a, new Date(), tail);
+  if (!j) return null;
+  const edges = [], steps = [], now = Date.now();
+  let t = 0;
+  const lineLen = cs => cs.reduce((x, p, i) => x + (i ? SkiGraph.dist(cs[i - 1], p) : 0), 0);
+  j.legs.forEach((l, li) => {
+    if (l.type === 'walk') {
+      if (l.len < 15) return;
+      const e = { kind: 'walk', approach: true, len: l.len, cost: l.time, coords: [l.from, l.to], from: li === 0 ? -1 : -3, to: -3 };
+      steps.push({ key: 'walk:bus' + li, kind: 'walk', approach: true, label: `Zu Fuß zur Haltestelle ${BUS.name(l.toStop)}`, name: '', len: l.len, time: l.time, e0: edges.length });
+      edges.push(e); t += l.time; return;
+    }
+    const wait = Math.max(0, (l.dep - now) / 1000 - t), ride = (l.arr - l.dep) / 1000;
+    const len = lineLen(l.coords);
+    const e = { kind: 'bus', len, cost: wait + ride, coords: l.coords, from: -3, to: -3 };
+    steps.push({ key: 'bus:' + l.trip, kind: 'bus', label: `Bus ${l.line} Richtung ${l.head}`, name: '', board: BUS.name(l.fromStop), alight: BUS.name(l.toStop),
+      dep: l.dep, arr: l.arr, depTxt: hhmm(l.dep), arrTxt: hhmm(l.arr), wait, len, time: wait + ride, e0: edges.length,
+      sub: `${BUS.name(l.fromStop)} → ${BUS.name(l.toStop)}`,
+      info: `ab ${hhmm(l.dep)} · an ${hhmm(l.arr)} · ${l.stops} ${l.stops === 1 ? 'Halt' : 'Halte'} · ${fmtMin(ride)}${wait > 90 ? ` · ${fmtMin(wait)} warten` : ''}` });
+    edges.push(e); t += wait + ride;
+  });
+  // letztes Stück: zu Fuß oder mit Ski
+  const c = BUS.coord(j.stop), m = SkiGraph.dist(c, b), walkT = m <= 2000 ? m * 1.3 / WALK_MS : Infinity;
+  const [skiT, seed] = skiTail(c);
+  let lifts = 0, hardest = -1;
+  if (walkT <= skiT + 180) {
+    if (m > 15) { edges.push({ kind: 'walk', approach: true, len: m * 1.3, cost: walkT, coords: [c, b], from: -3, to: -2 }); steps.push({ key: 'walk:goal', kind: 'walk', approach: true, label: `Zu Fuß ${state.to && state.to.name ? 'zu ' + state.to.name : 'zum Ziel'}`, name: '', len: m * 1.3, time: walkT, e0: edges.length - 1 }); }
+  } else {
+    const r = SkiGraph.route(G, [[seed[0], 0]], nb[0], 3);
+    if (!r) return null;
+    if (seed[2] > 15) { const wl = seed[2] * 1.3; edges.push({ kind: 'walk', approach: true, len: wl, cost: seed[1], coords: [c, G.nodes[seed[0]]], from: -3, to: seed[0] }); }
+    const off = edges.length, nx = r.steps[0];
+    if (seed[2] > 15 && nx) steps.push({ key: 'walk:lift', kind: 'walk', approach: true, label: nx.kind === 'lift' ? `Zu Fuß zur Talstation ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`, name: '', len: seed[2] * 1.3, time: seed[1], e0: off - 1 });
+    r.edges.forEach(e => edges.push(e));
+    r.steps.forEach(s => steps.push(Object.assign({}, s, { e0: s.e0 + off })));
+    lifts = r.steps.filter(s => s.kind === 'lift').length;
+    hardest = Math.max(-1, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff));
+    const tl = SkiGraph.dist(G.nodes[nb[0]], b);
+    if (tl > 15) { edges.push({ kind: 'walk', approach: true, len: tl, cost: tl / WALK_MS, coords: [G.nodes[nb[0]], b], from: nb[0], to: -1 }); steps.push({ key: 'walk:goal', kind: 'walk', approach: true, label: 'Zu Fuß zum Ziel', name: '', len: tl, time: tl / WALK_MS, e0: edges.length - 1 }); }
+  }
+  const time = edges.reduce((x, e) => x + e.cost, 0);
+  const lines = [...new Set(j.legs.filter(l => l.type === 'bus').map(l => l.line))];
+  return { id: 'bus', key: 'bus', labels: [`Bus ${lines.join(' + ')}`], maxDiff: 3, hardest, lifts, bus: j, route: { time, edges, steps, start: -1 } };
+}
 
 // ---------- Kopfbereich ----------
 function showDirUi() { syncMode();
@@ -1171,12 +1285,14 @@ function toBrowse() {
 // ---------- Tippen / lange drücken auf die Karte ----------
 function featureAt(pt) {
   const box = [[pt.x - 16, pt.y - 16], [pt.x + 16, pt.y + 16]];
+  if (map.getLayer('bus-stops')) { const bf = map.queryRenderedFeatures(box, { layers: ['bus-stops'] }); if (bf.length) return bf[0]; }
   if (map.getLayer('poi')) { const pf = map.queryRenderedFeatures(box, { layers: ['poi'] }); if (pf.length) return pf[0]; }
   const f = map.queryRenderedFeatures(box, { layers: ['lifts', 'pistes', 'piste-areas'] }).filter(x => x.properties.kind !== 'station');
   return f.find(x => x.properties.kind === 'lift') || f.find(x => x.properties.name) || f[0];
 }
 function placeFromFeature(f, lngLat) {
   if (f.layer && f.layer.id === 'poi') return SkiPOI.place(f.properties.i);
+  if (f.layer && f.layer.id === 'bus-stops') return busPlace(f.properties.i);
   const s = G.segs[f.properties.i];
   const name = s.kind === 'lift' ? (s.name || SkiGraph.LIFT_NAMES[s.liftType]) : (s.ref || s.name ? SkiGraph.pisteTitle(s) + (SkiGraph.pisteSub(s) ? ' · ' + SkiGraph.pisteSub(s) : '') : 'Piste ohne Namen');
   const sub = s.kind === 'lift' ? (SkiGraph.LIFT_NAMES[s.liftType] || 'Lift') : `Piste · ${DIFF_TXT[s.diff]}`;

@@ -630,7 +630,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v45';
+window.SKINAVI_VER = 'v46';
 function showJoin() {
   sheet(`<h2>Hilf mit, SkiNavi besser zu machen</h2>
     <div class="join">
@@ -1485,11 +1485,50 @@ map.on('touchstart', e => { if (e.originalEvent.touches.length !== 1) return; co
 map.on('contextmenu', e => { if (state.mode !== 'dir') showPlace(droppedPin(e.lngLat, e.point)); });
 
 // ---------- Blatt unten ----------
-function sheet(html) { syncMode(); $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden'); $('sheetBody').scrollTop = 0; adjustFabs(); }
+function sheet(html) { syncMode(); $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden', 'mini'); $('sheetBody').scrollTop = 0; adjustFabs(); }
 function hideSheet() { syncMode(); $('sheet').classList.add('hidden'); adjustFabs(); }
 function adjustFabs() { const s = $('sheet'); $('fabs').style.bottom = (s.classList.contains('hidden') ? 24 : s.offsetHeight + 12) + 'px'; }
 new ResizeObserver(adjustFabs).observe($('sheet'));
-document.querySelector('.grip').onclick = () => { $('sheet').classList.toggle('expanded'); };
+// Blatt unten wie bei Google Maps: nach oben/unten ziehen, rastet ein (klein · halb · groß); Tippen auf den Griff wechselt
+(() => {
+  const sh = $('sheet'), body = $('sheetBody'), grip = document.querySelector('.grip');
+  const snaps = () => [Math.min(150, innerHeight * 0.2), innerHeight * 0.4, innerHeight * 0.85];
+  const setLevel = i => { sh.classList.toggle('mini', i === 0); sh.classList.toggle('expanded', i === 2); };
+  const level = () => sh.classList.contains('expanded') ? 2 : sh.classList.contains('mini') ? 0 : 1;
+  grip.onclick = () => setLevel(level() === 2 ? 1 : 2);
+  let st = null;
+  sh.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1) return;
+    const t = e.touches[0];
+    st = { y0: t.clientY, h0: sh.getBoundingClientRect().height, onGrip: !body.contains(e.target), drag: false, top: body.scrollTop <= 0, hist: [[t.clientY, e.timeStamp]] };
+  }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (!st) return;
+    const y = e.touches[0].clientY, dy = y - st.y0;
+    st.hist.push([y, e.timeStamp]); if (st.hist.length > 6) st.hist.shift();
+    if (!st.drag) {
+      if (Math.abs(dy) < 6) return;
+      // Inhalt scrollen lassen, außer: am Griff, nach oben solange nicht ganz offen, nach unten wenn ganz oben gescrollt
+      if (st.onGrip || (dy < 0 && level() < 2) || (dy > 0 && st.top && body.scrollTop <= 0)) { st.drag = true; st.y0 = y; sh.style.transition = 'none'; }
+      else { st = null; return; }
+    }
+    e.preventDefault();
+    const h = Math.max(70, Math.min(innerHeight * 0.9, st.h0 - (y - st.y0)));
+    sh.style.maxHeight = h + 'px'; sh.style.height = h + 'px';
+  }, { passive: false });
+  const end = () => {
+    if (!st || !st.drag) { st = null; return; }
+    const h = sh.getBoundingClientRect().height, a = st.hist[0], b = st.hist[st.hist.length - 1];
+    const v = (b[0] - a[0]) / Math.max(1, b[1] - a[1]); // px/ms, positiv = nach unten
+    const S = snaps(); let i = 0; S.forEach((s, k) => { if (Math.abs(s - h) < Math.abs(S[i] - h)) i = k; });
+    if (v > 0.5) i = Math.max(0, S.filter(s => s < h - 10).length - 1);   // schnell nach unten gewischt: eine Stufe kleiner
+    else if (v < -0.5) i = Math.min(2, S.filter(s => s <= h + 10).length); // schnell nach oben: eine Stufe größer
+    sh.style.transition = ''; sh.style.maxHeight = ''; sh.style.height = '';
+    setLevel(Math.max(0, Math.min(2, i)));
+    st = null;
+  };
+  sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
+})();
 
 let toastT = null;
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.remove('hidden'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.add('hidden'), 3500); }

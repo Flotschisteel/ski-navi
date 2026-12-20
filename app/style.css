@@ -377,3 +377,8 @@ body.recording #btnSettings::after { content: ''; position: absolute; top: 4px; 
 .fbcats .chip.on { background: var(--blue); color: #fff; }
 .fb textarea, .fb input[type=text] { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; border: 1px solid #d5dce6; border-radius: 12px; padding: 10px 12px; margin: 4px 0 8px; }
 .fbchk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin: 2px 0 8px; }
+/* Blatt ziehen */
+#sheet.mini { max-height: min(150px, 20vh); }
+#sheet { transition: max-height .25s var(--ease, ease); touch-action: pan-y; }
+.grip { position: relative; cursor: grab; }
+.grip::before { content: ''; position: absolute; left: -80px; right: -80px; top: -14px; bottom: -12px; }

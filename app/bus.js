@@ -84,6 +84,8 @@ const BUS = (() => {
     const maxWait = opts.maxWait || 5400;
     const n = D.stops.length, T = new Float64Array(n).fill(Infinity), J = new Array(n), board = new Map();
     for (const [i, m] of nearStops(a, opts.originM || ORIGIN_M)) { if (opts.originOk && !opts.originOk(i, m)) continue; T[i] = t0 + m * DETOUR / WALK; J[i] = { t: 'walk', m }; }
+    // Zubringer über Pisten/Lifte (vom Berg ins Tal): [Haltestelle, Sekunden, Info]
+    for (const [i, sec, meta] of opts.pre || []) if (t0 + sec < T[i]) { T[i] = t0 + sec; J[i] = { t: 'pre', sec, meta }; }
     const relaxFoot = i => { for (const [j, w] of foot[i]) if (T[i] + w < T[j]) { T[j] = T[i] + w; J[j] = { t: 'foot', from: i, w }; } };
     for (const c of conns(k)) {
       if (c[0] < t0) continue;
@@ -100,7 +102,7 @@ const BUS = (() => {
     }
     // beste Ausstiegs-Haltestelle (nur mit echter Busfahrt)
     let best = -1, bestT = Infinity;
-    const usedBus = i => { for (let g = 0, x = i; g < 20 && J[x]; g++) { if (J[x].t === 'bus') return true; if (J[x].t === 'walk') return false; x = J[x].from; } return false; };
+    const usedBus = i => { for (let g = 0, x = i; g < 20 && J[x]; g++) { if (J[x].t === 'bus') return true; if (J[x].t === 'walk' || J[x].t === 'pre') return false; x = J[x].from; } return false; };
     for (let i = 0; i < n; i++) {
       if (!isFinite(T[i]) || !usedBus(i)) continue;
       const tt = tail(i);
@@ -111,6 +113,7 @@ const BUS = (() => {
     const legs = [];
     for (let x = best, g = 0; g < 40; g++) {
       const j = J[x];
+      if (j.t === 'pre') { legs.unshift({ type: 'pre', toStop: x, to: coord(x), time: j.sec, meta: j.meta }); break; }
       if (j.t === 'walk') { legs.unshift({ type: 'walk', from: a, to: coord(x), toStop: x, len: j.m * DETOUR, time: j.m * DETOUR / WALK }); break; }
       if (j.t === 'foot') { legs.unshift({ type: 'walk', from: coord(j.from), to: coord(x), fromStop: j.from, toStop: x, len: j.w * WALK, time: j.w }); x = j.from; continue; }
       const tr = D.trips[j.trip], st = tr[3];
@@ -134,7 +137,7 @@ const BUS = (() => {
     }
     // kurzer Hopser (1 Halt, ≤ 2,5 min) zum Umsteigen: lieber gleich zur Umsteige-Haltestelle gehen, wenn der Anschluss reicht
     const b0 = legs.findIndex(l => l.type === 'bus'), b1 = legs.findIndex((l, i) => i > b0 && l.type === 'bus');
-    if (b0 >= 0 && b1 > 0 && legs[b0].stops <= 2 && legs[b0].arr - legs[b0].dep <= 150000) {
+    if (b0 >= 0 && b1 > 0 && legs[0].type !== 'pre' && legs[b0].stops <= 2 && legs[b0].arr - legs[b0].dep <= 150000) {
       const m = dist(a, legs[b1].from), wt = m * DETOUR / WALK;
       if (m <= (opts.originM || ORIGIN_M) && (!opts.originOk || opts.originOk(legs[b1].fromStop, m)) && when.getTime() + wt * 1000 + 30000 <= legs[b1].dep) legs.splice(0, b1, { type: 'walk', from: a, to: legs[b1].from, toStop: legs[b1].fromStop, len: m * DETOUR, time: wt });
     }

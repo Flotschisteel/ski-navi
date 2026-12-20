@@ -132,6 +132,7 @@ const SkiWeather = (() => {
         <span><b>${r(snow24)} cm</b><br>Neuschnee 24 h</span><span><b>${r(snow72)} cm</b><br>Neuschnee 72 h</span><span><b>${r(next24)} cm</b><br>kommende 24 h</span>
         <span><b>${sd != null ? r(sd * 100) + ' cm' : '–'}</b><br>Schneehöhe*</span><span><b>${fl != null ? r(fl / 50) * 50 + ' m' : '–'}</b><br>Nullgradgrenze</span><span><b>${sr}–${ss}</b><br>Sonne</span>
       </div>
+      <div id="wxVis">${visHtml()}</div>
       <div class="whours">${hours.join('')}</div>
       ${chart(h, hi, Math.min(48, h.time.length - hi))}
       <div class="days">${days}</div>
@@ -151,5 +152,72 @@ const SkiWeather = (() => {
     }) };
   }
   const mapNowIdx = () => mapData ? hourIdx(mapData.times) : 0;
-  return { load, loadMap, chip, html, select, mapGeo, mapNowIdx, get mapData() { return mapData; }, windCol, tempCol, SPOTS };
+
+  // ---------- Sicht an den Bergstationen ----------
+  // Nebel/Wolken in Stationshöhe: Luftfeuchte der Druckflächen (850/800/700 hPa) auf die Höhe der Station gerechnet,
+  // dazu Schneefall, Modell-Sichtweite und geschlossene Bewölkung (Flachlicht)
+  let vis = null, visAt = 0, visKey = '';
+  const VIS_H = 'visibility,weather_code,snowfall,cloud_cover,relative_humidity_2m,relative_humidity_850hPa,relative_humidity_800hPa,relative_humidity_700hPa,geopotential_height_850hPa,geopotential_height_800hPa,geopotential_height_700hPa';
+  async function loadVis(pts, force) {
+    const key = pts.map(p => p.name).join('|');
+    if (vis && key === visKey && !force && Date.now() - visAt < 30 * 60e3) return vis;
+    const P = new URLSearchParams({ latitude: pts.map(p => p.c[1].toFixed(4)).join(','), longitude: pts.map(p => p.c[0].toFixed(4)).join(','), elevation: pts.map(p => Math.round(p.ele)).join(','),
+      hourly: VIS_H, forecast_days: '2', timezone: 'Europe/Vienna' });
+    const j = await (await fetch(API + P)).json();
+    if (j.error) throw new Error(j.reason);
+    const arr = Array.isArray(j) ? j : [j];
+    vis = pts.map((p, i) => Object.assign({}, p, { h: arr[i].hourly }));
+    visAt = Date.now(); visKey = key;
+    return vis;
+  }
+  function rhAt(h, i, ele) {
+    const lv = [[h.geopotential_height_850hPa, h.relative_humidity_850hPa], [h.geopotential_height_800hPa, h.relative_humidity_800hPa], [h.geopotential_height_700hPa, h.relative_humidity_700hPa]]
+      .map(([g, r]) => g && r ? [g[i], r[i]] : null).filter(x => x && x[0] != null && x[1] != null).sort((a, b) => a[0] - b[0]);
+    if (!lv.length) return h.relative_humidity_2m ? h.relative_humidity_2m[i] : null;
+    if (ele <= lv[0][0]) return Math.max(lv[0][1], h.relative_humidity_2m ? h.relative_humidity_2m[i] ?? 0 : 0);
+    for (let k = 1; k < lv.length; k++) if (ele <= lv[k][0]) { const t = (ele - lv[k - 1][0]) / (lv[k][0] - lv[k - 1][0]); return lv[k - 1][1] + t * (lv[k][1] - lv[k - 1][1]); }
+    return lv[lv.length - 1][1];
+  }
+  // 0 gut, 1 mäßig, 2 schlecht
+  function visClass(p, i) {
+    const h = p.h, rh = rhAt(h, i, p.ele), sn = h.snowfall[i] || 0, v = h.visibility ? h.visibility[i] : null, wc = h.weather_code[i], cc = h.cloud_cover ? h.cloud_cover[i] : 0;
+    if (wc === 45 || wc === 48 || (rh != null && rh >= 97)) return [2, 'Nebel / in Wolken'];
+    if (sn >= 1) return [2, 'starker Schneefall'];
+    if (v != null && v < 1000) return [2, 'kaum Sicht'];
+    if (sn >= 0.3) return [1, 'Schneefall'];
+    if (rh != null && rh >= 92) return [1, 'diesig, Wolken nah'];
+    if (v != null && v < 5000) return [1, 'diesig'];
+    if (cc >= 95) return [1, 'Flachlicht'];
+    return [0, 'gute Sicht'];
+  }
+  const VCOL = ['#2e9d5b', '#f2b705', '#d93025'], VTXT = ['gut', 'mäßig', 'schlecht'];
+  // Kurzfassung: jetzt + wann es sich ändert (bis 18 Uhr bzw. 10 h)
+  function visSummary(p) {
+    const hi = hourIdx(p.h.time), now = visClass(p, hi);
+    let ch = null;
+    for (let i = hi + 1; i < Math.min(p.h.time.length, hi + 10); i++) { const c = visClass(p, i); if (c[0] !== now[0]) { ch = { t: p.h.time[i].slice(11, 13), c }; break; } }
+    return { now, ch, hi };
+  }
+  function visNear(c, maxM) {
+    if (!vis) return null;
+    let best = null, bd = maxM || 700;
+    for (const p of vis) { const dx = (p.c[0] - c[0]) * 75500, dy = (p.c[1] - c[1]) * 111320, d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = p; } }
+    return best;
+  }
+  function visLine(p) {
+    const { now, ch } = visSummary(p);
+    return `<span class="vpill" style="background:${VCOL[now[0]]}">${VTXT[now[0]]}</span>${now[0] ? ' ' + now[1] : ''}${ch ? ` · ab ${+ch.t} Uhr ${ch.c[1]}` : ' · bleibt so'}`;
+  }
+  function visHtml() {
+    if (!vis) return '';
+    const list = vis.slice().sort((a, b) => b.ele - a.ele).map(p => {
+      const { hi } = visSummary(p);
+      const bars = []; for (let i = hi; i < Math.min(p.h.time.length, hi + 12); i++) { const c = visClass(p, i), hh = p.h.time[i].slice(11, 13); bars.push(`<span class="vb" style="background:${VCOL[c[0]]}" title="${hh} h: ${c[1]}">${(+hh) % 3 === 0 ? `<i>${+hh}</i>` : ''}</span>`); }
+      return `<div class="vrow"><div class="vname"><b class="notranslate">${p.name}</b> <span class="muted">${Math.round(p.ele)} m</span><div class="vtxt">${visLine(p)}</div></div><div class="vbars">${bars.join('')}</div></div>`;
+    });
+    const rows = list.slice(0, 6).join('') + (list.length > 6 ? `<details class="vmore"><summary>Alle ${list.length} Bergstationen</summary>${list.slice(6).join('')}</details>` : '');
+    return `<h3 class="vh">Sicht an den Bergstationen</h3><div class="muted small">Nächste 12 Stunden · <span style="color:${VCOL[0]}">■</span> gut <span style="color:${VCOL[1]}">■</span> mäßig <span style="color:${VCOL[2]}">■</span> Nebel/Schneefall</div>${rows}
+      <div class="muted small" style="margin-top:4px">Berechnet aus Luftfeuchte in Stationshöhe, Schneefall und Bewölkung (Modell, keine Webcam).</div>`;
+  }
+  return { load, loadMap, loadVis, visHtml, visNear, visLine, chip, html, select, mapGeo, mapNowIdx, get mapData() { return mapData; }, windCol, tempCol, SPOTS };
 })();

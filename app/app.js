@@ -711,12 +711,23 @@ function showPlace(p) {
     ${pd ? SkiPOI.detailsHtml(pd) : ''}${p.busStop != null ? '<div id="busDep" class="busdep"></div>' : ''}`);
   if (p.busStop != null) busDepartures(p);
   if (p.seg && p.seg.kind !== 'lift') slopeInfo(p);
+  if (p.seg && p.seg.kind === 'lift') liftVis(p);
   if (p.lookup) reverseName(p);
   if ($('aTop')) $('aTop').onclick = () => { state.to = { name: p.name + ' Bergstation', sub: 'Bergstation', icon: '🚡', coord: p.seg.coords[p.seg.coords.length - 1] }; state.from = null; computeRoute(); };
   $('aRoute').onclick = () => { state.to = p; state.from = null; computeRoute(); };
   $('aStart').onclick = () => { state.from = p; state.to = null; state.mode = 'pick'; state.pick = 'to'; showDirUi(); openPick('to'); };
 }
 
+function liftVis(p) {
+  const s = p.seg, top = s.eles && s.eles[s.eles.length - 1] < s.eles[0] ? s.coords[0] : s.coords[s.coords.length - 1];
+  loadTopVis().then(() => {
+    const v = SkiWeather.visNear(top, 700);
+    if (!v || state.place !== p) return;
+    const el = document.createElement('div'); el.className = 'lvis'; el.innerHTML = `${ico('eye')}<span>Sicht oben (${Math.round(v.ele)} m): ${SkiWeather.visLine(v)}</span>`;
+    const a = document.querySelector('#sheetBody .actions'); if (a) a.after(el);
+    if (typeof I18N !== 'undefined' && I18N.apply) I18N.apply(el);
+  }).catch(() => {});
+}
 // ---------- Wetter ----------
 function refreshWx() { SkiWeather.load().then(() => { const c = $('wxChip'); c.textContent = SkiWeather.chip(); c.classList.remove('hidden'); }).catch(() => {}); }
 async function showWx() {
@@ -729,8 +740,27 @@ async function showWx() {
     if ($('wxMapBtn')) $('wxMapBtn').onclick = () => { hideSheet(); wxMapOn(); };
   };
   draw();
+  loadTopVis().then(() => { if ($('wxVis')) $('wxVis').innerHTML = SkiWeather.visHtml(); }).catch(() => {});
 }
 $('wxChip').onclick = showWx;
+// Bergstationen (Lift-Enden ab 1.900 m, nahe beieinander zusammengefasst) für die Sicht-Vorhersage
+let TOPS = null;
+function topStations() {
+  if (TOPS) return TOPS;
+  const c = [];
+  G.segs.forEach(s => {
+    if (s.kind !== 'lift' || !s.eles || !s.eles.length) return;
+    const e0 = s.eles[0], e1 = s.eles[s.eles.length - 1], up = e1 >= e0, ele = Math.max(e0, e1), at = up ? s.coords[s.coords.length - 1] : s.coords[0];
+    if (!(ele >= 1900)) return;
+    const len = s.coords.reduce((x, p, i) => x + (i ? SkiGraph.dist(s.coords[i - 1], p) : 0), 0);
+    const near = c.find(x => SkiGraph.dist(x.c, at) < 500);
+    if (near) { if (len > near.len && s.name) { near.name = s.name; near.len = len; } near.ele = Math.max(near.ele, ele); return; }
+    c.push({ name: s.name || 'Bergstation', c: at, ele, len });
+  });
+  TOPS = c.filter(x => x.name !== 'Bergstation').map(x => ({ name: x.name, c: x.c, ele: x.ele }));
+  return TOPS;
+}
+const loadTopVis = () => SkiWeather.loadVis(topStations());
 
 // ---------- Wetterkarte (Wind-Pfeile + Temperatur, Zeitregler wie bei Wetter-Apps) ----------
 let wxIdx = 0, wxPlay = null;
@@ -925,6 +955,8 @@ function computeRoute() {
     // immer als Möglichkeit zeigen (wie Google Maps), nur reine Hopser (unter 3 min Busfahrt) nicht
     const ride = x.bus.legs.filter(l => l.type === 'bus').reduce((t, l) => t + (l.arr - l.dep), 0);
     if (ride < 180000) return;
+    const bo = Math.min(...altsNow.map(o => o.route.time));
+    if (isFinite(bo) && x.route.time > 2 * bo && x.route.time > bo + 900) return; // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal)
     const bestOther = Math.min(...altsNow.map(o => o.route.time));
     altsNow.push(x);
     if (x.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); x.fastest = true; }
@@ -1193,12 +1225,38 @@ function busAlt(a, b, nb) {
     const w = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity, sk = skiTail(c)[0];
     return sk < w - 180 ? sk : w; // Ski nur, wenn klar schneller als zu Fuß
   };
-  const j = BUS.plan(a, new Date(), tail, { originOk });
+  // Zubringer: erst mit Lift/Piste ins Tal, dann zu Fuß zur Haltestelle (vom Berg aus)
+  let seeds = SkiGraph.entrySeeds(G, a, 1500); if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, 4000);
+  seeds = seeds.map(x => [x[0], x[1]]);
+  const pre = [];
+  if (seeds.length) {
+    const from = SkiGraph.costsFrom(G, seeds, 3);
+    BUS.stopsGeo().features.forEach(f => {
+      const i = f.properties.i, c = BUS.coord(i);
+      let best = null;
+      for (const [n, dm] of G.near(c, 300)) { const t = from[n] + dm * 1.3 / WALK_MS; if (isFinite(t) && (!best || t < best[0])) best = [t, n]; }
+      if (best && flat(G.nodes[best[1]], c, 0)) pre.push([i, best[0], { node: best[1] }]);
+    });
+  }
+  const j = BUS.plan(a, new Date(), tail, { originOk, pre });
   if (!j) return null;
   const edges = [], steps = [], now = Date.now();
-  let t = 0;
+  let t = 0, lifts = 0, hardest = -1;
   const lineLen = cs => cs.reduce((x, p, i) => x + (i ? SkiGraph.dist(cs[i - 1], p) : 0), 0);
   j.legs.forEach((l, li) => {
+    if (l.type === 'pre') {
+      const r = SkiGraph.route(G, seeds, l.meta.node, 3);
+      if (!r) return;
+      addWalkLegs(r, a, l.to, r.start, l.meta.node);
+      const tl = r.steps[r.steps.length - 1];
+      if (tl && tl.key === 'walk:goal') tl.label = `Zu Fuß zur Haltestelle ${BUS.name(l.toStop)}`;
+      const off = edges.length;
+      r.edges.forEach(e => edges.push(e));
+      r.steps.forEach(st => steps.push(Object.assign({}, st, { e0: st.e0 + off })));
+      lifts += r.steps.filter(st => st.kind === 'lift').length;
+      hardest = Math.max(hardest, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff));
+      t += r.time; return;
+    }
     if (l.type === 'walk') {
       if (l.len < 15) return;
       const e = { kind: 'walk', approach: true, len: l.len, cost: l.time, coords: [l.from, l.to], from: li === 0 ? -1 : -3, to: -3 };
@@ -1217,7 +1275,6 @@ function busAlt(a, b, nb) {
   // letztes Stück: zu Fuß oder mit Ski
   const c = BUS.coord(j.stop), m = SkiGraph.dist(c, b), walkT = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity;
   const [skiT, seed] = skiTail(c);
-  let lifts = 0, hardest = -1;
   if (walkT <= skiT + 180) {
     if (m > 15) { edges.push({ kind: 'walk', approach: true, len: m * 1.3, cost: walkT, coords: [c, b], from: -3, to: -2 }); steps.push({ key: 'walk:goal', kind: 'walk', approach: true, label: `Zu Fuß ${state.to && state.to.name ? 'zu ' + state.to.name : 'zum Ziel'}`, name: '', len: m * 1.3, time: walkT, e0: edges.length - 1 }); }
   } else {
@@ -1228,8 +1285,8 @@ function busAlt(a, b, nb) {
     if (seed[2] > 15 && nx) steps.push({ key: 'walk:lift', kind: 'walk', approach: true, label: nx.kind === 'lift' ? `Zu Fuß zur Talstation ${nx.name || nx.label}` : `Zu Fuß zur ${nx.label}`, name: '', len: seed[2] * 1.3, time: seed[1], e0: off - 1 });
     r.edges.forEach(e => edges.push(e));
     r.steps.forEach(s => steps.push(Object.assign({}, s, { e0: s.e0 + off })));
-    lifts = r.steps.filter(s => s.kind === 'lift').length;
-    hardest = Math.max(-1, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff));
+    lifts += r.steps.filter(s => s.kind === 'lift').length;
+    hardest = Math.max(hardest, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff));
     const tl = SkiGraph.dist(G.nodes[nb[0]], b);
     if (tl > 15) { edges.push({ kind: 'walk', approach: true, len: tl, cost: tl / WALK_MS, coords: [G.nodes[nb[0]], b], from: nb[0], to: -1 }); steps.push({ key: 'walk:goal', kind: 'walk', approach: true, label: 'Zu Fuß zum Ziel', name: '', len: tl, time: tl / WALK_MS, e0: edges.length - 1 }); }
   }

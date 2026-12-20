@@ -60,15 +60,33 @@
   const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
   const cache = new Map();
   let ctrl = null;
+  // Freie Dienste schonen (Nominatim-Regel: höchstens 1 Anfrage pro Sekunde, Ergebnisse zwischenspeichern):
+  // Antworten 7 Tage im Handy merken, Anfragen pro Dienst mindestens 1,1 s auseinander
+  const last = {};
+  async function polite(url, opt) {
+    const ck = 'skinavi.c:' + url;
+    try { const c = JSON.parse(localStorage.getItem(ck) || 'null'); if (c && Date.now() - c.t < 7 * 864e5) return c.v; } catch (e) {}
+    const host = new URL(url).host, gap = (opt && opt.gap) || 1100;
+    const wait = Math.max(0, (last[host] || 0) + gap - Date.now()); last[host] = Date.now() + wait;
+    if (wait) await new Promise(r => setTimeout(r, wait));
+    if (opt && opt.signal && opt.signal.aborted) throw new DOMException('abort', 'AbortError');
+    const r = await fetch(url, { signal: opt && opt.signal });
+    if (!r.ok) throw new Error(host + ' ' + r.status);
+    const v = await r.json();
+    try {
+      localStorage.setItem(ck, JSON.stringify({ t: Date.now(), v }));
+      const keys = Object.keys(localStorage).filter(k => k.startsWith('skinavi.c:'));
+      if (keys.length > 300) keys.slice(0, keys.length - 250).forEach(k => localStorage.removeItem(k));
+    } catch (e) {}
+    return v;
+  }
   async function searchRemote(q) {
     const key = norm(q).trim();
     if (cache.has(key)) return cache.get(key);
     if (ctrl) ctrl.abort();
     ctrl = new AbortController();
     const p = new URLSearchParams({ q, format: 'jsonv2', limit: '15', viewbox: [BBOX[0], BBOX[3], BBOX[2], BBOX[1]].join(','), bounded: '1', 'accept-language': 'de', addressdetails: '1' });
-    const r = await fetch(NOMINATIM + '?' + p, { signal: ctrl.signal });
-    if (!r.ok) throw new Error('Suche ' + r.status);
-    const j = await r.json();
+    const j = await polite(NOMINATIM + '?' + p, { signal: ctrl.signal });
     const out = [], seen = new Set();
     for (const f of j) {
       const c = [+f.lon, +f.lat];
@@ -85,5 +103,5 @@
     return out;
   }
 
-  root.SkiSearch = { buildIndex, searchLocal, searchRemote, norm };
+  root.SkiSearch = { buildIndex, searchLocal, searchRemote, norm, polite };
 })(this);

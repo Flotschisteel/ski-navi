@@ -369,3 +369,11 @@ body.recording #btnSettings::after { content: ''; position: absolute; top: 4px; 
 .lvis { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; background: #f1f5fb; border-radius: 12px; padding: 8px 12px; margin: 8px 0; }
 .lvis .i { width: 18px; height: 18px; flex: none; color: var(--blue); }
 .vmore summary { font-size: 14px; font-weight: 600; color: var(--blue); padding: 10px 0; cursor: pointer; }
+/* Mitmachen + Feedback */
+.join p { font-size: 14px; line-height: 1.5; margin: 6px 0 10px; }
+.join ul { font-size: 14px; line-height: 1.5; padding-left: 20px; margin: 0 0 10px; }
+.join .btn.wide, .fb .btn.wide, .set .btn.wide { width: 100%; margin: 6px 0; justify-content: center; }
+.fbcats { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.fbcats .chip.on { background: var(--blue); color: #fff; }
+.fb textarea, .fb input[type=text] { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; border: 1px solid #d5dce6; border-radius: 12px; padding: 10px 12px; margin: 4px 0 8px; }
+.fbchk { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); margin: 2px 0 8px; }

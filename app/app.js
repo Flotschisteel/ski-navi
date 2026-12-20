@@ -168,6 +168,7 @@ map.on('load', async () => {
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 6000);
   geoInit();
+  if (I18N.chosen && !REC.asked) setTimeout(() => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) showJoin(); }, 7000);
   if (!I18N.chosen) { const ask = () => $('splash').classList.contains('done') ? setTimeout(() => { localStorage.setItem('skinavi.lang', I18N.lang); showLang(); }, 500) : setTimeout(ask, 300); ask(); }
   SkiTerrain.loadAvalanche().then(ok => {
     if (!ok) return;
@@ -591,7 +592,9 @@ function showSettings() {
     <div class="set">
       <div class="setl col"><span>Sprache · Language · Taal</span>${langButtons()}</div>
       <label class="setl rec">${ico('route')}<span>Fahrt aufzeichnen<br><span class="sm muted">${(() => { const st = REC.stats(); return `${st.pts} GPS-Punkte · ${st.min} min · ${st.kb} KB. App offen lassen, Bildschirm bleibt an.`; })()}</span></span><input type="checkbox" id="setRec" ${REC.on ? 'checked' : ''} class="sw-in"></label>
+      <label class="setl">${ico('route')}<span>Fahrten anonym an SkiNavi senden<br><span class="sm muted">Hilft, Routen und Navi zu verbessern. Ohne Namen. <a href="datenschutz.html" target="_blank">Datenschutz</a></span></span><input type="checkbox" id="setShare" ${REC.consent ? 'checked' : ''} class="sw-in"></label>
       <div class="actions"><button class="btn primary" id="recShare">Aufzeichnung teilen</button><button class="btn" id="recClear">Löschen</button></div>
+      <button class="btn primary wide" id="setFb">${ico('chat')} Feedback senden</button>
       <label class="setl">${ico('speaker')}<span>Ansagen</span><input type="checkbox" id="setOn" ${Nav.muted ? '' : 'checked'} class="sw-in"></label>
       <label class="setl">${ico('speaker')}<span>KI-Stimme (natürlich, braucht Netz)<br><span class="sm muted">${Nav.aiStatus() === false ? 'Noch nicht eingerichtet, es spricht die iPhone-Stimme.' : Nav.aiStatus() ? 'Aktiv. Ohne Netz spricht die iPhone-Stimme.' : 'Wird beim ersten Sprechen geprüft.'}</span></span><input type="checkbox" id="setAi" ${localStorage.getItem('skinavi.ai') === '0' ? '' : 'checked'} class="sw-in"></label>
       <div class="setl col"><span>Stimme</span>
@@ -605,11 +608,18 @@ function showSettings() {
         <div class="seg notranslate" id="setSim">${Nav.SPEEDS.map(f => `<button data-f="${f}" class="${f === Nav.simSpeed ? 'on' : ''}">${String(f).replace('.', ',')}×</button>`).join('')}</div>
         <div class="sm muted">Bei 2× und 4× wartet der Punkt nicht auf die Ansage.</div></div>
       <button class="btn primary" id="setTest">${ico('speaker')} Probe anhören</button>
+      <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a><button class="btn" id="setForget">Meine Daten löschen</button></div>
       <div class="disc">★ = Premium-Stimme, klingt am echtesten. Am iPhone laden: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch › z. B. „Anna (Premium)“. Danach erscheint sie hier.</div>
     </div>`);
   $('setVoice').onchange = e => Nav.setVoice(e.target.value);
   bindLang(showSettings);
-  $('setRec').onchange = e => { REC.set(e.target.checked); toast(e.target.checked ? 'Aufzeichnung läuft. App offen lassen.' : 'Aufzeichnung pausiert'); if (e.target.checked) startGps(); };
+  $('setRec').onchange = e => { if (e.target.checked && !REC.asked) { showJoin(); return; } REC.set(e.target.checked); toast(e.target.checked ? 'Aufzeichnung läuft. App offen lassen.' : 'Aufzeichnung pausiert'); if (e.target.checked) startGps(); };
+  $('setShare').onchange = e => { REC.setConsent(e.target.checked); toast(e.target.checked ? 'Danke! Fahrten werden anonym gesendet.' : 'Es wird nichts mehr gesendet.'); };
+  $('setFb').onclick = () => showFeedback();
+  $('setForget').onclick = async () => {
+    if (!confirm('Alle von diesem Handy gesendeten Fahrten und Feedbacks auf dem Server löschen?')) return;
+    try { const r = await REC.forget(); REC.setConsent(false); toast(`Gelöscht: ${r.rides} Fahrt-Teile, ${r.feedback} Feedbacks.`); showSettings(); } catch (e) { toast('Löschen gerade nicht möglich (offline?)'); }
+  };
   $('recShare').onclick = async () => { const r = await REC.share(); if (r === 'download') toast('Datei gespeichert (Downloads)'); };
   $('recClear').onclick = () => { if (confirm('Aufzeichnung wirklich löschen?')) { REC.clear(); showSettings(); } };
   document.querySelectorAll('#setSim button').forEach(b => b.onclick = () => { Nav.setSimSpeed(+b.dataset.f); document.querySelectorAll('#setSim button').forEach(x => x.classList.toggle('on', x === b)); });
@@ -618,6 +628,66 @@ function showSettings() {
   $('setTest').onclick = () => { Nav.unlock(); Nav.test(); setTimeout(() => { if ($('setAi')) showSettings(); }, 4000); };
 }
 $('btnSettings').onclick = showSettings;
+
+// ---------- Testphase: mitmachen + Feedback ----------
+window.SKINAVI_VER = 'v45';
+function showJoin() {
+  sheet(`<h2>Hilf mit, SkiNavi besser zu machen</h2>
+    <div class="join">
+      <p>SkiNavi ist in der Testphase. Wenn du magst, zeichnet die App deine Fahrten auf und schickt sie <b>anonym</b> an uns: GPS-Spur, gewählte Routen, Ansagen und Fehler. Daraus sehen wir, wo die Navigation daneben liegt.</p>
+      <ul><li>Kein Name, keine Telefonnummer, nur eine zufällige Geräte-Kennung</li><li>Jederzeit in den Einstellungen abschaltbar</li><li>„Meine Daten löschen“ entfernt alles auf dem Server</li></ul>
+      <p class="sm muted">Während der Aufzeichnung bleibt der Bildschirm an (braucht etwas mehr Akku). <a href="datenschutz.html" target="_blank">Datenschutz</a></p>
+      <button class="btn primary wide" id="joinYes">Ja, Fahrten anonym senden</button>
+      <button class="btn wide" id="joinNo">Nein danke</button>
+    </div>`);
+  $('joinYes').onclick = () => { REC.setConsent(true); REC.set(true); startGps(); hideSheet(); toast('Danke! Aufzeichnung läuft.'); };
+  $('joinNo').onclick = () => { REC.setConsent(false); hideSheet(); };
+}
+const FB_CATS = [['route', 'Route falsch'], ['nav', 'Navigation/Ansage'], ['ui', 'Bedienung'], ['data', 'Piste/Lift/Hütte fehlt'], ['idea', 'Idee'], ['other', 'Sonstiges']];
+function showFeedback(cat) {
+  const sel = cat || 'route';
+  sheet(`<h2>Feedback</h2>
+    <div class="fb">
+      <div class="fbcats">${FB_CATS.map(([k, t]) => `<button data-c="${k}" class="chip ${k === sel ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <textarea id="fbText" rows="5" maxlength="4000" placeholder="Was passt, was nicht? Je genauer, desto besser (z. B. „Bei der Abzweigung unter der Galzig-Bergstation sagt sie links, es geht aber rechts“)."></textarea>
+      <label class="fbchk"><input type="checkbox" id="fbCtx" checked> Standort, aktuelle Route und letzte App-Ereignisse mitschicken</label>
+      <input id="fbContact" type="text" maxlength="200" placeholder="Name oder Kontakt (freiwillig, für Rückfragen)" value="${esc(localStorage.getItem('skinavi.fbContact') || '')}">
+      <button class="btn primary wide" id="fbSend">Senden</button>
+      <div class="sm muted">Geht auch offline: dann wird es später gesendet. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
+    </div>`);
+  let c = sel;
+  document.querySelectorAll('.fbcats button').forEach(b => b.onclick = () => { c = b.dataset.c; document.querySelectorAll('.fbcats button').forEach(x => x.classList.toggle('on', x === b)); });
+  $('fbSend').onclick = async () => {
+    const text = $('fbText').value.trim();
+    if (!text) { toast('Bitte kurz beschreiben, was los ist.'); $('fbText').focus(); return; }
+    const contact = $('fbContact').value.trim(); localStorage.setItem('skinavi.fbContact', contact);
+    const body = { dev: REC.dev(), cat: c, text, contact, ver: window.SKINAVI_VER, lang: I18N.lang, ua: navigator.userAgent };
+    if ($('fbCtx').checked) {
+      body.pos = me ? me.map(x => +x.toFixed(5)) : null;
+      body.to = state.to ? { name: state.to.name, c: state.to.coord && state.to.coord.map(x => +x.toFixed(5)) } : null;
+      const a = state.alts && state.alts[state.sel];
+      body.route = a ? { id: a.id, min: Math.round(a.route.time / 60), steps: a.route.steps.map(st => st.label) } : null;
+      body.ev = REC.recent(60);
+    }
+    $('fbSend').disabled = true;
+    const ok = await sendFeedback(body);
+    toast(ok ? 'Danke, Feedback ist angekommen!' : 'Gespeichert, wird gesendet, sobald Netz da ist.');
+    hideSheet();
+  };
+}
+async function sendFeedback(body) {
+  try { const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) return true; if (r.status === 400 || r.status === 413) return true; } catch (e) {}
+  const qq = JSON.parse(localStorage.getItem('skinavi.fbq') || '[]'); qq.push(body); localStorage.setItem('skinavi.fbq', JSON.stringify(qq.slice(-20)));
+  return false;
+}
+async function flushFeedback() {
+  const qq = JSON.parse(localStorage.getItem('skinavi.fbq') || '[]'); if (!qq.length || !navigator.onLine) return;
+  localStorage.removeItem('skinavi.fbq');
+  for (const b of qq) await sendFeedback(b);
+}
+window.addEventListener('online', flushFeedback); setTimeout(flushFeedback, 5000);
+$('fbChip').innerHTML = ico('chat') + '<span>Feedback</span>';
+$('fbChip').onclick = () => showFeedback();
 // Sprache gut sichtbar: Flagge oben in der Suchleiste, große Knöpfe; beim allerersten Start einmal fragen
 function langButtons() {
   return `<div class="langs notranslate">${Object.entries(I18N.LANGS).map(([k, v]) => `<button data-l="${k}" class="${k === I18N.lang ? 'on' : ''}"><span class="fl">${v.flag}</span>${v.name}</button>`).join('')}</div>`;
@@ -629,7 +699,7 @@ function bindLang(after) {
   });
 }
 function updLangBtn() { const L = I18N.LANGS[I18N.lang]; $('btnLang').innerHTML = `<span class="fl">${L.flag}</span>${I18N.lang.toUpperCase()}`; }
-function showLang() { sheet(`<h2 class="notranslate">Sprache · Language · Taal</h2>${langButtons()}<div class="sm muted">Ansagen und Anzeige · voice and screen · stem en scherm</div>`); bindLang(); }
+function showLang() { sheet(`<h2 class="notranslate">Sprache · Language · Taal</h2>${langButtons()}<div class="sm muted">Ansagen und Anzeige · voice and screen · stem en scherm</div>`); bindLang(() => { hideSheet(); if (!REC.asked) setTimeout(showJoin, 400); }); }
 updLangBtn();
 $('btnLang').onclick = showLang;
 // Sprechtempo ist fest (natürlich klingend); früher gespeicherte Werte zurücksetzen
@@ -1038,8 +1108,8 @@ async function footRoute(a, b) {
 async function footFetch(a, b) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
   try {
-    const r = await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson&steps=true`, { signal: ctl.signal });
-    const j = await r.json();
+    const f4 = x => x.toFixed(4); // auf ~10 m runden: mehr Treffer im Zwischenspeicher, weniger Last für den freien Server
+    const j = await SkiSearch.polite(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${f4(a[0])},${f4(a[1])};${f4(b[0])},${f4(b[1])}?overview=full&geometries=geojson&steps=true`, { signal: ctl.signal, gap: 120 });
     const ro = j.routes && j.routes[0];
     // Abbiege-Punkte für Ansagen wie beim Auto-Navi (ohne Start/Ziel und ohne „geradeaus weiter“)
     const turns = ro ? ((ro.legs && ro.legs[0] && ro.legs[0].steps) || []).map(st => ({ loc: st.maneuver.location, type: st.maneuver.type, mod: st.maneuver.modifier || '', name: st.name || '' }))
@@ -1377,7 +1447,7 @@ function droppedPin(lngLat, pt) {
 async function reverseName(p) {
   try {
     const u = 'https://nominatim.openstreetmap.org/reverse?' + new URLSearchParams({ lat: p.coord[1], lon: p.coord[0], format: 'jsonv2', zoom: '17', 'accept-language': 'de' });
-    const j = await (await fetch(u)).json();
+    const j = await SkiSearch.polite(u);
     if (state.place !== p || !j) return;
     const a = j.address || {};
     const name = j.name || a.peak || a.hamlet || a.road || a.village || a.locality;

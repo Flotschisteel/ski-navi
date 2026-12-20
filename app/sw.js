@@ -1,6 +1,6 @@
 // SkiNavi Service Worker: App + Pistendaten offline, angesehene Kartenkacheln zwischenspeichern
-const VERSION = 'v44';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'graph.js', 'search.js', 'poi.js', 'terrain.js', 'weather.js', 'basemap.js', 'icons.js', 'i18n.js', 'rec.js', 'bus.js', 'data/bus.json', 'data/poi.json', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'data/arlberg.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
+const VERSION = 'v45';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'graph.js', 'search.js', 'poi.js', 'terrain.js', 'weather.js', 'basemap.js', 'icons.js', 'i18n.js', 'rec.js', 'bus.js', 'datenschutz.html', 'data/bus.json', 'data/poi.json', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'data/arlberg.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 const TILE_HOSTS = /(elevation-tiles-prod\/terrarium|tiles\.openfreemap\.org\/(planet\/\d|fonts))/;
 const MAX_TILES = 6000;
 
@@ -19,6 +19,7 @@ async function trimTiles(cache) {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
+  if (url.pathname.startsWith('/api/') || url.pathname.endsWith('admin.html')) return; // Server-Daten nie zwischenspeichern
   // Kartenkacheln: erst Cache, sonst Netz (und merken)
   if (TILE_HOSTS.test(url.href)) {
     e.respondWith(caches.open('tiles').then(async c => {

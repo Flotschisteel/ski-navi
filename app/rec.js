@@ -1,5 +1,5 @@
 'use strict';
-// SkiNavi Fahrtenbuch: zeichnet GPS-Spur, Routen, Ansagen und Fehler auf (nur auf dem Gerät), Export als Datei zum Teilen.
+// A2B Ski Fahrtenbuch: zeichnet GPS-Spur, Routen, Ansagen und Fehler auf (nur auf dem Gerät), Export als Datei zum Teilen.
 const REC = (() => {
   const KEY = 'skinavi.rec', ON = 'skinavi.recOn';
   let log = null, on = localStorage.getItem(ON) === '1', dirty = 0, wake = null;
@@ -28,7 +28,7 @@ const REC = (() => {
     load(); save();
     const name = 'skinavi-fahrt-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.json';
     const file = new File([JSON.stringify(log)], name, { type: 'application/json' });
-    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'SkiNavi Fahrt' }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'abort'; } }
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'A2B Ski Fahrt' }); return 'shared'; } catch (e) { if (e.name === 'AbortError') return 'abort'; } }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
     return 'download';
   }

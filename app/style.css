@@ -219,8 +219,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "
 #splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
   background: radial-gradient(120% 80% at 50% 0%, #2a7de1 0%, #0d3b7a 55%, #071d3f 100%); color: #fff; transition: opacity .5s var(--ease), visibility .5s; }
 #splash.done { opacity: 0; visibility: hidden; }
-#splash .logo { width: 84px; height: 84px; border-radius: 24px; background: rgba(255,255,255,.12); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 12px 30px rgba(0,0,0,.3); }
-#splash .logo svg { width: 52px; height: 52px; }
+#splash .logo { width: 96px; height: 96px; border-radius: 24px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.25), 0 12px 30px rgba(0,0,0,.3); }
+#splash .logo img { width: 100%; height: 100%; display: block; }
 #splash .name { font-size: 26px; font-weight: 760; letter-spacing: -.03em; }
 #splash .tag { font-size: 14px; opacity: .75; }
 #splash .bar { width: 120px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; margin-top: 10px; }

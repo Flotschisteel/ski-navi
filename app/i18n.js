@@ -1,5 +1,5 @@
 'use strict';
-// SkiNavi Sprachen: Deutsch ist die Quelle. Englisch und Niederländisch werden beim Anzeigen (Text im Bildschirm)
+// A2B Ski Sprachen: Deutsch ist die Quelle. Englisch und Niederländisch werden beim Anzeigen (Text im Bildschirm)
 // und beim Sprechen (Ansagen) übersetzt. Eigennamen (Hütten, Pisten, Lifte) bleiben wie sie sind.
 const I18N = (() => {
   const LANGS = { de: { name: 'Deutsch', speech: 'de', flag: '🇩🇪' }, en: { name: 'English', speech: 'en', flag: '🇬🇧' }, nl: { name: 'Nederlands', speech: 'nl', flag: '🇳🇱' } };
@@ -45,8 +45,8 @@ const I18N = (() => {
     ['^Zu Fuß weiter$', 'Continue on foot', 'Te voet verder'],
     ['Alle (\\d+) Bergstationen', 'All $1 top stations', 'Alle $1 bergstations'],
     // ---------- Testphase / Feedback ----------
-    ['Hilf mit, SkiNavi besser zu machen', 'Help make SkiNavi better', 'Help SkiNavi beter te maken'],
-    ['SkiNavi ist in der Testphase\\. Wenn du magst, zeichnet die App deine Fahrten auf und schickt sie ', 'SkiNavi is in testing. If you like, the app records your rides and sends them ', 'SkiNavi is in de testfase. Als je wilt, neemt de app je ritten op en stuurt ze '],
+    ['Hilf mit, A2B Ski besser zu machen', 'Help make A2B Ski better', 'Help A2B Ski beter te maken'],
+    ['A2B Ski ist in der Testphase\\. Wenn du magst, zeichnet die App deine Fahrten auf und schickt sie ', 'A2B Ski is in testing. If you like, the app records your rides and sends them ', 'A2B Ski is in de testfase. Als je wilt, neemt de app je ritten op en stuurt ze '],
     ['^anonym$', 'anonymously', 'anoniem'], ['^ an uns: GPS-Spur, gewählte Routen, Ansagen und Fehler\\. Daraus sehen wir, wo die Navigation daneben liegt\\.$', ' to us: GPS track, chosen routes, voice prompts and errors. That shows us where navigation goes wrong.', ' naar ons: GPS-spoor, gekozen routes, aanwijzingen en fouten. Zo zien we waar de navigatie fout gaat.'],
     ['Kein Name, keine Telefonnummer, nur eine zufällige Geräte-Kennung', 'No name, no phone number, just a random device ID', 'Geen naam, geen telefoonnummer, alleen een willekeurige apparaat-ID'],
     ['Jederzeit in den Einstellungen abschaltbar', 'Switch off any time in settings', 'Altijd uit te zetten in de instellingen'],
@@ -54,7 +54,7 @@ const I18N = (() => {
     ['Während der Aufzeichnung bleibt der Bildschirm an \\(braucht etwas mehr Akku\\)\\. ', 'While recording, the screen stays on (uses a bit more battery). ', 'Tijdens het opnemen blijft het scherm aan (kost wat meer batterij). '],
     ['Ja, Fahrten anonym senden', 'Yes, send rides anonymously', 'Ja, ritten anoniem versturen'], ['Nein danke', 'No thanks', 'Nee bedankt'],
     ['Danke! Aufzeichnung läuft\\.', 'Thanks! Recording.', 'Bedankt! Opname loopt.'], ['Danke! Fahrten werden anonym gesendet\\.', 'Thanks! Rides are sent anonymously.', 'Bedankt! Ritten worden anoniem verstuurd.'], ['Es wird nichts mehr gesendet\\.', 'Nothing will be sent anymore.', 'Er wordt niets meer verstuurd.'],
-    ['Fahrten anonym an SkiNavi senden', 'Send rides anonymously to SkiNavi', 'Ritten anoniem naar SkiNavi sturen'], ['Hilft, Routen und Navi zu verbessern\\. Ohne Namen\\. ', 'Helps improve routes and navigation. No name. ', 'Helpt routes en navigatie te verbeteren. Zonder naam. '],
+    ['Fahrten anonym an A2B Ski senden', 'Send rides anonymously to A2B Ski', 'Ritten anoniem naar A2B Ski sturen'], ['Hilft, Routen und Navi zu verbessern\\. Ohne Namen\\. ', 'Helps improve routes and navigation. No name. ', 'Helpt routes en navigatie te verbeteren. Zonder naam. '],
     ['Datenschutz', 'Privacy', 'Privacy'], ['Meine Daten löschen', 'Delete my data', 'Mijn gegevens wissen'], ['Feedback senden', 'Send feedback', 'Feedback sturen'],
     ['Alle von diesem Handy gesendeten Fahrten und Feedbacks auf dem Server löschen\\?', 'Delete all rides and feedback sent from this phone on the server?', 'Alle vanaf deze telefoon verstuurde ritten en feedback op de server wissen?'],
     ['Gelöscht: (\\d+) Fahrt-Teile, (\\d+) Feedbacks\\.', 'Deleted: $1 ride parts, $2 feedbacks.', 'Gewist: $1 ritdelen, $2 feedbacks.'], ['Löschen gerade nicht möglich \\(offline\\?\\)', 'Deleting not possible right now (offline?)', 'Wissen nu niet mogelijk (offline?)'],

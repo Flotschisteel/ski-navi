@@ -1,5 +1,5 @@
 'use strict';
-// SkiNavi Arlberg – Oberfläche im Stil einer Karten-App
+// A2B Ski Arlberg – Oberfläche im Stil einer Karten-App
 const COLORS = ['#2ecc71', '#1e6ff0', '#e0281e', '#111111', '#f1c40f'];
 const DIFF_TXT = ['Anfänger', 'blau', 'rot', 'schwarz', 'Skiroute'];
 const NEAR_NET_M = 3000; // Standort zählt als „im Skigebiet“, wenn so nah am Netz
@@ -592,7 +592,7 @@ function showSettings() {
     <div class="set">
       <div class="setl col"><span>Sprache · Language · Taal</span>${langButtons()}</div>
       <label class="setl rec">${ico('route')}<span>Fahrt aufzeichnen<br><span class="sm muted">${(() => { const st = REC.stats(); return `${st.pts} GPS-Punkte · ${st.min} min · ${st.kb} KB. App offen lassen, Bildschirm bleibt an.`; })()}</span></span><input type="checkbox" id="setRec" ${REC.on ? 'checked' : ''} class="sw-in"></label>
-      <label class="setl">${ico('route')}<span>Fahrten anonym an SkiNavi senden<br><span class="sm muted">Hilft, Routen und Navi zu verbessern. Ohne Namen. <a href="datenschutz.html" target="_blank">Datenschutz</a></span></span><input type="checkbox" id="setShare" ${REC.consent ? 'checked' : ''} class="sw-in"></label>
+      <label class="setl">${ico('route')}<span>Fahrten anonym an A2B Ski senden<br><span class="sm muted">Hilft, Routen und Navi zu verbessern. Ohne Namen. <a href="datenschutz.html" target="_blank">Datenschutz</a></span></span><input type="checkbox" id="setShare" ${REC.consent ? 'checked' : ''} class="sw-in"></label>
       <div class="actions"><button class="btn primary" id="recShare">Aufzeichnung teilen</button><button class="btn" id="recClear">Löschen</button></div>
       <button class="btn primary wide" id="setFb">${ico('chat')} Feedback senden</button>
       <label class="setl">${ico('speaker')}<span>Ansagen</span><input type="checkbox" id="setOn" ${Nav.muted ? '' : 'checked'} class="sw-in"></label>
@@ -630,11 +630,11 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v48';
+window.SKINAVI_VER = 'v49';
 function showJoin() {
-  sheet(`<h2>Hilf mit, SkiNavi besser zu machen</h2>
+  sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">
-      <p>SkiNavi ist in der Testphase. Wenn du magst, zeichnet die App deine Fahrten auf und schickt sie <b>anonym</b> an uns: GPS-Spur, gewählte Routen, Ansagen und Fehler. Daraus sehen wir, wo die Navigation daneben liegt.</p>
+      <p>A2B Ski ist in der Testphase. Wenn du magst, zeichnet die App deine Fahrten auf und schickt sie <b>anonym</b> an uns: GPS-Spur, gewählte Routen, Ansagen und Fehler. Daraus sehen wir, wo die Navigation daneben liegt.</p>
       <ul><li>Kein Name, keine Telefonnummer, nur eine zufällige Geräte-Kennung</li><li>Jederzeit in den Einstellungen abschaltbar</li><li>„Meine Daten löschen“ entfernt alles auf dem Server</li></ul>
       <p class="sm muted">Während der Aufzeichnung bleibt der Bildschirm an (braucht etwas mehr Akku). <a href="datenschutz.html" target="_blank">Datenschutz</a></p>
       <button class="btn primary wide" id="joinYes">Ja, Fahrten anonym senden</button>

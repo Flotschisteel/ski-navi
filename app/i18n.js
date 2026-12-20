@@ -198,7 +198,7 @@ const I18N = (() => {
     ['^WC im (.+)$', 'Toilet at $1', 'WC in $1'], ['WC für Gäste im Lokal', 'Toilet for guests', 'Toilet voor gasten'], ['Öffentliches WC', 'Public toilet', 'Openbaar toilet'],
     ['Nächstes WC: ', 'Nearest toilet: ', 'Dichtstbijzijnde WC: '], ['Kein WC in den Kartendaten', 'No toilet in the map data', 'Geen toilet in de kaartgegevens'], ['Kein erreichbares WC gefunden', 'No reachable toilet found', 'Geen bereikbaar toilet gevonden'],
     ['^Mit schwarz$', 'Incl. black', 'Met zwart'], ['^Leicht$', 'Easy', 'Makkelijk'],
-    ['Andere Strecke', 'Other way', 'Andere route'], ['⚡ Schnellste', '⚡ Fastest', '⚡ Snelste'],
+    ['Andere Strecke', 'Other way', 'Andere route'], ['⚡ Schnellste', '⚡ Fastest', '⚡ Snelste'], ['Lifte zu', 'Lifts closed', 'Liften dicht'],
     ['Fahrt aufzeichnen', 'Record ride', 'Rit opnemen'], ['Aufzeichnung teilen', 'Share recording', 'Opname delen'], ['^Löschen$', 'Delete', 'Verwijderen'],
     ['(\\d+) GPS-Punkte · (\\d+) min · (\\d+) KB\\. App offen lassen, Bildschirm bleibt an\\.', '$1 GPS points · $2 min · $3 KB. Keep the app open, screen stays on.', '$1 GPS-punten · $2 min · $3 KB. App open laten, scherm blijft aan.'],
     ['Aufzeichnung läuft\\. App offen lassen\\.', 'Recording. Keep the app open.', 'Opname loopt. App open laten.'], ['Aufzeichnung pausiert', 'Recording paused', 'Opname gepauzeerd'],

@@ -135,6 +135,21 @@ const BUS = (() => {
         legs.splice(jj, k - jj + 1, nl); k = jj; break;
       }
     }
+    // Umsteigen so früh wie möglich: fährt der Anschlussbus schon an einer früheren Haltestelle des ersten Busses vorbei
+    // (z. B. Stuben → Rauz → St. Anton statt erst bis Lech und wieder zurück), dort aussteigen und umsteigen
+    for (let k = 1; k < legs.length; k++) {
+      const E = legs[k - 1], L = legs[k];
+      if (E.type !== 'bus' || L.type !== 'bus') continue;
+      const se = D.trips[E.trip][3], sl = D.trips[L.trip][3];
+      let done = false;
+      for (let q = E.bi + 1; q < E.ai && !done; q++) {
+        const x = sl.findIndex((y, r) => r > L.bi && r < L.ai && y[0] === se[q][0] && y[1] >= se[q][1] + SLACK);
+        if (x < 0) continue;
+        legs[k - 1] = Object.assign({}, E, { ai: q, to: coord(se[q][0]), toStop: se[q][0], arr: base + se[q][1] * 1000, stops: q - E.bi, coords: shapeCoords(D.trips[E.trip], E.bi, q) });
+        legs[k] = Object.assign({}, L, { bi: x, from: coord(sl[x][0]), fromStop: sl[x][0], dep: base + sl[x][1] * 1000, stops: L.ai - x, coords: shapeCoords(D.trips[L.trip], x, L.ai) });
+        done = true;
+      }
+    }
     // kurzer Hopser (1 Halt, ≤ 2,5 min) zum Umsteigen: lieber gleich zur Umsteige-Haltestelle gehen, wenn der Anschluss reicht
     const b0 = legs.findIndex(l => l.type === 'bus'), b1 = legs.findIndex((l, i) => i > b0 && l.type === 'bus');
     if (b0 >= 0 && b1 > 0 && legs[0].type !== 'pre' && legs[b0].stops <= 2 && legs[b0].arr - legs[b0].dep <= 150000) {
@@ -157,7 +172,13 @@ const BUS = (() => {
   function stopsGeo() {
     return { type: 'FeatureCollection', features: D.stops.map((s, i) => ({ type: 'Feature', id: i, properties: { i, name: s[0] }, geometry: { type: 'Point', coordinates: [s[1], s[2]] } })) };
   }
+  // Linienverläufe für die Karte (wie Google Maps die ÖV-Linien zeigt), je Form mit Liniennummern
+  function linesGeo() {
+    const refs = new Map();
+    D.trips.forEach(t => { if (t[4] < 0) return; if (!refs.has(t[4])) refs.set(t[4], new Set()); refs.get(t[4]).add(D.routes[t[0]][0]); });
+    return { type: 'FeatureCollection', features: [...refs].map(([si, r]) => ({ type: 'Feature', properties: { ref: [...r].sort().join(' · ') }, geometry: { type: 'LineString', coordinates: D.shapes[si] } })) };
+  }
   // Datenstand für die Fußzeile
   function validTo() { const s = D.services[0] ? D.services[0].length : 0; const d = new Date(day0 + (s - 1) * 864e5); return d; }
-  return { load, ready, departures, linesAt, plan, nearStops, stopsGeo, validTo, coord, name: i => D.stops[i][0], get src() { return D && D.src; }, dist };
+  return { load, ready, departures, linesAt, plan, nearStops, stopsGeo, linesGeo, validTo, coord, name: i => D.stops[i][0], get src() { return D && D.src; }, dist };
 })();

@@ -630,7 +630,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v51';
+window.SKINAVI_VER = 'v54';
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">
@@ -1102,14 +1102,19 @@ function computeRoute() {
     const ride = x.bus.legs.filter(l => l.type === 'bus').reduce((t, l) => t + (l.arr - l.dep), 0);
     if (ride < 180000) return;
     const bo = Math.min(...altsNow.map(o => o.route.time));
-    if (isFinite(bo) && x.route.time > 2 * bo && x.route.time > bo + 900) return; // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal)
+    // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal) weglassen; reine Tal-Busfahrt (Ort → Ort) aber immer zeigen wie Google Maps
+    if (isFinite(bo) && !x.valley && !liftsClosed() && x.route.time > 2 * bo && x.route.time > bo + 900) return;
     const bestOther = Math.min(...altsNow.map(o => o.route.time));
     const selObj = altsNow[state.sel];
     altsNow.push(x);
     // höchstens 5 Vorschläge, schnellste zuerst; der Bus bleibt drin (langsamste Ski-Variante fliegt raus)
     altsNow.sort((p, q) => p.route.time - q.route.time);
     while (altsNow.length > 5) { const k = altsNow.map((o, i) => [o, i]).reverse().find(([o]) => o !== x && o !== selObj); if (!k) break; altsNow.splice(k[1], 1); }
-    state.sel = Math.max(0, altsNow.indexOf(selObj));
+    // Bus immer zuerst in der Liste (wie der ÖV-Reiter bei Google Maps)
+    altsNow.splice(altsNow.indexOf(x), 1); altsNow.unshift(x);
+    markClosed(altsNow);
+    // Lifte zu: gleich den Bus vorwählen
+    state.sel = selObj && selObj.closed ? 0 : Math.max(0, altsNow.indexOf(selObj));
     if (x.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); x.fastest = true; }
     renderRoute(false);
     footPaths([x], a).then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
@@ -1123,6 +1128,9 @@ function computeRoute() {
   REC.ev('route', { a: a.map(x => +x.toFixed(5)), b: b.map(x => +x.toFixed(5)), to: state.to && state.to.name, alts: state.alts.map(x => [x.id, Math.round(x.route.time), x.route.steps.map(s => s.label).join(' > ')]) });
   // Zu Fuß schneller als über Pisten/Lifte (z. B. WC um die Ecke): Fußweg vorwählen
   if (state.alts[0] && state.alts[0].id === 'walk' && state.alts[0].route.time <= state.alts[state.sel].route.time) state.sel = 0;
+  // Lifte zu: Ski-Routen grau (bleiben antippbar), offene Variante (Fußweg) vorwählen
+  markClosed(state.alts);
+  if (state.alts[state.sel] && state.alts[state.sel].closed) { const k = state.alts.findIndex(x => !x.closed); if (k >= 0) state.sel = k; }
   renderRoute(true);
   // Skirouten nachträglich mit Lawinen-Hinweis versehen
   if (state.alts.some(a => a.route.steps.some(s => s.diff === 4))) {
@@ -1242,6 +1250,11 @@ function liftStatusUrl(c) {
   const reg = c[1] > 47.235 ? 'warth-schroecken' : (c[0] < 10.205 && c[1] >= 47.15) ? 'lech-zuers' : 'st-anton';
   return `https://www.skiarlberg.at/en/${reg}/live-info/cable-cars-lifts`;
 }
+// Lifte fahren grob 8:30–16:15 (kein offener Live-Feed). Route mit Lift, die nicht in die Betriebszeit passt = „Lifte zu“
+function liftsClosed(sec) { const n = new Date(), h = n.getHours() + n.getMinutes() / 60; return h < 8.5 || h + (sec || 0) / 3600 > 16.25; }
+function markClosed(alts) { alts.forEach(a => { a.closed = a.lifts > 0 && liftsClosed(liftSecBefore(a.route)); }); }
+// Zeit bis zum letzten Lift der Route (danach nur noch Abfahrt/Fußweg/Bus)
+function liftSecBefore(r) { let t = 0, last = 0; r.edges.forEach(e => { t += e.cost; if (e.kind === 'lift') last = t; }); return last; }
 function liftHint(r) {
   const lift = r.edges.find(e => e.kind === 'lift'); if (!lift) return '';
   const h = new Date().getHours() + new Date().getMinutes() / 60, end = h + r.time / 3600;
@@ -1270,10 +1283,10 @@ function renderRoute(fit) {
   map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.map((a, i) => i === state.sel ? null : ({ type: 'Feature', properties: { i, t: fmtMin(a.route.time) + (a.fastest ? ' ⚡' : '') }, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })).filter(Boolean) });
   map.getSource('route').setData(routeFeatures(cur.route.edges));
 
-  const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}" data-i="${i}">
+  const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}${a.closed ? ' closed' : ''}" data-i="${i}">
       <div class="time">${fmtMin(a.route.time)}</div>
       <div class="lbl">${a.fastest ? '<b class="fastb">⚡ Schnellste</b> ' : ''}${esc(a.labels.length >= 3 ? 'Beste Route' : a.labels.join(' · '))}</div>
-      <div class="meta">${a.bus ? `${ico('bus')} ab ${hhmm(a.bus.dep)} · ` : ''}${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]} · ` : ''}${liftTxt(a.lifts)}</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
+      ${a.closed ? '<div class="closedb">Lifte zu</div>' : ''}<div class="meta">${a.bus ? `${ico('bus')} ab ${hhmm(a.bus.dep)} · ` : ''}${a.hardest >= 0 ? `<span class="sw d${a.hardest}"></span> max. ${DIFF_TXT[a.hardest]} · ` : ''}${liftTxt(a.lifts)}</div>${a.route.steps.some(s => s.diff === 4) ? `<div class="avwarn" style="color:#b26a00">⚠ Skiroute (nicht präpariert)</div>` : ''}</button>`).join('');
   const r = cur.route;
   const len = r.edges.filter(e => e.kind !== 'lift' && e.kind !== 'walk' && e.kind !== 'bus').reduce((s, e) => s + e.len, 0);
   const walkLen = r.edges.filter(e => e.kind === 'walk').reduce((s, e) => s + e.len, 0);
@@ -1330,6 +1343,14 @@ function busLayer() {
   if (map.getSource('busstops')) return;
   map.addImage('bus-stop', mapIcon('bus', BUS_COL, 24), { pixelRatio: 2 });
   map.addSource('busstops', { type: 'geojson', data: BUS.stopsGeo() });
+  // Buslinien dauerhaft dezent auf der Karte (unter den Routen), Liniennummer entlang der Linie
+  map.addSource('buslines', { type: 'geojson', data: BUS.linesGeo() });
+  const below = map.getLayer('alts-case') ? 'alts-case' : undefined;
+  map.addLayer({ id: 'bus-lines', type: 'line', source: 'buslines', minzoom: 10.5, layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: { 'line-color': BUS_COL, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 16, 4], 'line-opacity': 0.55 } }, below);
+  map.addLayer({ id: 'bus-lines-lbl', type: 'symbol', source: 'buslines', minzoom: 13,
+    layout: { 'symbol-placement': 'line', 'symbol-spacing': 600, 'text-field': ['get', 'ref'], 'text-size': 11, 'text-font': FONT.b, 'text-optional': true },
+    paint: { 'text-color': BUS_COL, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } }, below);
   map.addLayer({ id: 'bus-stops', type: 'symbol', source: 'busstops', minzoom: 13,
     layout: { 'icon-image': 'bus-stop', 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.7, 16, 1], 'icon-allow-overlap': true } });
   map.addLayer({ id: 'bus-stops-lbl', type: 'symbol', source: 'busstops', minzoom: 15.2,
@@ -1373,13 +1394,19 @@ function busAlt(a, b, nb) {
   const flat = (p, q, m) => { const e1 = eleOf(p), e2 = eleOf(q); return e1 == null || e2 == null ? m <= 500 : Math.abs(e1 - e2) <= 120; };
   const originOk = (i, m) => flat(a, BUS.coord(i), m);
   const walkOk = (c, m) => m <= 2000 && flat(c, b, m);
+  // Start/Ziel im Tal (Haltestelle zu Fuß erreichbar): Bus-Option bleibt reiner Bus + Fußweg, keine Pisten/Lifte dazwischen
+  // (sonst z. B. Stuben → Albonabahn → Piste zur Rauz statt Bus ab Stuben, oder Bus nur bis St. Christoph und dann abfahren)
+  const valleyFrom = BUS.nearStops(a, 1500).some(([i, m]) => originOk(i, m));
+  const valleyTo = BUS.nearStops(b, 2000).some(([i, m]) => walkOk(BUS.coord(i), m));
   const tail = i => {
     const c = BUS.coord(i), m = SkiGraph.dist(c, b);
-    const w = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity, sk = skiTail(c)[0];
+    const w = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity;
+    if (valleyTo) return w;
+    const sk = skiTail(c)[0];
     return sk < w - 180 ? sk : w; // Ski nur, wenn klar schneller als zu Fuß
   };
-  // Zubringer: erst mit Lift/Piste ins Tal, dann zu Fuß zur Haltestelle (vom Berg aus)
-  let seeds = SkiGraph.entrySeeds(G, a, 1500); if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, 4000);
+  // Zubringer: erst mit Lift/Piste ins Tal, dann zu Fuß zur Haltestelle (nur vom Berg aus)
+  let seeds = valleyFrom ? [] : SkiGraph.entrySeeds(G, a, 1500); if (!seeds.length && !valleyFrom) seeds = SkiGraph.entrySeeds(G, a, 4000);
   seeds = seeds.map(x => [x[0], x[1]]);
   const pre = [];
   if (seeds.length) {
@@ -1427,7 +1454,7 @@ function busAlt(a, b, nb) {
   });
   // letztes Stück: zu Fuß oder mit Ski
   const c = BUS.coord(j.stop), m = SkiGraph.dist(c, b), walkT = walkOk(c, m) ? m * 1.3 / WALK_MS : Infinity;
-  const [skiT, seed] = skiTail(c);
+  const [skiT, seed] = valleyTo ? [Infinity] : skiTail(c);
   if (walkT <= skiT + 180) {
     if (m > 15) { edges.push({ kind: 'walk', approach: true, len: m * 1.3, cost: walkT, coords: [c, b], from: -3, to: -2 }); steps.push({ key: 'walk:goal', kind: 'walk', approach: true, label: `Zu Fuß ${state.to && state.to.name ? 'zu ' + state.to.name : 'zum Ziel'}`, name: '', len: m * 1.3, time: walkT, e0: edges.length - 1 }); }
   } else {
@@ -1445,7 +1472,7 @@ function busAlt(a, b, nb) {
   }
   const time = edges.reduce((x, e) => x + e.cost, 0);
   const lines = [...new Set(j.legs.filter(l => l.type === 'bus').map(l => l.line))];
-  return { id: 'bus', key: 'bus', labels: [`Bus ${lines.join(' + ')}`], maxDiff: 3, hardest, lifts, bus: j, route: { time, edges, steps, start: -1 } };
+  return { id: 'bus', key: 'bus', labels: [`Bus ${lines.join(' + ')}`], maxDiff: 3, hardest, lifts, bus: j, valley: valleyFrom && valleyTo, route: { time, edges, steps, start: -1 } };
 }
 
 // ---------- Kopfbereich ----------

@@ -96,7 +96,7 @@ map.on('load', async () => {
   G.LIFT_NAMES = SkiGraph.LIFT_NAMES;
   INDEX = SkiSearch.buildIndex(G);
   fetch('data/poi.json').then(r => r.json()).then(list => {
-    SkiPOI.addToMap(map, list);
+    SkiPOI.addToMap(map, list, c => G.near(c, 400).length > 0); // Hütten nur im Skigebiet (≤ 400 m von Piste/Lift)
     SkiPOI.indexItems().forEach(it => { it.n = SkiSearch.norm(it.name); INDEX.push(it); });
   }).catch(() => {});
 
@@ -178,6 +178,8 @@ map.on('load', async () => {
     if (ov !== 'off') SkiTerrain.load().then(() => { if (!SkiTerrain.shown) SkiTerrain.overlay(map, ov === 'risk' ? 'risk-subtle' : ov); }).catch(() => {});
   }).catch(() => {});
   refreshWx(); setInterval(refreshWx, 15 * 60e3);
+  // Höhenmodell früh im Hintergrund laden: dann ist die Bus-Option gleich beim ersten Routen-Ergebnis dabei
+  map.once('idle', () => (window.requestIdleCallback || setTimeout)(() => SkiTerrain.load().catch(() => {}), { timeout: 3000 }));
   // Quellenangabe eingeklappt starten (Platz am Handy)
   document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
 });
@@ -630,7 +632,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v56';
+window.SKINAVI_VER = 'v57';
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">
@@ -763,7 +765,7 @@ async function showCategory(ch, tries = 0) {
   // Ergänzend online (OpenStreetMap-Suche): Treffer, die in den Karten-Daten fehlen
   if (cat !== 'bus') try {
     const r = await SkiSearch.searchRemote(ch.dataset.q);
-    const extra = r.filter(x => !items.some(it => SkiGraph.dist(it.coord, x.coord) < 120)).map(x => ({ ...x, d: SkiGraph.dist(ref, x.coord) })).sort((a, b) => a.d - b.d);
+    const extra = r.filter(x => !items.some(it => SkiGraph.dist(it.coord, x.coord) < 120) && (cat !== 'hut' || G.near(x.coord, 400).length)) // Hütten nur im Skigebiet.map(x => ({ ...x, d: SkiGraph.dist(ref, x.coord) })).sort((a, b) => a.d - b.d);
     if (extra.length) { items = items.concat(extra).sort((a, b) => a.d - b.d); draw([]); }
   } catch (e) {}
 }
@@ -1040,7 +1042,7 @@ async function slopeInfo(p) {
   const rk = SkiTerrain.risk(pr.c, pr);
   const free = p.seg.diff === 4;
   const html = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Steilste Stelle <b>${pr.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[pr.asp]} · ${pr.ele.toLocaleString(I18N.lang === 'de' ? 'de-AT' : I18N.lang)} m<br><span class="muted">Durchschnitt ${pr.avg}°</span></span></li>
-    ${rk ? `<li><span class="li">${ico('mountain')}</span><span>Lawinenwarnstufe <b>${rk.level} (${SkiTerrain.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}<br><span class="muted">${free ? 'Skiroute: markiert und gesichert, aber nicht präpariert.' : 'Geöffnete Piste: vom Pistendienst gesichert.'} Gilt nur bei Öffnung.</span><br>Freies Gelände so steil daneben: <b style="color:${SkiTerrain.RISK_COL[rk.cls]}">Gefahr ${SkiTerrain.RISK_DE[rk.cls]}</b></span></li>` : ''}</ul>`;
+    ${rk ? `<li><span class="li">${ico('mountain')}</span><span>Lawinenwarnstufe <b>${rk.level} (${SkiTerrain.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}<br><span class="muted">${free ? 'Skiroute: markiert und gesichert, aber nicht präpariert.' : 'Geöffnete Piste: vom Pistendienst gesichert.'} Gilt nur bei Öffnung.</span><br>Freies Gelände ${rk.slope}° steil: <b style="color:${SkiTerrain.RISK_COL[rk.cls]}">Lawinengefahr ${SkiTerrain.RISK_DE[rk.cls]}</b></span></li>` : ''}</ul>`;
   const el = document.createElement('div'); el.innerHTML = html; $('sheetBody').appendChild(el);
 }
 // Skirouten einer Route bewerten (Warnung in Routenwahl und Navigation)
@@ -1066,6 +1068,41 @@ function needGps() {
   startGps();
 }
 const WALK_MAX_M = 12000;
+// Bus-Varianten zur Routenliste dazunehmen (sortiert, Bus zuerst, höchstens 5). Gibt die neuen Busse zurück.
+function mergeBus(altsNow, a, b, nb) {
+  // Bus + zu Fuß, und (wenn die Lifte noch fahren und es schneller ist) Bus + Lift/Abfahrt als zweite Variante
+  const xs = [busAlt(a, b, nb, false)];
+  const xk = busAlt(a, b, nb, true);
+  const bo = Math.min(...altsNow.map(o => o.route.time));
+  // Bus + Ski nur, wenn schneller als reiner Bus UND als die reinen Ski-Routen (sonst Umweg über halbes Skigebiet);
+  // ist der reine Bus unmöglich (Ziel am Berg), reicht „nicht unsinnig langsam“
+  // Vergleich ohne die Wartezeit auf den ersten Bus (abends zählt die Fahrt morgen früh, nicht die Nacht)
+  const act = x => x.route.time - Math.max(0, (x.bus.dep - Date.now()) / 1000 - (x.route.edges.findIndex(e => e.kind === 'bus') > 0 ? x.route.edges.slice(0, x.route.edges.findIndex(e => e.kind === 'bus')).reduce((t, e) => t + e.cost, 0) : 0));
+  if (xk && xk.skiEnd && !(act(xk) > bo) && (!xs[0] || act(xk) < act(xs[0]) - 60)) xs.push(xk);
+  const add = xs.filter(x => {
+    if (!x) return false;
+    // nur reine Hopser (unter 3 min Busfahrt) nicht
+    const ride = x.bus.legs.filter(l => l.type === 'bus').reduce((t, l) => t + (l.arr - l.dep), 0);
+    if (ride < 180000) return false;
+    // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal) weglassen; Tal-Busfahrt (Ort → Ort) und abends aber immer zeigen wie Google Maps
+    return !(isFinite(bo) && !x.valley && !liftsClosed() && x.route.time > 2 * bo && x.route.time > bo + 900);
+  });
+  if (!add.length) return null;
+  const bestOther = bo;
+  const selObj = altsNow[state.sel];
+  add.forEach(x => altsNow.push(x));
+  // höchstens 5 Vorschläge, schnellste zuerst; Busse bleiben drin (langsamste Ski-Variante fliegt raus)
+  altsNow.sort((p, q) => p.route.time - q.route.time);
+  while (altsNow.length > 5) { const k = altsNow.map((o, i) => [o, i]).reverse().find(([o]) => !add.includes(o) && o !== selObj); if (!k) break; altsNow.splice(k[1], 1); }
+  // Bus immer zuerst in der Liste (wie der ÖV-Reiter bei Google Maps)
+  add.slice().reverse().forEach(x => { altsNow.splice(altsNow.indexOf(x), 1); altsNow.unshift(x); });
+  markClosed(altsNow);
+  // Lifte zu: gleich den Bus vorwählen
+  state.sel = selObj && selObj.closed ? 0 : Math.max(0, altsNow.indexOf(selObj));
+  const fx = add.reduce((m, x) => x.route.time < m.route.time ? x : m);
+  if (fx.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); fx.fastest = true; }
+  return add;
+}
 function computeRoute() {
   state.mode = 'dir';
   showDirUi();
@@ -1094,44 +1131,21 @@ function computeRoute() {
     if (state.alts.length > 5) state.alts.length = 5;
   }
   const altsNow = state.alts;
-  if (!state.to.station) Promise.all([BUS.load(), SkiTerrain.load().catch(() => {})]).then(() => {
+  // Busdaten + Höhenmodell sind meist schon geladen (beim Start vorgeladen): dann Bus gleich mitrechnen,
+  // damit die Liste nicht nachträglich umspringt. Sonst wie bisher nachreichen.
+  let busNow = null;
+  if (!state.to.station && BUS.ready() && SkiTerrain.ready()) { state.sel = -1; busNow = mergeBus(altsNow, a, b, nb); }
+  else if (!state.to.station) Promise.all([BUS.load(), SkiTerrain.load().catch(() => {})]).then(() => {
     if (state.alts !== altsNow || state.mode !== 'dir' || Nav.active) return;
-    // Bus + zu Fuß, und (wenn die Lifte noch fahren und es schneller ist) Bus + Lift/Abfahrt als zweite Variante
-    const xs = [busAlt(a, b, nb, false)];
-    const xk = busAlt(a, b, nb, true);
-    const bo = Math.min(...altsNow.map(o => o.route.time));
-    // Bus + Ski nur, wenn schneller als reiner Bus UND als die reinen Ski-Routen (sonst Umweg über halbes Skigebiet);
-    // ist der reine Bus unmöglich (Ziel am Berg), reicht „nicht unsinnig langsam“
-    // Vergleich ohne die Wartezeit auf den ersten Bus (abends zählt die Fahrt morgen früh, nicht die Nacht)
-    const act = x => x.route.time - Math.max(0, (x.bus.dep - Date.now()) / 1000 - (x.route.edges.findIndex(e => e.kind === 'bus') > 0 ? x.route.edges.slice(0, x.route.edges.findIndex(e => e.kind === 'bus')).reduce((t, e) => t + e.cost, 0) : 0));
-    if (xk && xk.skiEnd && !(act(xk) > bo) && (!xs[0] || act(xk) < act(xs[0]) - 60)) xs.push(xk);
-    const add = xs.filter(x => {
-      if (!x) return false;
-      // nur reine Hopser (unter 3 min Busfahrt) nicht
-      const ride = x.bus.legs.filter(l => l.type === 'bus').reduce((t, l) => t + (l.arr - l.dep), 0);
-      if (ride < 180000) return false;
-      // Unsinn (z. B. 3 min Bus nach der Abfahrt ins Tal) weglassen; Tal-Busfahrt (Ort → Ort) und abends aber immer zeigen wie Google Maps
-      return !(isFinite(bo) && !x.valley && !liftsClosed() && x.route.time > 2 * bo && x.route.time > bo + 900);
-    });
-    if (!add.length) return;
-    const bestOther = bo;
-    const selObj = altsNow[state.sel];
-    add.forEach(x => altsNow.push(x));
-    // höchstens 5 Vorschläge, schnellste zuerst; Busse bleiben drin (langsamste Ski-Variante fliegt raus)
-    altsNow.sort((p, q) => p.route.time - q.route.time);
-    while (altsNow.length > 5) { const k = altsNow.map((o, i) => [o, i]).reverse().find(([o]) => !add.includes(o) && o !== selObj); if (!k) break; altsNow.splice(k[1], 1); }
-    // Bus immer zuerst in der Liste (wie der ÖV-Reiter bei Google Maps)
-    add.slice().reverse().forEach(x => { altsNow.splice(altsNow.indexOf(x), 1); altsNow.unshift(x); });
-    markClosed(altsNow);
-    // Lifte zu: gleich den Bus vorwählen
-    state.sel = selObj && selObj.closed ? 0 : Math.max(0, altsNow.indexOf(selObj));
-    const fx = add.reduce((m, x) => x.route.time < m.route.time ? x : m);
-    if (fx.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); fx.fastest = true; }
+    const add = mergeBus(altsNow, a, b, nb);
+    if (!add) return;
     renderRoute(false);
-    footPaths(add, a).then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
+    const fp = footPaths(add, a);
+    state.footP = Promise.all([state.footP, fp]).then(r => r.some(Boolean));
+    fp.then(ch => { if (ch && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
   }).catch(() => {});
-  state.footP = footPaths(altsNow, a);
-  state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir') renderRoute(false); });
+  // echte Gehwege holen: zuerst für die vorgewählte Route (die will man meist gleich in der Vorschau sehen)
+  state.footP = null;
   const pref = localStorage.getItem('skinavi.opt') || 'black';
   let i = state.alts.findIndex(x => x.id === pref);
   if (i < 0) i = state.alts.findIndex(x => x.fastest);
@@ -1142,6 +1156,9 @@ function computeRoute() {
   // Lifte zu: Ski-Routen grau (bleiben antippbar), offene Variante (Fußweg) vorwählen
   markClosed(state.alts);
   if (state.alts[state.sel] && state.alts[state.sel].closed) { const k = state.alts.findIndex(x => !x.closed); if (k >= 0) state.sel = k; }
+  const selA = state.alts[state.sel];
+  state.footP = footPaths(selA ? [selA].concat(altsNow.filter(x => x !== selA)) : altsNow, a);
+  state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
   renderRoute(true);
   // Skirouten nachträglich mit Lawinen-Hinweis versehen
   if (state.alts.some(a => a.route.steps.some(s => s.diff === 4))) {
@@ -1231,7 +1248,7 @@ async function footPaths(alts, a) {
       jobs.push({ r, i, e, p: i === 0 && e.from === -1 ? a : p, q: e.to === -2 && x.direct ? x.direct : q });
     });
   }
-  await Promise.all(jobs.map(async j => {
+  const ps = jobs.map(async j => {
     const f = await footRoute(j.p, j.q);
     if (!f || f.len > j.e.len * 4 + 300) return; // unplausibel (Router findet nur Umweg) → Luftlinie lassen
     const dLen = f.len - j.e.len, dT = f.time - j.e.cost;
@@ -1241,7 +1258,10 @@ async function footPaths(alts, a) {
     let st = null; for (const s of j.r.steps) if (s.e0 <= j.i) st = s;
     if (st) { st.len += dLen; st.time += dT; }
     changed = true;
-  }));
+  });
+  // je Route merken, wann ihre Gehwege fertig sind (Start/Vorschau wartet nur auf die gewählte Route)
+  for (const x of alts) { const mine = ps.filter((_, i) => jobs[i].r === x.route); x.route._fp = Promise.all(mine).then(() => true); }
+  await Promise.all(ps);
   return changed;
 }
 // Bergauf gehen dauert: ca. 6 s je Höhenmeter zusätzlich (~600 Hm pro Stunde)
@@ -1282,6 +1302,34 @@ function fmtLen(m) { return m >= 1000 ? (m / 1000).toFixed(1).replace('.', ',') 
 function edgeCoords(e) { if (e.coords) return e.coords; return e.kind === 'lift' ? (e.down ? G.segs[e.seg].coords.slice().reverse() : G.segs[e.seg].coords) : [G.nodes[e.from], G.nodes[e.to]]; }
 function routeLine(r) { const c = []; r.edges.forEach(e => { const ec = edgeCoords(e).slice(); if (c.length) ec.shift(); c.push(...ec); }); return c; }
 
+// Kartenkacheln (Gelände + Grundkarte) entlang der gewählten Route im Hintergrund vorladen:
+// Vorschau/Navigation zoomt nah heran – dann liegen die Kacheln schon im Speicher statt erst zu laden
+const prefetched = new Set();
+let prefetchQ = [], prefetchRun = 0;
+function tileXY(c, z) { const n = 2 ** z, x = Math.floor((c[0] + 180) / 360 * n), la = c[1] * Math.PI / 180; return [x, Math.floor((1 - Math.asinh(Math.tan(la)) / Math.PI) / 2 * n)]; }
+function prefetchRoute(r) {
+  if (!r || (navigator.connection && navigator.connection.saveData)) return;
+  const src = map.getSource('osm'), vt = src && src.tiles && src.tiles[0];
+  const urls = [], add = u => { if (!prefetched.has(u)) { prefetched.add(u); urls.push(u); } };
+  const line = routeLine(r);
+  let last = null;
+  for (const c of line) {
+    if (last && SkiGraph.dist(last, c) < 250) continue; last = c;
+    for (const z of [14, 13]) {
+      const [x, y] = tileXY(c, z);
+      add(DEM_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y));
+      if (vt && z === 14) add(vt.replace('{z}', z).replace('{x}', x).replace('{y}', y));
+    }
+  }
+  prefetchQ = urls.slice(0, 120).concat(prefetchQ).slice(0, 200);
+  const pump = () => {
+    while (prefetchRun < 4 && prefetchQ.length) {
+      const u = prefetchQ.shift(); prefetchRun++;
+      fetch(u, { priority: 'low', mode: 'cors' }).then(x => x.arrayBuffer()).catch(() => { prefetched.delete(u); }).finally(() => { prefetchRun--; pump(); });
+    }
+  };
+  pump();
+}
 function renderRoute(fit) {
   const alts = state.alts;
   if (!alts.length) {
@@ -1291,6 +1339,7 @@ function renderRoute(fit) {
   }
   const cur = alts[state.sel];
   highlightLifts(cur.route);
+  clearTimeout(renderRoute.pf); renderRoute.pf = setTimeout(() => prefetchRoute(cur.route), 600);
   // Alle anderen Routen grau mit Fahrzeit-Schild, antippen wählt sie (wie bei Google Maps)
   map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.map((a, i) => i === state.sel ? null : ({ type: 'Feature', properties: { i, t: altTime(a) + (a.fastest && !a.closed ? ' ⚡' : '') }, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })).filter(Boolean) });
   map.getSource('route').setData(routeFeatures(cur.route.edges));
@@ -1318,10 +1367,12 @@ function renderRoute(fit) {
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
     ${cur.bus ? busHint(cur) : liftHint(r)}
     <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`);
-  // erst starten, wenn die echten Gehwege da sind (max. 4 s warten), sonst Luftlinie durch Häuser
-  const ready = () => Promise.race([state.footP || Promise.resolve(), new Promise(r => setTimeout(r, 4000))]);
-  $('aGo').onclick = async () => { Nav.unlock(); await ready(); Nav.start(alts[state.sel].route, false); };
-  $('aSim').onclick = async () => { Nav.unlock(); await ready(); Nav.start(alts[state.sel].route, true); };
+  // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
+  // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
+  const ready = ms => { const fp = alts[state.sel] && alts[state.sel].route._fp; return fp ? Promise.race([fp, new Promise(r => setTimeout(r, ms))]) : Promise.resolve(); };
+  const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); Nav.start(alts[state.sel].route, sim); };
+  $('aGo').onclick = go(false);
+  $('aSim').onclick = go(true);
   document.querySelectorAll('.opt').forEach(b => b.onclick = () => {
     state.sel = +b.dataset.i; if (!alts[state.sel].bus) localStorage.setItem('skinavi.opt', alts[state.sel].id); renderRoute(false);
   });

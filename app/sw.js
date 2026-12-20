@@ -1,5 +1,5 @@
 // A2B Ski Service Worker: App + Pistendaten offline, angesehene Kartenkacheln zwischenspeichern
-const VERSION = 'v56';
+const VERSION = 'v57';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'graph.js', 'search.js', 'poi.js', 'terrain.js', 'weather.js', 'basemap.js', 'icons.js', 'i18n.js', 'rec.js', 'bus.js', 'datenschutz.html', 'data/bus.json', 'data/poi.json', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'data/arlberg.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 const TILE_HOSTS = /(elevation-tiles-prod\/terrarium|tiles\.openfreemap\.org\/(planet\/\d|fonts))/;
 const MAX_TILES = 6000;
@@ -31,11 +31,28 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  // Eigene Dateien: Netz zuerst (immer aktuell), offline aus dem Cache
-  if (url.origin === self.location.origin) {
-    e.respondWith(fetch(e.request).then(r => {
-      if (r.ok) { const cl = r.clone(); caches.open('shell-' + VERSION).then(c => c.put(e.request, cl)); }
+  if (url.origin !== self.location.origin) return;
+  // Große, selten geänderte Dateien (Pisten, Bus, Gelände, Kartenbibliothek, Bilder): sofort aus dem Speicher.
+  // Sie werden bei jeder neuen App-Version (VERSION oben) frisch geladen – sonst nicht bei jedem Start 7 MB übers Handynetz.
+  if (/\/(data\/(arlberg|bus|poi|terrain)\.|vendor\/|icon|apple-touch)/.test(url.pathname)) {
+    e.respondWith(caches.open('shell-' + VERSION).then(async c => {
+      const hit = await c.match(e.request, { ignoreSearch: true });
+      if (hit) return hit;
+      const r = await fetch(e.request);
+      if (r.ok) c.put(e.request, r.clone());
       return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('index.html'))));
+    }));
+    return;
   }
+  // Eigener Code: Netz zuerst (immer aktuell); bei schlechtem Netz am Berg nach 3 s den gespeicherten nehmen
+  e.respondWith((async () => {
+    const cache = await caches.open('shell-' + VERSION);
+    const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; });
+    const cached = () => caches.match(e.request, { ignoreSearch: true });
+    const slow = new Promise(res => setTimeout(async () => res(await cached()), 3000));
+    try {
+      const r = await Promise.race([net, slow.then(c => c || net)]);
+      return r;
+    } catch (err) { return (await cached()) || caches.match('index.html'); }
+  })());
 });

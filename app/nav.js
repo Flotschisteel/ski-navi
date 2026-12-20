@@ -20,7 +20,10 @@ const Nav = (() => {
   }
   function pointAt(dist) {
     dist = Math.max(0, Math.min(total, dist));
-    let i = 1; while (i < cum.length - 1 && cum[i] < dist) i++;
+    // binäre Suche statt von vorne zählen (Bus-/Fußwege haben tausende Punkte, das läuft 60× pro Sekunde)
+    let lo = 1, hi = cum.length - 1;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (cum[m] < dist) lo = m + 1; else hi = m; }
+    const i = lo;
     const seg = cum[i] - cum[i - 1] || 1, t = (dist - cum[i - 1]) / seg;
     const a = line[i - 1], b = line[i];
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
@@ -358,8 +361,8 @@ const Nav = (() => {
       const prev = seg; seg = { s, d0: simD, L, T: talk, t0: now, last: prev ? prev.last : now, tMin: L / vm, go: !!prev, ts: now, v: prev ? Math.min(prev.v, vm) : 0, vm };
     }
     const T = seg.T, dt = Math.min(0.1, (now - seg.last) / 1000); seg.last = now;
-    // los geht's, sobald die Stimme spricht (spätestens nach 1,2 s)
-    if (!seg.go && (simF > 1 || T.started || T.done || now - seg.t0 > 1200)) { seg.go = true; seg.ts = now; }
+    // los geht's, sobald die Stimme spricht (spätestens nach 0,45 s – nicht lange stillstehen)
+    if (!seg.go && (simF > 1 || T.started || T.done || now - seg.t0 > 450)) { seg.go = true; seg.ts = now; }
     if (seg.go) {
       const el = (now - seg.ts) / 1000;
       let rest = 0;
@@ -399,6 +402,10 @@ const Nav = (() => {
     if (dEst > d + 0.5) update(pointAt(dEst), dEst);
   }
 
+  // Text/HTML nur schreiben, wenn er sich ändert: sonst rechnet der Browser 60× pro Sekunde das Layout neu (Ruckeln)
+  const domCache = new Map();
+  function setTxt(id, v) { if (domCache.get(id + 't') === v) return; domCache.set(id + 't', v); $(id).textContent = v; }
+  function setHtml(id, v) { if (domCache.get(id + 'h') === v) return; domCache.set(id + 'h', v); $(id).innerHTML = v; }
   function update(p, dForce, fx) {
     lastPos = p;
     const pr = dForce != null ? { i: idx, off: 0, d: dForce } : project(p, fx);
@@ -437,31 +444,31 @@ const Nav = (() => {
     const nav = $('navTop');
     if (cur.kind === 'bus' && d < cur.endDist - 10) {
       const wait = (cur.dep - Date.now()) / 1000, left = wait > 30 ? 0 : cur.time * (cur.endDist - d) / Math.max(1, cur.endDist - cur.startDist);
-      $('navIcon').innerHTML = arrowSvg({ type: 'step', step: cur });
-      $('navDist').textContent = !sim && wait > 30 ? `Abfahrt ${cur.depTxt} · in ${fmtMin(wait)}` : `Aussteigen in ${fmtMin(left)}`; $('navDist').classList.add('long');
-      $('navText').textContent = `${cur.label} · bis ${cur.alight}`;
+      setHtml('navIcon', arrowSvg({ type: 'step', step: cur }));
+      setTxt('navDist', !sim && wait > 30 ? `Abfahrt ${cur.depTxt} · in ${fmtMin(wait)}` : `Aussteigen in ${fmtMin(left)}`); $('navDist').classList.add('long');
+      setTxt('navText', `${cur.label} · bis ${cur.alight}`);
       nav.classList.add('lift');
     } else if (cur.kind === 'lift' && d < cur.endDist - 10) {
       const left = cur.time * (cur.endDist - d) / Math.max(1, cur.endDist - cur.startDist);
-      $('navIcon').innerHTML = arrowSvg({ type: 'step', step: cur });
-      $('navDist').textContent = `${cur.down ? 'Talstation' : 'Bergstation'} in ${fmtMin(left)}`; $('navDist').classList.add('long');
-      $('navText').textContent = cur.label;
+      setHtml('navIcon', arrowSvg({ type: 'step', step: cur }));
+      setTxt('navDist', `${cur.down ? 'Talstation' : 'Bergstation'} in ${fmtMin(left)}`); $('navDist').classList.add('long');
+      setTxt('navText', cur.label);
       nav.classList.add('lift');
     } else {
       nav.classList.remove('lift');
-      $('navIcon').innerHTML = arrowSvg(next);
-      $('navDist').textContent = next.type === 'end' && toNext < 25 ? '' : roundDist(toNext); $('navDist').classList.remove('long');
-      $('navText').textContent = instr(next).text;
+      setHtml('navIcon', arrowSvg(next));
+      setTxt('navDist', next.type === 'end' && toNext < 25 ? '' : roundDist(toNext)); $('navDist').classList.remove('long');
+      setTxt('navText', instr(next).text);
     }
     const thenEv = (cur.kind === 'lift' || cur.kind === 'bus') && d < cur.endDist - 10 ? next : then;
     $('navThen').classList.toggle('hidden', !thenEv || thenEv.type === 'end' && cur.kind !== 'lift' && cur.kind !== 'bus');
-    if (thenEv) $('navThen').innerHTML = `<span class="mini">${arrowSvg(thenEv)}</span> Dann: ${esc(instr(thenEv).text)}`;
+    if (thenEv) setHtml('navThen', `<span class="mini">${arrowSvg(thenEv)}</span> Dann: ${esc(instr(thenEv).text)}`);
 
     // Restzeit / Ankunft
     let rem = 0; for (const s of steps) { if (d <= s.startDist) rem += s.time; else if (d < s.endDist) rem += s.time * (s.endDist - d) / Math.max(1, s.endDist - s.startDist); }
     const eta = new Date(Date.now() + rem * 1000);
-    $('navEta').textContent = rem < 30 ? 'Gleich da' : fmtMin(rem);
-    $('navRemain').textContent = `${fmtLen(Math.max(0, total - d))} · Ankunft ${eta.getHours()}:${String(eta.getMinutes()).padStart(2, '0')}`;
+    setTxt('navEta', rem < 30 ? 'Gleich da' : fmtMin(rem));
+    setTxt('navRemain', `${fmtLen(Math.max(0, total - d))} · Ankunft ${eta.getHours()}:${String(eta.getMinutes()).padStart(2, '0')}`);
 
     // Ansagen
     if (nk !== k && sim) {
@@ -484,7 +491,7 @@ const Nav = (() => {
     }
     if (next.type === 'end' && (sim ? d >= total - 1 : toNext < 25) && !arrived) {
       arrived = true; say('Du hast dein Ziel erreicht.');
-      $('navEta').textContent = 'Ziel erreicht';
+      setTxt('navEta', 'Ziel erreicht');
     }
 
     // Symbol auf der Piste (wie Auto auf der Straße), Blick in Fahrtrichtung

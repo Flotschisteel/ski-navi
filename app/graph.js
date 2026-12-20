@@ -135,7 +135,8 @@
       if (id == null) { id = nodes.length; nodes.push(c); ele.push(h == null ? null : h); edges.push([]); nodeSegs.push(new Set()); keyToId.set(k, id); }
       return id;
     }
-    function add(a, b, e) { edges[a].push(Object.assign({}, e, { from: a, to: b })); }
+    // alle Kanten mit gleicher Form (gleiche Felder, gleiche Reihenfolge) → der JS-Motor rechnet die Routensuche viel schneller
+    function add(a, b, e) { edges[a].push({ cost: e.cost, seg: e.seg, kind: e.kind, diff: e.diff, len: e.len, down: e.down, from: a, to: b }); }
 
     segs.forEach((s, si) => {
       const ids = s.coords.map((c, i) => nid(c, s.nodes ? s.nodes[i] : null, s.eles ? s.eles[i] : null));
@@ -176,7 +177,7 @@
     // Räumliches Gitter für Nachbarsuche
     const CELL = 0.001; // ~75-110 m
     const grid = new Map();
-    const gk = (x, y) => x + ':' + y;
+    const gk = (x, y) => x * 1048576 + y; // Zahl statt Text: schneller
     nodes.forEach((c, i) => {
       const k = gk(Math.floor(c[0] / CELL), Math.floor(c[1] / CELL));
       if (!grid.has(k)) grid.set(k, []);
@@ -184,10 +185,11 @@
     });
     function near(c, r) {
       const out = [], cx = Math.floor(c[0] / CELL), cy = Math.floor(c[1] / CELL);
-      const span = Math.ceil(r / 70);
+      const span = Math.ceil(r / 70), kx = 111320 * Math.cos(c[1] * Math.PI / 180), rr = (r * 1.02 + 1) ** 2;
       for (let dx = -span; dx <= span; dx++) for (let dy = -span; dy <= span; dy++) {
         const l = grid.get(gk(cx + dx, cy + dy));
-        if (l) for (const j of l) { const d = dist(c, nodes[j]); if (d <= r) out.push([j, d]); }
+        // schnelle Vorprüfung (flache Näherung), nur Kandidaten bekommen die genaue Haversine-Distanz
+        if (l) for (const j of l) { const n = nodes[j], ex = (n[0] - c[0]) * kx, ey = (n[1] - c[1]) * 110574; if (ex * ex + ey * ey > rr) continue; const d = dist(c, n); if (d <= r) out.push([j, d]); }
       }
       return out;
     }
@@ -233,29 +235,66 @@
     return null;
   }
 
+  // Binär-Heap auf festen Zahlen-Arrays (viel schneller und ohne Müll als [d, v]-Paare)
+  function makeHeap() {
+    let K = new Float64Array(1024), V = new Int32Array(1024), n = 0;
+    return {
+      get size() { return n; },
+      push(d, v) {
+        if (n === K.length) { const K2 = new Float64Array(n * 2), V2 = new Int32Array(n * 2); K2.set(K); V2.set(V); K = K2; V = V2; }
+        let i = n++;
+        while (i > 0) { const p = (i - 1) >> 1; if (K[p] <= d) break; K[i] = K[p]; V[i] = V[p]; i = p; }
+        K[i] = d; V[i] = v;
+      },
+      // gibt den Knoten zurück, Kosten danach in .key
+      pop() {
+        const v0 = V[0]; this.key = K[0]; n--;
+        if (n > 0) {
+          const d = K[n], v = V[n]; let i = 0;
+          for (;;) { let m = 2 * i + 1; if (m >= n) break; if (m + 1 < n && K[m + 1] < K[m]) m++; if (K[m] >= d) break; K[i] = K[m]; V[i] = V[m]; i = m; }
+          K[i] = d; V[i] = v;
+        }
+        return v0;
+      },
+      key: 0
+    };
+  }
+
+  // Kleinste Kosten je Meter Luftlinie über alle Kanten (einmal pro Graph) – Grundlage für A*
+  function minSecPerM(g) {
+    if (g._spm != null) return g._spm;
+    let m = Infinity;
+    g.edges.forEach((l, i) => l.forEach(e => { const d = dist(g.nodes[i], g.nodes[e.to]); if (d > 0.5) m = Math.min(m, e.cost / d); }));
+    return (g._spm = isFinite(m) ? m * 0.98 : 0);
+  }
+
   // Dijkstra mit Binär-Heap. maxDiff: höchste erlaubte Schwierigkeit.
   // opts.liftPenalty: Zusatzkosten (s) pro Liftfahrt, z. B. für „wenig Lifte“
   function route(g, from, to, maxDiff, opts) {
-    const liftPenalty = (opts && opts.liftPenalty) || 0;
+    const liftPenalty = (opts && opts.liftPenalty) || 0, segPen = opts && opts.segPen, segPenF = opts && opts.segPenF;
     const n = g.nodes.length;
     const distA = new Float64Array(n).fill(Infinity);
     const prev = new Int32Array(n).fill(-1);
     const prevE = new Array(n);
-    const heap = [];
-    const push = (d, v) => { heap.push([d, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    const H = makeHeap(), push = (d, v) => H.push(d, v);
     // from: Knotennummer oder Liste [[Knoten, Startkosten], …] (mehrere Einstiege, z. B. Talstationen zu Fuß erreichbar)
-    if (Array.isArray(from)) for (const [v, c] of from) { if (c < distA[v]) { distA[v] = c; push(c, v); } }
-    else { distA[from] = 0; push(0, from); }
-    while (heap.length) {
-      const [d, v] = pop();
-      if (d > distA[v]) continue;
+    // A*: Luftlinie zum Ziel × kleinste Sekunden pro Meter im ganzen Netz – unterschätzt nie, findet also
+    // dieselbe Route wie Dijkstra, schaut sich aber nur einen Bruchteil der Knoten an (deutlich schneller)
+    const k = minSecPerM(g), T = g.nodes[to], kx = 111320 * Math.cos(T[1] * Math.PI / 180) * 0.999, ky = 110574 * 0.999;
+    const nodes = g.nodes, h = v => { const c = nodes[v], ex = (c[0] - T[0]) * kx, ey = (c[1] - T[1]) * ky; return k * Math.sqrt(ex * ex + ey * ey); };
+    if (Array.isArray(from)) for (const [v, c] of from) { if (c < distA[v]) { distA[v] = c; push(c + h(v), v); } }
+    else { distA[from] = 0; push(h(from), from); }
+    while (H.size) {
+      const v = H.pop(), d = distA[v];
+      if (H.key > d + h(v) + 1e-6) continue;
       if (v === to) break;
-      for (const e of g.edges[v]) {
-        if (e.diff != null && (e.kind === 'piste') && e.diff > maxDiff) continue;
-        const sp = opts && opts.segPen && e.seg != null && opts.segPen.has(e.seg) ? opts.segPenF : 1; // „andere Strecke“: schon benutzte Pisten/Lifte teurer
-        const nd = d + e.cost * sp + (e.kind === 'lift' ? liftPenalty : 0);
-        if (nd < distA[e.to]) { distA[e.to] = nd; prev[e.to] = v; prevE[e.to] = e; push(nd, e.to); }
+      const out = g.edges[v];
+      for (let ei = 0; ei < out.length; ei++) {
+        const e = out[ei];
+        if (e.kind === 'piste' && e.diff != null && e.diff > maxDiff) continue;
+        const sp = segPen && e.seg != null && segPen.has(e.seg) ? segPenF : 1; // „andere Strecke“: schon benutzte Pisten/Lifte teurer
+        const nd = d + e.cost * sp + (liftPenalty && e.kind === 'lift' ? liftPenalty : 0);
+        if (nd < distA[e.to]) { distA[e.to] = nd; prev[e.to] = v; prevE[e.to] = e; push(nd + h(e.to), e.to); }
       }
     }
     if (!isFinite(distA[to])) return null;
@@ -268,12 +307,11 @@
 
   // Fahrzeit von den Startknoten zu allen Knoten (für „nächstes WC“ u. ä.)
   function costsFrom(g, from, maxDiff) {
-    const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity), heap = [];
-    const push = (d, v) => { heap.push([d, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity);
+    const H = makeHeap(), push = (d, v) => H.push(d, v);
     for (const [v, c] of from) if (c < dist[v]) { dist[v] = c; push(c, v); }
-    while (heap.length) {
-      const [d, v] = pop(); if (d > dist[v]) continue;
+    while (H.size) {
+      const v = H.pop(), d = H.key; if (d > dist[v]) continue;
       for (const e of g.edges[v]) {
         if (e.kind === 'piste' && e.diff != null && e.diff > maxDiff) continue;
         const nd = d + e.cost; if (nd < dist[e.to]) { dist[e.to] = nd; push(nd, e.to); }
@@ -284,12 +322,11 @@
   // Fahrzeit von allen Knoten zum Ziel (rückwärts), z. B. für „Bus bis zur Talstation, dann Ski“
   function costsTo(g, to, maxDiff) {
     if (!g._rev) { g._rev = g.nodes.map(() => []); g.edges.forEach((es, v) => es.forEach(e => g._rev[e.to].push([v, e]))); }
-    const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity), heap = [];
-    const push = (d, v) => { heap.push([d, v]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity);
+    const H = makeHeap(), push = (d, v) => H.push(d, v);
     dist[to] = 0; push(0, to);
-    while (heap.length) {
-      const [d, v] = pop(); if (d > dist[v]) continue;
+    while (H.size) {
+      const v = H.pop(), d = H.key; if (d > dist[v]) continue;
       for (const [u, e] of g._rev[v]) {
         if (e.kind === 'piste' && e.diff != null && e.diff > maxDiff) continue;
         const nd = d + e.cost; if (nd < dist[u]) { dist[u] = nd; push(nd, u); }

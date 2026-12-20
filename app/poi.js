@@ -34,8 +34,14 @@ const SkiPOI = (() => {
   // Symbol je Kategorie: weißer Kreis mit farbigem Rand und Emoji (auf Canvas gezeichnet, keine Fremd-Icons)
   function icon(cat) { return mapIcon(CAT[cat].i, CAT[cat].c, cat === 'hut' ? 34 : 28); }
 
-  function addToMap(map, list) {
-    pois = list.map(o => Object.assign({}, o, { cat: catOf(o) })).filter(o => o.cat && (o.n || o.cat === 'toilets' || o.cat === 'parking'));
+  // inSki(c): liegt der Punkt im Skigebiet (nahe Piste/Lift)? Hütten außerhalb fliegen raus (Flo 20.12.);
+  // Gasthäuser, die nur wegen des Namens als Hütte galten, bleiben als normales Restaurant/Café
+  function addToMap(map, list, inSki) {
+    pois = list.map(o => {
+      let cat = catOf(o);
+      if (cat === 'hut' && inSki && !inSki(o.c)) cat = o.k === 'alpine_hut' || !CAT[o.k] ? null : o.k;
+      return Object.assign({}, o, { cat });
+    }).filter(o => o.cat && (o.n || o.cat === 'toilets' || o.cat === 'parking'));
     Object.keys(CAT).forEach(c => map.addImage('poi-' + c, icon(c), { pixelRatio: 2 }));
     map.addSource('poi', { type: 'geojson', data: toGeo() });
     map.addLayer({ id: 'poi', type: 'symbol', source: 'poi', minzoom: 11.5,

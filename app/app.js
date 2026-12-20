@@ -706,7 +706,7 @@ $('btnLang').onclick = showLang;
 localStorage.removeItem('skinavi.rate');
 $('toSlope').onclick = goToSlope;
 // ---------- Auswahlleiste: Kategorien sofort aus den Karten-Daten (offline), sortiert nach Entfernung ----------
-const CHIP_CATS = { hut: ['hut'], food: ['restaurant', 'fast_food', 'cafe'], apres: ['bar', 'pub'], ski_school: ['ski_school'], sports: ['sports'], parking: ['parking'] };
+const CHIP_CATS = { hut: ['hut'], food: ['restaurant', 'fast_food', 'cafe'], apres: ['bar', 'pub'], ski_school: ['ski_school'], sports: ['sports'], hotel: ['hotel'], parking: ['parking'] };
 function setChip(el) { document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', c === el)); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
 function poiFocus(cats) { // Karte: nur diese Kategorie zeigen, auch weiter herausgezoomt
   if (!map.getLayer('poi')) return;

@@ -9,13 +9,15 @@ const SkiPOI = (() => {
     bar:        { ic: '🍸', i: 'bar', t: 'Bar · Après-Ski', c: '#c2185b', z: 13 },
     pub:        { ic: '🍺', i: 'beer', t: 'Lokal · Après-Ski', c: '#c2185b', z: 13 },
     ski_school: { ic: '🎿', i: 'school', t: 'Skischule', c: '#1565d8', z: 12.5 },
-    sports:     { ic: '🛒', i: 'shop', t: 'Sportgeschäft · Skiverleih', c: '#3f51b5', z: 14 },
+    sports:     { ic: '🛒', i: 'shop', t: 'Skiverleih · Skiservice · Sport', c: '#3f51b5', z: 13.5 },
+    hotel:      { ic: '🏨', i: 'bed', t: 'Hotel · Gasthof', c: '#6d4c9f', z: 15 },
     parking:    { ic: '🅿️', i: 'parking', t: 'Parkplatz', c: '#2b6fe0', z: 13.5 },
     toilets:    { ic: '🚻', i: 'wc', t: 'WC', c: '#607089', z: 14.5 }
   };
   const HUT_RE = /h[üu]tte|alm\b|alpe\b|alm$|alpe$|stub|berg|panorama|bodenalpe|sb[- ]|restaurant (galzig|gampen|rendl)|valluga|sonnenkopf|himmeleck/i;
   function catOf(o) {
-    if (o.k === 'alpine_hut') return 'hut';
+    if (o.k === 'alpine_hut' || o.h) return 'hut';
+    if (o.k === 'guest_house' || o.k === 'hostel' || o.k === 'motel') return 'hotel';
     if ((o.k === 'restaurant' || o.k === 'fast_food' || o.k === 'cafe' || o.k === 'bar') && (HUT_RE.test(o.n) || (o.ele && +o.ele > 1450))) return 'hut';
     return CAT[o.k] ? o.k : null;
   }
@@ -40,7 +42,7 @@ const SkiPOI = (() => {
       filter: ['>=', ['zoom'], ['get', 'z']],
       layout: {
         'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 1.05],
-        'icon-allow-overlap': false, 'symbol-sort-key': ['match', ['get', 'cat'], 'hut', 0, 'ski_school', 1, 2],
+        'icon-allow-overlap': false, 'symbol-sort-key': ['match', ['get', 'cat'], 'hut', 0, 'ski_school', 1, 'hotel', 3, 2],
         'text-field': ['get', 'name'],
         'text-font': FONT.b, 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 16, 13],
         'text-offset': [0, 1.25], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 9
@@ -86,7 +88,8 @@ const SkiPOI = (() => {
     const rows = [];
     if (o.opening_hours) rows.push(['🕑', hours(esc(o.opening_hours))]);
     if (o.cuisine) rows.push(['🍴', o.cuisine.split(';').map(c => CUISINE[c] || c).join(', ')]);
-    if (o.ele) rows.push(['⛰️', `${o.ele} m Seehöhe`]);
+    if (o.stars) rows.push(['⭐', `${'★'.repeat(parseInt(o.stars) || 0)}${/S/.test(o.stars) ? ' Superior' : ''} Hotel`]);
+    if (o.ele || o.dem) rows.push(['⛰️', `${o.ele || o.dem} m Seehöhe`]);
     if (o.outdoor_seating === 'yes' || o.outdoor_seating === 'balcony') rows.push(['☀️', 'Sonnenterrasse']);
     if (o.description) rows.push(['ℹ️', esc(o.description)]);
     if (o.phone) rows.push(['📞', `<a href="tel:${esc(o.phone.replace(/[^+\d]/g, ''))}">${esc(o.phone)}</a>`]);

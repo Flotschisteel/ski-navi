@@ -605,7 +605,7 @@ const Nav = (() => {
     const goal = (state.to && state.to.coord) || G.nodes[R.edges[R.edges.length - 1].to];
     const nb = SkiGraph.nearestNode(G, goal, NEAR_NET_M) || SkiGraph.nearestAny(G, goal);
     if (!nb) return;
-    const opt = (state.alts[state.sel] && state.alts[state.sel].id !== 'bus' && state.alts[state.sel]) || { maxDiff: 3 };
+    const opt = (state.alts[state.sel] && !state.alts[state.sel].bus && state.alts[state.sel]) || { maxDiff: 3 };
     const r = L.e.to === nb[0] ? { time: 0, edges: [], steps: [], start: nb[0] } : SkiGraph.route(G, [[L.e.to, 0]], nb[0], opt.maxDiff, opt);
     if (!r) return;
     REC.ev('reroute', { lift: G.segs[L.e.seg].name, p });

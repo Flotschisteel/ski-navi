@@ -76,9 +76,21 @@ const BUS = (() => {
   }
   // Verbindung von a nach b ab „when“. tail(stop) = Sekunden von der Haltestelle bis zum Ziel (Fußweg, Piste …) oder Infinity.
   // Ergebnis: { legs: [{type:'walk'|'bus', …}], dep, arr, stop } mit Zeiten in ms, oder null.
+  // Fährt bald nichts (z. B. abends), die nächste Verbindung suchen: erst den Rest des Tages, dann ab dem nächsten Morgen (bis 2 Tage)
   function plan(a, when, tail, opts) {
     if (!D) return null;
     when = when || new Date(); opts = opts || {};
+    let r = planOnce(a, when, tail, opts);
+    if (r) return r;
+    r = planOnce(a, when, tail, Object.assign({}, opts, { maxWait: 86400 }));
+    for (let d = 1; !r && d <= 2; d++) {
+      const m = new Date(when.getFullYear(), when.getMonth(), when.getDate() + d, 4, 0);
+      r = planOnce(a, m, tail, Object.assign({}, opts, { maxWait: 86400 }));
+      if (r) r.when = when.getTime();
+    }
+    return r;
+  }
+  function planOnce(a, when, tail, opts) {
     if (!inData(when)) return null;
     const k = dayIdx(when), base = midnight(when), t0 = (when.getTime() - base) / 1000;
     const maxWait = opts.maxWait || 5400;
@@ -105,7 +117,7 @@ const BUS = (() => {
     const usedBus = i => { for (let g = 0, x = i; g < 20 && J[x]; g++) { if (J[x].t === 'bus') return true; if (J[x].t === 'walk' || J[x].t === 'pre') return false; x = J[x].from; } return false; };
     for (let i = 0; i < n; i++) {
       if (!isFinite(T[i]) || !usedBus(i)) continue;
-      const tt = tail(i);
+      const tt = tail(i, base + T[i] * 1000);
       if (isFinite(tt) && T[i] + tt < bestT) { bestT = T[i] + tt; best = i; }
     }
     if (best < 0) return null;

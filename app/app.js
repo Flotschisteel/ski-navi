@@ -61,6 +61,13 @@ async function loadData() {
   if (!r.ok) throw new Error('Daten ' + r.status);
   return r.json();
 }
+// Pistendaten sofort laden und den Routen-Graphen bauen – parallel zur Karte, nicht erst nach deren „load“
+// (das kommt erst, wenn alle Kacheln der ersten Ansicht da sind: am Handy oft Sekunden später)
+const DATA_P = loadData().then(osm => { const segs = SkiGraph.extractSegments(osm); const g = SkiGraph.buildGraph(segs); g.LIFT_NAMES = SkiGraph.LIFT_NAMES; return { segs, g }; });
+DATA_P.catch(() => {});
+const POI_P = fetch('data/poi.json').then(r => r.json());
+POI_P.catch(() => {});
+BUS.load().catch(() => {});
 
 function pisteBadges() {
   const r = 2, w = 24 * r, h = 18 * r, rad = 6 * r;
@@ -89,13 +96,10 @@ const EMPTY = { type: 'FeatureCollection', features: [] };
 
 map.on('load', async () => {
   set3d(localStorage.getItem('skinavi.3d') !== '0');
-  let osm;
-  try { osm = await loadData(); } catch (e) { $('splash').classList.add('done'); toast('Daten konnten nicht geladen werden: ' + e.message); return; }
-  const segs = SkiGraph.extractSegments(osm);
-  G = SkiGraph.buildGraph(segs);
-  G.LIFT_NAMES = SkiGraph.LIFT_NAMES;
+  let segs;
+  try { const d = await DATA_P; segs = d.segs; G = d.g; } catch (e) { $('splash').classList.add('done'); toast('Daten konnten nicht geladen werden: ' + e.message); return; }
   INDEX = SkiSearch.buildIndex(G);
-  fetch('data/poi.json').then(r => r.json()).then(list => {
+  POI_P.then(list => {
     SkiPOI.addToMap(map, list, c => G.near(c, 400).length > 0); // Hütten nur im Skigebiet (≤ 400 m von Piste/Lift)
     SkiPOI.indexItems().forEach(it => { it.n = SkiSearch.norm(it.name); INDEX.push(it); });
   }).catch(() => {});
@@ -179,7 +183,11 @@ map.on('load', async () => {
   }).catch(() => {});
   refreshWx(); setInterval(refreshWx, 15 * 60e3);
   // Höhenmodell früh im Hintergrund laden: dann ist die Bus-Option gleich beim ersten Routen-Ergebnis dabei
-  map.once('idle', () => (window.requestIdleCallback || setTimeout)(() => SkiTerrain.load().catch(() => {}), { timeout: 3000 }));
+  map.once('idle', () => (window.requestIdleCallback || setTimeout)(() => {
+    SkiTerrain.load().catch(() => {});
+    // Einmal-Vorarbeit der Routensuche jetzt erledigen (Netz-Komponenten, A*-Faktor, Rückwärts-Kanten), nicht beim ersten Tippen
+    try { SkiGraph.nearestNode(G, G.nodes[0], 50); SkiGraph.route(G, 0, 1, 3); SkiGraph.costsTo(G, 0, 0); } catch (e) {}
+  }, { timeout: 3000 }));
   // Quellenangabe eingeklappt starten (Platz am Handy)
   document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
 });
@@ -632,7 +640,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v57';
+window.SKINAVI_VER = 'v58';
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">

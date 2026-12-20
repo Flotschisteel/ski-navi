@@ -4,14 +4,14 @@ const DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}
 const FONT = { r: ['Noto Sans Regular'], b: ['Noto Sans Bold'], i: ['Noto Sans Italic'] };
 const NAME = ['coalesce', ['get', 'name:de'], ['get', 'name']];
 
-// Fels: steile Hänge (> ~35°) halten keinen Schnee → grau getönt, aus den Höhendaten je Kachel berechnet
-maplibregl.addProtocol('skirock', async (params, ctrl) => {
-  const m = /skirock:\/\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
-  const z = +m[1], x = +m[2], y = +m[3];
-  const res = await fetch(DEM_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal: ctrl && ctrl.signal });
+// Fels: steile Hänge (> ~35°) halten keinen Schnee → grau getönt, aus den Höhendaten je Kachel berechnet.
+// Die Rechnerei läuft in einem Hintergrund-Thread (Worker), damit Karte und Vorschau dabei nicht ruckeln.
+async function rockCompute(url, z, x, y, signal) {
+  const mk = () => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
+  const res = await fetch(url, { signal });
   if (!res.ok) throw new Error('dem ' + res.status);
   const bmp = await createImageBitmap(await res.blob());
-  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const cv = mk();
   const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
   const src = g.getImageData(0, 0, 256, 256), d = src.data, out = g.createImageData(256, 256), o = out.data;
   const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / Math.pow(2, z)))) ;
@@ -37,8 +37,31 @@ maplibregl.addProtocol('skirock', async (params, ctrl) => {
     o[i] = 112; o[i + 1] = 122; o[i + 2] = 138; o[i + 3] = Math.round(185 * a);
   }
   g.putImageData(out, 0, 0);
-  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-  return { data: await blob.arrayBuffer() };
+  const blob = cv.convertToBlob ? await cv.convertToBlob({ type: 'image/png' }) : await new Promise(r => cv.toBlob(r, 'image/png'));
+  return blob.arrayBuffer();
+}
+let rockWorker = null, rockSeq = 0;
+const rockWait = new Map();
+try {
+  if (typeof OffscreenCanvas !== 'undefined' && new OffscreenCanvas(1, 1).getContext('2d')) {
+    const src = `${rockCompute.toString()}\nonmessage = async e => { const { id, url, z, x, y } = e.data; try { const buf = await rockCompute(url, z, x, y); postMessage({ id, buf }, [buf]); } catch (err) { postMessage({ id, err: String(err) }); } };`;
+    rockWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    rockWorker.onmessage = e => { const w = rockWait.get(e.data.id); if (!w) return; rockWait.delete(e.data.id); e.data.err ? w.rej(new Error(e.data.err)) : w.res(e.data.buf); };
+    rockWorker.onerror = () => { rockWorker = null; rockWait.forEach(w => w.rej(new Error('worker'))); rockWait.clear(); };
+  }
+} catch (e) { rockWorker = null; }
+maplibregl.addProtocol('skirock', async (params, ctrl) => {
+  const m = /skirock:\/\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
+  const z = +m[1], x = +m[2], y = +m[3];
+  const url = DEM_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  if (rockWorker) {
+    try {
+      const id = ++rockSeq;
+      const buf = await new Promise((res, rej) => { rockWait.set(id, { res, rej }); rockWorker.postMessage({ id, url, z, x, y }); });
+      return { data: buf };
+    } catch (e) { if (rockWorker) throw e; } // Worker kaputt → unten im Hauptthread
+  }
+  return { data: await rockCompute(url, z, x, y, ctrl && ctrl.signal) };
 });
 
 const BASEMAP_STYLE = {

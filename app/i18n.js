@@ -144,7 +144,7 @@ const I18N = (() => {
     ['Mein Standort', 'My location', 'Mijn locatie'], ['^Ziel$', 'Destination', 'Bestemming'],
     ['Zur Piste', 'To the slopes', 'Naar de piste'], ['^Hütten$', 'Huts', 'Hutten'], ['^Essen$', 'Food', 'Eten'],
     ['^Skischule$', 'Ski school', 'Skischool'], ['^Parken$', 'Parking', 'Parkeren'], ['^Bus$', 'Bus', 'Bus'],
-    ['Pisten, Lifte, Hütten – Navigation im Schnee', 'Runs, lifts, huts – navigation in the snow', 'Pistes, liften, hutten – navigatie in de sneeuw'],
+    ['Ski-Navigation & Live-Bedingungen', 'Ski navigation & live conditions', 'Skinavigatie & live-omstandigheden'],
     ['Zentrieren', 'Re-center', 'Centreren'],
     ['Als Start', 'As start', 'Als start'], ['➜ Route', '➜ Route', '➜ Route'], ['Zur Bergstation', 'To top station', 'Naar bergstation'],
     ['Auf der Karte wählen', 'Choose on map', 'Op kaart kiezen'], ['Tippe auf das Ziel', 'Tap the destination', 'Tik op de bestemming'], ['Tippe auf den Startpunkt', 'Tap the starting point', 'Tik op het startpunt'],

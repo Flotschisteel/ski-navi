@@ -172,7 +172,13 @@ const BUS = (() => {
   function stopsGeo() {
     return { type: 'FeatureCollection', features: D.stops.map((s, i) => ({ type: 'Feature', id: i, properties: { i, name: s[0] }, geometry: { type: 'Point', coordinates: [s[1], s[2]] } })) };
   }
+  // Linienverläufe für die Karte (wie Google Maps die ÖV-Linien zeigt), je Form mit Liniennummern
+  function linesGeo() {
+    const refs = new Map();
+    D.trips.forEach(t => { if (t[4] < 0) return; if (!refs.has(t[4])) refs.set(t[4], new Set()); refs.get(t[4]).add(D.routes[t[0]][0]); });
+    return { type: 'FeatureCollection', features: [...refs].map(([si, r]) => ({ type: 'Feature', properties: { ref: [...r].sort().join(' · ') }, geometry: { type: 'LineString', coordinates: D.shapes[si] } })) };
+  }
   // Datenstand für die Fußzeile
   function validTo() { const s = D.services[0] ? D.services[0].length : 0; const d = new Date(day0 + (s - 1) * 864e5); return d; }
-  return { load, ready, departures, linesAt, plan, nearStops, stopsGeo, validTo, coord, name: i => D.stops[i][0], get src() { return D && D.src; }, dist };
+  return { load, ready, departures, linesAt, plan, nearStops, stopsGeo, linesGeo, validTo, coord, name: i => D.stops[i][0], get src() { return D && D.src; }, dist };
 })();

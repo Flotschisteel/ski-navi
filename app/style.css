@@ -386,3 +386,6 @@ body.recording #btnSettings::after { content: ''; position: absolute; top: 4px; 
 #sheet { transition: max-height .25s var(--ease, ease); touch-action: pan-y; }
 .grip { position: relative; cursor: grab; }
 .grip::before { content: ''; position: absolute; left: -80px; right: -80px; top: -14px; bottom: -12px; }
+/* Lifte zu (abends/früh): Ski-Varianten grau, aber antippbar */
+.opt.closed:not(.sel) { opacity: .5; filter: grayscale(1); }
+.opt .closedb { font-size: 11px; font-weight: 700; color: #b3261e; margin-top: 1px; }

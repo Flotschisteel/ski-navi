@@ -427,3 +427,11 @@ body.recording #btnSettings::after { content: ''; position: absolute; top: 4px; 
 /* Routenblatt eingeklappt: nur Dauer + Ankunft, alles andere erst beim Hochziehen (Flo 21.12.) */
 body.mode-dir #sheet.mini #sheetBody > :not(.summary):not(.subsum) { display: none; }
 body.mode-dir #sheet.mini .summary { cursor: pointer; }
+
+/* Testversion: BETA-Marke am ❄ + Hinweisbox (Über / erster Start) */
+#brand { position: relative; border: 0; padding: 0; cursor: pointer; }
+#brand .betatag { position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%); font: 800 8px/1 -apple-system, system-ui, sans-serif; letter-spacing: .04em; color: #7a4b00; background: #ffd54f; border-radius: 6px; padding: 2px 4px; box-shadow: 0 1px 3px #0003; }
+.betabox { font-size: 14px; line-height: 1.45; color: #5b3d00; background: #fff4cc; border: 1px solid #ffd970; border-radius: 12px; padding: 10px 12px; margin: 4px 0 10px; }
+.beta ul, .about ul { margin: 6px 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.45; }
+.about h3 { font-size: 15px; margin: 16px 0 8px; }
+.about .btn.wide, .beta .btn.wide { margin: 6px 0; text-decoration: none; justify-content: center; }

@@ -176,7 +176,8 @@ onMapReady(async () => {
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 2500); // nicht ewig auf die letzte Kachel warten
   geoInit();
-  if (I18N.chosen && !REC.asked) setTimeout(() => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) showJoin(); }, 7000);
+  // Erster Start: Testversion-Hinweis sofort nach dem Startbild, Mitmach-Frage später; nicht über ein offenes Blatt legen
+  if (I18N.chosen && (!REC.asked || !localStorage.getItem(BETA_KEY))) { let n = 0; const first = () => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) firstRunNext(); else if (++n < 40) setTimeout(first, 1500); }; setTimeout(first, localStorage.getItem(BETA_KEY) ? 7000 : 600); }
   if (!I18N.chosen) { const ask = () => $('splash').classList.contains('done') ? setTimeout(() => { localStorage.setItem('skinavi.lang', I18N.lang); showLang(); }, 500) : setTimeout(ask, 300); ask(); }
   SkiTerrain.loadAvalanche().then(ok => {
     if (!ok) return;
@@ -609,6 +610,7 @@ function showSettings() {
       <label class="setl">${ico('route')}<span>Fahrten anonym an A2B Ski senden<br><span class="sm muted">Hilft, Routen und Navi zu verbessern. Ohne Namen. <a href="datenschutz.html" target="_blank">Datenschutz</a></span></span><input type="checkbox" id="setShare" ${REC.consent ? 'checked' : ''} class="sw-in"></label>
       <div class="actions"><button class="btn primary" id="recShare">Aufzeichnung teilen</button><button class="btn" id="recClear">Löschen</button></div>
       <button class="btn primary wide" id="setFb">${ico('chat')} Feedback senden</button>
+      <button class="btn wide" id="setAbout">${ico('info')} Über A2B Ski · Kontakt</button>
       <label class="setl">${ico('speaker')}<span>Ansagen</span><input type="checkbox" id="setOn" ${Nav.muted ? '' : 'checked'} class="sw-in"></label>
       <label class="setl">${ico('speaker')}<span>KI-Stimme (natürlich, braucht Netz)<br><span class="sm muted">${Nav.aiStatus() === false ? 'Noch nicht eingerichtet, es spricht die iPhone-Stimme.' : Nav.aiStatus() ? 'Aktiv. Ohne Netz spricht die iPhone-Stimme.' : 'Wird beim ersten Sprechen geprüft.'}</span></span><input type="checkbox" id="setAi" ${localStorage.getItem('skinavi.ai') === '0' ? '' : 'checked'} class="sw-in"></label>
       <div class="setl col"><span>Stimme</span>
@@ -630,6 +632,7 @@ function showSettings() {
   $('setRec').onchange = e => { if (e.target.checked && !REC.asked) { showJoin(); return; } REC.set(e.target.checked); toast(e.target.checked ? 'Aufzeichnung läuft. App offen lassen.' : 'Aufzeichnung pausiert'); if (e.target.checked) startGps(); };
   $('setShare').onchange = e => { REC.setConsent(e.target.checked); toast(e.target.checked ? 'Danke! Fahrten werden anonym gesendet.' : 'Es wird nichts mehr gesendet.'); };
   $('setFb').onclick = () => showFeedback();
+  $('setAbout').onclick = () => showAbout();
   $('setForget').onclick = async () => {
     if (!confirm('Alle von diesem Handy gesendeten Fahrten und Feedbacks auf dem Server löschen?')) return;
     try { const r = await REC.forget(); REC.setConsent(false); toast(`Gelöscht: ${r.rides} Fahrt-Teile, ${r.feedback} Feedbacks.`); showSettings(); } catch (e) { toast('Löschen gerade nicht möglich (offline?)'); }
@@ -645,6 +648,36 @@ $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
 window.SKINAVI_VER = 'v64';
+// Kontakt für „Über / Kontakt“. Leer = Seite verweist nur auf den Feedback-Knopf. Keine Telefonnummer (Link ist öffentlich).
+const CONTACT = { name: '', email: '' };
+const BETA_KEY = 'skinavi.beta1';
+// Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
+function showBeta(then) {
+  sheet(`<h2>Willkommen bei A2B Ski</h2>
+    <div class="beta">
+      <div class="betabox"><b>Testversion.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
+      <ul><li>Lifte und Pisten können zu sein, obwohl die App sie anbietet.</li><li>Fehler oder Ideen? Bitte über „Feedback“ melden, gern mit Screenshot.</li></ul>
+      <button class="btn primary wide" id="betaOk">Verstanden</button>
+    </div>`);
+  $('betaOk').onclick = () => { localStorage.setItem(BETA_KEY, '1'); hideSheet(); if (then) setTimeout(then, 300); };
+}
+function firstRunNext() { if (!localStorage.getItem(BETA_KEY)) showBeta(() => { if (!REC.asked) showJoin(); }); else if (!REC.asked) showJoin(); }
+function showAbout() {
+  const mail = CONTACT.email ? `mailto:${CONTACT.email}?subject=${encodeURIComponent('A2B Ski ' + window.SKINAVI_VER)}` : '';
+  sheet(`<h2>Über A2B Ski</h2>
+    <div class="about">
+      <div class="betabox"><b>Testversion ${esc(window.SKINAVI_VER)}.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
+      <h3>Kontakt</h3>
+      ${CONTACT.name ? `<div class="setl">${ico('info')}<span>${esc(CONTACT.name)}<br><span class="sm muted">Entwickler von A2B Ski</span></span></div>` : ''}
+      ${mail ? `<a class="btn wide" href="${esc(mail)}">${ico('chat')} ${esc(CONTACT.email)}</a>` : ''}
+      <button class="btn primary wide" id="abFb">${ico('chat')} Feedback direkt aus der App</button>
+      <div class="sm muted">Feedback kommt direkt beim Entwickler an. Für Rückfragen trag dort deinen Namen oder Kontakt ein.</div>
+      <h3>Daten</h3>
+      <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg oder den Liftgesellschaften.</div>
+      <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
+    </div>`);
+  $('abFb').onclick = () => showFeedback();
+}
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">
@@ -702,6 +735,7 @@ async function flushFeedback() {
 window.addEventListener('online', flushFeedback); setTimeout(flushFeedback, 5000);
 $('fbChip').innerHTML = ico('chat') + '<span>Feedback</span>';
 $('fbChip').onclick = () => showFeedback();
+$('brand').onclick = () => showAbout();
 // Sprache gut sichtbar: Flagge oben in der Suchleiste, große Knöpfe; beim allerersten Start einmal fragen
 function langButtons() {
   return `<div class="langs notranslate">${Object.entries(I18N.LANGS).map(([k, v]) => `<button data-l="${k}" class="${k === I18N.lang ? 'on' : ''}"><span class="fl">${v.flag}</span>${v.name}</button>`).join('')}</div>`;
@@ -713,7 +747,7 @@ function bindLang(after) {
   });
 }
 function updLangBtn() { const L = I18N.LANGS[I18N.lang]; $('btnLang').innerHTML = `<span class="fl">${L.flag}</span>${I18N.lang.toUpperCase()}`; }
-function showLang() { sheet(`<h2 class="notranslate">Sprache · Language · Taal</h2>${langButtons()}<div class="sm muted">Ansagen und Anzeige · voice and screen · stem en scherm</div>`); bindLang(() => { hideSheet(); if (!REC.asked) setTimeout(showJoin, 400); }); }
+function showLang() { sheet(`<h2 class="notranslate">Sprache · Language · Taal</h2>${langButtons()}<div class="sm muted">Ansagen und Anzeige · voice and screen · stem en scherm</div>`); bindLang(() => { hideSheet(); setTimeout(firstRunNext, 400); }); }
 updLangBtn();
 $('btnLang').onclick = showLang;
 // Sprechtempo ist fest (natürlich klingend); früher gespeicherte Werte zurücksetzen

@@ -50,14 +50,30 @@
     ['Zug (Lech)', 10.1050, 47.2000], ['Warth', 10.1832, 47.2575], ['Schröcken', 10.0923, 47.2581, 'schroecken'], ['Hochkrumbach', 10.1340, 47.2706],
     ['Klösterle', 10.0920, 47.1312, 'kloesterle'], ['Langen am Arlberg', 10.1210, 47.1318]
   ];
+  // Tippfehler-tolerant: doppelte Buchstaben, ie/i, ph/f, ck/k, th/t, tz/z, y/i gleich behandeln; sonst 1 Fehler je Wort (ab 5 Zeichen)
+  const loose = s => s.replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/th/g, 't').replace(/tz/g, 'z').replace(/ie/g, 'i').replace(/y/g, 'i').replace(/(.)\1+/g, '$1');
+  function lev1(a, b) { // höchstens 1 Einfügen/Löschen/Ersetzen/Vertauschen?
+    if (a === b) return true; const la = a.length, lb = b.length; if (Math.abs(la - lb) > 1) return false;
+    let i = 0; while (i < la && i < lb && a[i] === b[i]) i++;
+    if (la === lb) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+    return la > lb ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+  }
+  function fuzzyWord(w, it) {
+    if (!it.l) { it.l = loose(it.n); it.lt = it.l.split(/[\s\-–,.()]+/).filter(Boolean); }
+    const lw = loose(w);
+    if (it.l.includes(lw)) return 1; // gleich bis auf Schreibweise → vor reinen Tippfehler-Treffern
+    if (lw.length < 5) return 0;
+    return it.lt.some(t => lev1(lw, t) || (t.length > lw.length && lev1(lw, t.slice(0, lw.length)))) ? 2 : 0;
+  }
   function searchLocal(index, q, max) {
     const nq = norm(q).trim();
     if (!nq) return [];
     const words = nq.split(/\s+/);
     const scored = [];
     for (const it of index) {
-      if (!words.every(w => it.n.includes(w))) continue;
-      let sc = it.n.startsWith(nq) ? 0 : (it.n.split(/[\s\-–]+/).some(t => t.startsWith(words[0])) ? 1 : 2);
+      let sc;
+      if (words.every(w => it.n.includes(w))) sc = it.n.startsWith(nq) ? 0 : (it.n.split(/[\s\-–]+/).some(t => t.startsWith(words[0])) ? 1 : 2);
+      else { const f = words.map(w => fuzzyWord(w, it)); if (f.includes(0)) continue; sc = f.includes(2) ? 3.6 : 3; }
       if (it.kind === 'lift') sc += /Bergstation/.test(it.name) ? 0.5 : -0.3;
       if (it.kind === 'place') sc -= 3; // Orte immer oben
       scored.push([sc, it.name.length, it]);

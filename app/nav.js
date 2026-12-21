@@ -306,7 +306,7 @@ const Nav = (() => {
 
     map.stop();
     dimOthers(true);
-    document.body.classList.add('navigating');
+    document.body.classList.add('navigating'); buildings3d(false);
     $('nav').classList.remove('hidden'); $('navRecenter').classList.add('hidden');
     $('navMute').textContent = muted ? '🔇' : '🔊';
     map.getSource('alts').setData({ type: 'FeatureCollection', features: [] });
@@ -666,6 +666,7 @@ const Nav = (() => {
   }
 
   function stop() {
+    buildings3d(true);
     active = false; if (simTimer) cancelAnimationFrame(simTimer); simTimer = null;
     if (wake) { wake.release().catch(() => {}); wake = null; }
     if ('speechSynthesis' in window) speechSynthesis.cancel();

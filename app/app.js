@@ -644,7 +644,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v63';
+window.SKINAVI_VER = 'v64';
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">

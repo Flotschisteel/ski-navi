@@ -94,10 +94,12 @@ const BASEMAP_STYLE = {
       paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], '#fff3d6', '#ffffff'], 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], 1.6, 0.5], 16, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], 9, 5]] } },
     { id: 'rail', type: 'line', source: 'osm', 'source-layer': 'transportation', minzoom: 12, filter: ['==', ['get', 'class'], 'rail'],
       paint: { 'line-color': '#9aa6b5', 'line-width': 1.2, 'line-dasharray': [3, 2] } },
-    // Häuser als flache Grundrisse: 3D-Klötze schweben im Gelände-3D (MapLibre setzt sie auf eine grobe Höhe, im
-    // steilen Tal z. B. Stuben dann deutlich über dem Boden – Flo 21.12.). Flach liegen sie immer richtig auf.
-    { id: 'building', type: 'fill', source: 'osm', 'source-layer': 'building', minzoom: 14,
+    // Häuser: beim Anschauen als 3D-Klötze. In Navigation/Vorschau (Kamera fährt ständig) setzt MapLibre die Klötze im
+    // steilen Tal (z. B. Stuben) auf eine falsche Höhe → sie schweben (Flo 21.12.). Dort darum flache Grundrisse (buildings3d()).
+    { id: 'building-flat', type: 'fill', source: 'osm', 'source-layer': 'building', minzoom: 14, layout: { visibility: 'none' },
       paint: { 'fill-color': '#d3dbe6', 'fill-outline-color': '#b7c2d1', 'fill-opacity': 0.95 } },
+    { id: 'building', type: 'fill-extrusion', source: 'osm', 'source-layer': 'building', minzoom: 14,
+      paint: { 'fill-extrusion-color': '#dfe5ee', 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.9 } },
     // Beschriftungen (werden nach dem Laden über die Pisten gelegt)
     { id: 'lbl-water', type: 'symbol', source: 'osm', 'source-layer': 'water_name', minzoom: 12,
       layout: { 'text-field': NAME, 'text-font': FONT.i, 'text-size': 12 }, paint: { 'text-color': '#4a7fb5', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },
@@ -114,6 +116,7 @@ const BASEMAP_STYLE = {
   sky: { 'sky-color': '#3b82d6', 'horizon-color': '#dcecff', 'fog-color': '#eef5fd', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.9, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 10, 1, 14, 0.4] }
 };
 const LABEL_LAYERS = ['lbl-water', 'lbl-peak', 'lbl-place'];
+function buildings3d(on) { if (!map.getLayer('building')) return; map.setLayoutProperty('building', 'visibility', on ? 'visible' : 'none'); map.setLayoutProperty('building-flat', 'visibility', on ? 'none' : 'visible'); }
 
 // Gipfel-Symbol (kleines Dreieck) zeichnen
 function addPeakIcon(map) {

@@ -12,7 +12,14 @@ const SkiPOI = (() => {
     sports:     { ic: '🛒', i: 'shop', t: 'Skiverleih · Skiservice · Sport', c: '#3f51b5', z: 13.5 },
     hotel:      { ic: '🏨', i: 'bed', t: 'Hotel · Gasthof', c: '#6d4c9f', z: 15 },
     parking:    { ic: '🅿️', i: 'parking', t: 'Parkplatz', c: '#2b6fe0', z: 13.5 },
-    toilets:    { ic: '🚻', i: 'wc', t: 'WC', c: '#607089', z: 14.5 }
+    toilets:    { ic: '🚻', i: 'wc', t: 'WC', c: '#607089', z: 14.5 },
+    // ab v73: alle weiteren benannten Orte (Overture Maps, s:'o') – erst bei starkem Zoom auf der Karte, aber immer suchbar
+    flat:       { ic: '🏠', i: 'bed', t: 'Pension · Ferienwohnung', c: '#8e7cc3', z: 16 },
+    health:     { ic: '⚕️', i: 'med', t: 'Arzt · Apotheke', c: '#d32f2f', z: 14.5 },
+    shop:       { ic: '🛍️', i: 'shop', t: 'Geschäft', c: '#00897b', z: 15.5 },
+    bank:       { ic: '🏦', i: 'bank', t: 'Bank · Bankomat', c: '#455a64', z: 15.5 },
+    church:     { ic: '⛪', i: 'church', t: 'Kirche', c: '#6d5d4b', z: 15 },
+    other:      { ic: '📍', i: 'pin', t: 'Ort', c: '#78909c', z: 16 }
   };
   const HUT_RE = /h[üu]tte|alm\b|alpe\b|alm$|alpe$|stub|berg|panorama|bodenalpe|sb[- ]|restaurant (galzig|gampen|rendl)|valluga|sonnenkopf|himmeleck/i;
   function catOf(o) {
@@ -48,7 +55,7 @@ const SkiPOI = (() => {
       filter: ['>=', ['zoom'], ['get', 'z']],
       layout: {
         'icon-image': ['concat', 'poi-', ['get', 'cat']], 'icon-size': ['interpolate', ['linear'], ['zoom'], 12, 0.8, 16, 1.05],
-        'icon-allow-overlap': false, 'symbol-sort-key': ['match', ['get', 'cat'], 'hut', 0, 'ski_school', 1, 'hotel', 3, 2],
+        'icon-allow-overlap': false, 'symbol-sort-key': ['match', ['get', 'cat'], 'hut', 0, 'ski_school', 1, 'hotel', 3, 'flat', 5, 'other', 6, 2],
         'text-field': ['get', 'name'],
         'text-font': FONT.b, 'text-size': ['interpolate', ['linear'], ['zoom'], 12, 11, 16, 13],
         'text-offset': [0, 1.25], 'text-anchor': 'top', 'text-optional': true, 'text-max-width': 9
@@ -99,6 +106,7 @@ const SkiPOI = (() => {
     if (o.outdoor_seating === 'yes' || o.outdoor_seating === 'balcony') rows.push(['☀️', 'Sonnenterrasse']);
     if (o.description) rows.push(['ℹ️', esc(o.description)]);
     if (o.phone) rows.push(['📞', `<a href="tel:${esc(o.phone.replace(/[^+\d]/g, ''))}">${esc(o.phone)}</a>`]);
+    if (o.s === 'o') rows.push(['ℹ️', '<span class="muted small">Daten: Overture Maps (CDLA 2.0)</span>']);
     if (o.website) rows.push(['🌐', `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>`]);
     const stars = [1, 2, 3, 4, 5].map(n => `<button class="star ${n <= r ? 'on' : ''}" data-n="${n}" aria-label="${n} Sterne">★</button>`).join('');
     const gq = encodeURIComponent(o.n + ' ' + (o['addr:city'] || 'Arlberg'));

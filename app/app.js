@@ -518,6 +518,10 @@ const CAT_WORDS = [ // [Kategorie, Icon, Titel, Online-Suchwort, Begriffe (norma
   ['ski_school', '🎿', 'Skischule', 'Skischule', 'skischule|skischulen|skilehrer|ski school|ski schools|ski instructor|ski lessons|skischool|skiles|skilessen|escuela de esqui|escuela esqui|clases de esqui|profesor de esqui'],
   ['sports', '🛒', 'Skiverleih', 'Skiverleih', 'skiverleih|verleih|skiservice|skidepot|sportgeschaft|sportshop|sport|sports|ski rental|ski hire|rental|hire|ski shop|skiverhuur|verhuur|alquiler|alquiler de esquis|tienda de esqui'],
   ['hotel', '🏨', 'Hotels', 'Hotel', 'hotel|hotels|unterkunft|unterkunfte|pension|gasthof|ubernachtung|accommodation|hostel|lodging|guesthouse|overnachten|accommodatie|alojamiento|hostal'],
+  ['health', '⚕️', 'Arzt · Apotheke', 'Apotheke', 'arzt|arzte|doktor|doctor|doctors|apotheke|apotheken|pharmacy|chemist|apotheek|huisarts|dokter|farmacia|medico|medicos|zahnarzt|dentist|tandarts|dentista|physio|physiotherapie|krankenhaus|hospital|ziekenhuis|notarzt|unfall|clinic|klinik'],
+  ['shop', '🛍️', 'Geschäfte', 'Geschäft', 'geschaft|geschafte|shop|shops|shopping|einkaufen|supermarkt|supermarket|lebensmittel|spar|billa|adeg|boutique|winkel|winkels|supermarkt|tienda|tiendas|supermercado|souvenir|drogerie|bipa'],
+  ['bank', '🏦', 'Banken', 'Bank', 'bank|banken|bankomat|geldautomat|atm|cash|geld|money|pinautomaat|geldautomaat|banco|cajero|cajero automatico'],
+  ['church', '⛪', 'Kirchen', 'Kirche', 'kirche|kirchen|kapelle|church|chapel|kerk|kapel|iglesia|capilla|messe'],
   ['parking', '🅿️', 'Parken', 'Parkplatz', 'parkplatz|parkplatze|parken|parkhaus|garage|parking|car park|parkeren|parkeerplaats|aparcamiento'],
   ['bus', '🚌', 'Bus', 'Bushaltestelle', 'bus|busse|haltestelle|bushaltestelle|skibus|ortsbus|bus stop|bus stops|bushalte|halte|parada|parada de bus|autobus'],
   ['toilets', '🚻', 'WC', '', 'wc|toilette|toiletten|klo|toilet|toilets|restroom|restrooms|bathroom|wcs|aseo|aseos|bano|banos|servicios']
@@ -701,7 +705,7 @@ function showAbout() {
       <button class="btn primary wide" id="abFb">${ico('chat')} Feedback direkt aus der App</button>
       <div class="sm muted">Dein Feedback geht direkt und nur an den Entwickler, es ist nirgends öffentlich sichtbar. Wenn du eine Antwort möchtest, schreib dort freiwillig deinen Namen oder Kontakt dazu.</div>
       <h3>Daten</h3>
-      <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg oder den Liftgesellschaften.</div>
+      <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. Weitere Orte: Overture Maps Foundation (CDLA-Permissive-2.0). A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg oder den Liftgesellschaften.</div>
       <div class="sm muted">Fußwege: routing.openstreetmap.de (FOSSGIS). Ortssuche: Nominatim. Bus: Fahrplandaten der Mobilitätsverbünde Österreich (CC BY 4.0). Event-Fotos: Wikimedia Commons, Urheber und Lizenz beim Foto.</div>
       <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
     </div>`);
@@ -809,7 +813,7 @@ $('btnLang').onclick = showLang;
 localStorage.removeItem('skinavi.rate');
 $('toSlope').onclick = goToSlope;
 // ---------- Auswahlleiste: Kategorien sofort aus den Karten-Daten (offline), sortiert nach Entfernung ----------
-const CHIP_CATS = { eat: ['hut', 'restaurant', 'fast_food', 'cafe'], cafe: ['cafe'], toilets: ['toilets'], hut: ['hut'], food: ['restaurant', 'fast_food', 'cafe'], apres: ['bar', 'pub'], ski_school: ['ski_school'], sports: ['sports'], hotel: ['hotel'], parking: ['parking'] };
+const CHIP_CATS = { eat: ['hut', 'restaurant', 'fast_food', 'cafe'], cafe: ['cafe'], toilets: ['toilets'], hut: ['hut'], food: ['restaurant', 'fast_food', 'cafe'], apres: ['bar', 'pub'], ski_school: ['ski_school'], sports: ['sports'], hotel: ['hotel', 'flat'], parking: ['parking'], health: ['health'], shop: ['shop'], bank: ['bank'], church: ['church'] };
 function setChip(el) { document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', c === el)); if (el && !el.isConnected) el.classList.add('on'); // Kategorie aus der Suche (ohne Chip)
  if (el) el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
 function poiFocus(cats) { // Karte: nur diese Kategorie zeigen, auch weiter herausgezoomt

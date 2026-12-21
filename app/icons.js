@@ -1,6 +1,9 @@
 'use strict';
 // SkiNavi Symbole: eigene Linien-Icons (24×24) statt Emojis – für Oberfläche und Kartensymbole
 const ICONS = {
+  med: 'M9.5 4h5v5.5H20v5h-5.5V20h-5v-5.5H4v-5h5.5z',
+  bank: 'M3 9.5 12 4l9 5.5M4.5 20h15M6 10.5v7M10 10.5v7M14 10.5v7M18 10.5v7',
+  church: 'M12 2.5v4M10.3 4.3h3.4M12 6.5l-4.5 4.5V21h9V11zM4 21v-6l3.5-2.5M20 21v-6l-3.5-2.5M10.5 21v-3.5a1.5 1.5 0 0 1 3 0V21',
   bed: 'M3 18V7M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5M7 11.5a1.5 1.5 0 1 0 0-.01',
   calendar: 'M4 6.5A1.5 1.5 0 0 1 5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2',
   hut: 'M3 11.5 12 4l9 7.5M5.5 9.8V20h13V9.8M10 20v-5h4v5',
@@ -42,7 +45,7 @@ const ICONS = {
 // Emoji (aus Daten/Suche) → Symbol
 const EMO = { '📅': 'calendar', '🛖': 'hut', '🍽️': 'food', '🍔': 'food', '☕': 'cafe', '🍸': 'bar', '🍺': 'beer', '🎿': 'school', '⛷️': 'ski', '🅿️': 'parking', '🚻': 'wc',
   '🚡': 'lift', '🚶': 'walk', '📍': 'pin', '⛰️': 'peak', '🏘️': 'village', '🚌': 'bus', '◎': 'locate', '🛒': 'shop', '🏨': 'bed', '🏠': 'village', 'ℹ️': 'info',
-  '💊': 'pin', '⚕️': 'pin', '🏫': 'school', '🕑': 'clock', '📞': 'phone', '🌐': 'web', '☀️': 'terrace', '🍴': 'cuisine', '📐': 'slope', '🏔️': 'mountain', '⭐': 'star' };
+  '💊': 'med', '⚕️': 'med', '🏦': 'bank', '⛪': 'church', '🛍️': 'shop', '🏫': 'school', '🕑': 'clock', '📞': 'phone', '🌐': 'web', '☀️': 'terrace', '🍴': 'cuisine', '📐': 'slope', '🏔️': 'mountain', '⭐': 'star' };
 function ico(name, cls) {
   const d = ICONS[EMO[name] || name] || ICONS.pin;
   return `<svg class="i ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;

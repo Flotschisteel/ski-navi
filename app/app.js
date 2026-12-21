@@ -644,7 +644,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v60';
+window.SKINAVI_VER = 'v61';
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">
@@ -1378,7 +1378,7 @@ function renderRoute(fit) {
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
     ${cur.bus ? busHint(cur) : liftHint(r)}
-    <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`);
+    <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`, !fit);
   // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
   // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
   const ready = ms => { const fp = alts[state.sel] && alts[state.sel].route._fp; return fp ? Promise.race([fp, new Promise(r => setTimeout(r, ms))]) : Promise.resolve(); };
@@ -1682,7 +1682,8 @@ map.on('touchstart', e => { if (e.originalEvent.touches.length !== 1) return; co
 map.on('contextmenu', e => { if (state.mode !== 'dir') showPlace(droppedPin(e.lngLat, e.point)); });
 
 // ---------- Blatt unten ----------
-function sheet(html) { syncMode(); $('sheetBody').innerHTML = html; $('sheet').classList.remove('hidden', 'mini'); $('sheetBody').scrollTop = 0; adjustFabs(); }
+// keep: gleiche Ansicht nur aktualisiert (z. B. Gehwege nachgeladen) → Größe und Scroll-Position bleiben, wie Flo sie gezogen hat
+function sheet(html, keep) { syncMode(); const b = $('sheetBody'), y = b.scrollTop; b.innerHTML = html; $('sheet').classList.remove('hidden'); if (keep) b.scrollTop = y; else { $('sheet').classList.remove('mini'); b.scrollTop = 0; } adjustFabs(); }
 function hideSheet() { syncMode(); $('sheet').classList.add('hidden'); adjustFabs(); }
 function adjustFabs() { const s = $('sheet'); $('fabs').style.bottom = (s.classList.contains('hidden') ? 24 : s.offsetHeight + 12) + 'px'; }
 new ResizeObserver(adjustFabs).observe($('sheet'));
@@ -1693,6 +1694,8 @@ new ResizeObserver(adjustFabs).observe($('sheet'));
   const setLevel = i => { sh.classList.toggle('mini', i === 0); sh.classList.toggle('expanded', i === 2); };
   const level = () => sh.classList.contains('expanded') ? 2 : sh.classList.contains('mini') ? 0 : 1;
   grip.onclick = () => setLevel(level() === 2 ? 1 : 2);
+  // eingeklappt: Tippen auf Dauer/Ankunft klappt wieder auf
+  body.addEventListener('click', e => { if (level() === 0 && e.target.closest('.summary, .subsum')) setLevel(1); });
   let st = null;
   sh.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) return;

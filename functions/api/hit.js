@@ -1,6 +1,7 @@
 // Anonyme Nutzungszählung (ohne Geräte-Kennung, ohne Cookies): die App schickt nur „App geöffnet / Route / Navigation“
 // plus Merker „erster Besuch heute/diese Woche/diesen Monat/überhaupt“. Gespeichert werden NUR Summen pro Tag in counters (use:…).
 import { json, badOrigin, db, day, ipOf, bump } from '../../server/util.js';
+const XT = ['dest', 'area', 'noroute', 'opt', 'qweb', 'q0', 'feat', 'end', 'reroute', 'err', 'gpserr'];
 const EVS = ['open', 'route', 'nav', 'sim'], LANGS = ['de', 'en', 'nl', 'es'], OSS = ['ios', 'android', 'pc'];
 const viennaDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format(new Date());
 function os(ua) { return /iPhone|iPad|iPod|Macintosh.*Mobile/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : 'pc'; }
@@ -16,10 +17,17 @@ export async function onRequestPost({ request, env }) {
   const today = viennaDay(), min = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), ua = request.headers.get('User-Agent') || '';
   const add = {}, inc = k => { add[k] = (add[k] || 0) + 1; };
   for (const h of list) {
-    if (!h || !EVS.includes(h.e)) continue;
+    if (!h || !(EVS.includes(h.e) || h.e === 'x')) continue;
     // nachgereichte Zählungen (offline auf der Piste) dürfen bis 3 Tage alt sein, sonst gilt heute
     const dd = typeof h.d === 'string' && /^\d{4}-\d\d-\d\d$/.test(h.d) && h.d >= min && h.d <= today ? h.d : today;
+    if (h.e === 'x') { // benannter Zähler, z. B. beliebtes Ziel oder Suche ohne Treffer
+      const t = XT.includes(h.t) ? h.t : null, sub = String(h.s || '').replace(/[:\u0000-\u001f]+/g, ' ').trim().slice(0, 60);
+      if (t && sub) inc(`use:x:${t}:${sub}:${dd}`);
+      continue;
+    }
     inc(`use:${h.e}:${dd}`);
+    if (h.e === 'open' && Number.isInteger(h.h) && h.h >= 0 && h.h < 24) inc(`use:hour:${String(h.h).padStart(2, '0')}:${dd}`);
+    if (h.e === 'open' && h.fd && h.r) inc(`use:ret:${dd}`);
     if (h.fd) { // erster Start an diesem Tag → zählt als 1 Nutzer, dazu Sprache/Gerät/installiert
       inc(`use:u:${dd}`);
       inc(`use:lang:${LANGS.includes(h.l) ? h.l : 'x'}:${dd}`);

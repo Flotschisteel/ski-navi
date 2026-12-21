@@ -47,7 +47,7 @@ function set3d(on) {
   liftGround();
   localStorage.setItem('skinavi.3d', on ? '1' : '0');
 }
-$('btn3d').onclick = () => set3d(!is3d);
+$('btn3d').onclick = () => { set3d(!is3d); USE.x('feat', is3d ? '3D an' : '3D aus'); };
 // MapLibre 4: nach abgebrochenen Kamerafahrten bleibt die Geländehöhe manchmal eingefroren → Kamera im Berg, Karte weiß
 map.on('moveend', () => { setTimeout(() => { if (map._elevationFreeze && !map.isMoving()) { map._elevationFreeze = false; map.triggerRepaint(); } }, 50); });
 // Höhendaten nicht erreichbar (z. B. kein Netz): automatisch auf 2D, damit die Karte sichtbar bleibt
@@ -408,7 +408,7 @@ function onGps(p) {
   if (follow || (first && wantCenter)) { wantCenter = false; centerOnMe(); }
 }
 function onGpsErr(err) {
-  REC.ev('gpserr', err.code + ' ' + (err.message || ''));
+  REC.ev('gpserr', err.code + ' ' + (err.message || '')); USE.x('gpserr', ['', 'GPS verweigert', 'GPS nicht verfügbar', 'GPS Zeitüberschreitung'][err.code] || 'GPS-Fehler');
   if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
   if (wantCenter || pendingRoute || err.code === 1) toast(GPS_ERR[err.code] || 'Standort nicht verfügbar');
   pendingSlope = false; pendingWc = false;
@@ -502,6 +502,7 @@ $('btnClear').onclick = () => { q.value = ''; $('btnClear').classList.add('hidde
 let remote = [];
 let searching = false;
 async function remoteSearch(v) {
+  USE.x('qweb', v.toLowerCase()); // in den App-Daten nicht (passend) gefunden → online gesucht
   lastQ = v; searching = true; suggestOpen = true; renderSuggest();
   try { const r = await SkiSearch.searchRemote(v); if (lastQ === v) { searching = false; remote = r; renderSuggest(); } }
   catch (e) { if (lastQ === v) searching = false; if (e.name !== 'AbortError') { remote = []; renderSuggest(); } }
@@ -566,7 +567,7 @@ function renderSuggest() {
   });
   if (searching && SkiSearch.norm(lastQ) === SkiSearch.norm(v)) html += '<li class="hdr">Suche online …</li>';
   else if (v.length >= 2 && SkiSearch.norm(lastQ) !== SkiSearch.norm(v)) html += `<li data-online="1"><span class="ic k-pin">${ico('web')}</span><span><div class="t">Online suchen: „${esc(v)}“</div><div class="s">Orte, Adressen, Hotels (OpenStreetMap)</div></span></li>`;
-  else if (v && !shown.length) html += '<li class="hdr">Nichts gefunden</li>';
+  else if (v && !shown.length) { html += '<li class="hdr">Nichts gefunden</li>'; USE.x('q0', v.toLowerCase()); }
   ul.innerHTML = html;
   ul.classList.toggle('hidden', !html);
   document.body.classList.toggle('sugg', !!html);
@@ -686,7 +687,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v73';
+window.SKINAVI_VER = 'v74';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -762,7 +763,7 @@ function showFeedback(cat) {
       body.ev = REC.recent(60);
     }
     $('fbSend').disabled = true;
-    const ok = await sendFeedback(body);
+    const ok = await sendFeedback(body); USE.x('feat', 'Feedback gesendet');
     toast(ok ? 'Danke, Feedback ist angekommen!' : 'Gespeichert, wird gesendet, sobald Netz da ist.');
     hideSheet();
   };
@@ -1124,7 +1125,7 @@ async function showAvSheet() {
     <br>Offizielle Berichte: <a href="https://lawinen.report" target="_blank" rel="noopener">Tirol (St. Anton, Rendl)</a> · <a href="https://lawinen.at" target="_blank" rel="noopener">Vorarlberg über lawinen.at (Lech, Zürs, Stuben, Warth)</a></div>`);
   document.querySelectorAll('.segb').forEach(b => b.onclick = async () => {
     const m = b.dataset.m;
-    localStorage.setItem('skinavi.ov', m || 'off');
+    localStorage.setItem('skinavi.ov', m || 'off'); USE.x('feat', 'Karte: ' + (m || 'aus'));
     document.querySelectorAll('.segb').forEach(x => x.classList.toggle('on', x === b));
     if (!m) { SkiTerrain.hideOverlay(map); legend(null); return; }
     toast(m === 'slope' ? 'Berechne Hangneigung …' : 'Berechne Gefahr pro Hang …');
@@ -1233,6 +1234,7 @@ function computeRoute() {
   if (seeds.length && seeds[0][2] > WALK_MAX_M) toast(`Du bist ${fmtLen(seeds[0][2])} vom Skigebiet entfernt. Die Anreise ist hier nur grob zu Fuß gerechnet.`);
   // Ziel zu Fuß schneller als über Lifte/Pisten (z. B. beide im Ort) → reiner Fußweg als Option
   const direct = SkiGraph.dist(a, b), walkT = direct * 1.3 / WALK_MS + climbSec(a, b);
+  const noGraph = !state.alts.length && !state.to.station; // Pisten/Lifte fanden keinen Weg → nur Fußweg möglich
   if (state.to.station) state.alts = [];  // „Zur Piste“: nur der Fußweg zur Talstation
   if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time)))) {
     state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
@@ -1240,7 +1242,8 @@ function computeRoute() {
     if (state.alts.length > 5) state.alts.length = 5;
   }
   const altsNow = state.alts;
-  USE.hit('route');
+  USE.hit('route'); USE.x('dest', state.to.name || 'Kartenpunkt'); USE.x('area', USE.area(a));
+  if (noGraph) USE.x('noroute', (state.to.name || 'Kartenpunkt') + ' (von ' + USE.area(a) + ')');
   // Busdaten + Höhenmodell sind meist schon geladen (beim Start vorgeladen): dann Bus gleich mitrechnen,
   // damit die Liste nicht nachträglich umspringt. Sonst wie bisher nachreichen.
   let busNow = null;
@@ -1504,7 +1507,7 @@ function renderRoute(fit) {
   // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
   // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
   const ready = ms => { const fp = alts[state.sel] && alts[state.sel].route._fp; return fp ? Promise.race([fp, new Promise(r => setTimeout(r, ms))]) : Promise.resolve(); };
-  const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); USE.hit(sim ? 'sim' : 'nav'); Nav.start(alts[state.sel].route, sim); };
+  const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); USE.hit(sim ? 'sim' : 'nav'); if (!sim) USE.x('opt', alts[state.sel].bus ? 'bus' : alts[state.sel].id); Nav.start(alts[state.sel].route, sim); };
   $('aGo').onclick = go(false);
   $('aSim').onclick = go(true);
   document.querySelectorAll('.btrow').forEach(b => b.onclick = () => {
@@ -1919,3 +1922,9 @@ document.addEventListener('touchend', e => { const now = Date.now(); if (now - l
 
 // Offline-Fähigkeit (App + Daten + angesehene Karte)
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+
+// Anonyme Zählung, welche Bereiche geöffnet werden (nur Summen, siehe rec.js USE)
+[['showSettings', 'Einstellungen'], ['showAbout', 'Über'], ['showFeedback', 'Feedback geöffnet'], ['showEvents', 'Events'], ['showWx', 'Wetter'], ['showAvSheet', 'Lawine'], ['showCatQuery', 'Kategorie-Suche']].forEach(([fn, label]) => {
+  const f = window[fn]; if (typeof f !== 'function') return;
+  window[fn] = function () { USE.x('feat', label); return f.apply(this, arguments); };
+});

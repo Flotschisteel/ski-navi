@@ -38,6 +38,9 @@
   .split { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; } @media (max-width: 520px) { .split { grid-template-columns: 1fr; } }
   .split .chart div.r { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 3px 0; } .split .chart div.r span:first-child { width: 96px; flex: none; }
   .split .chart div.r b { height: 10px; background: var(--blue); border-radius: 5px; display: inline-block; } .split .chart div.r em { font-style: normal; color: var(--muted); }
+  .prob { border-left: 4px solid #e0281e; }
+  .per { display: flex; gap: 6px; margin: 6px 0; } .per button { border-radius: 18px; padding: 6px 12px; font-size: 14px; } .per button.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+  .hrs { display: flex; align-items: flex-end; gap: 2px; height: 70px; } .hrs i { flex: 1; background: var(--blue); border-radius: 3px 3px 0 0; min-height: 1px; }
   #big { position: fixed; inset: 0; background: #000d; display: none; align-items: center; justify-content: center; z-index: 9; } #big img { max-width: 100%; max-height: 100%; }
 </style>
 </head>
@@ -135,14 +138,59 @@ function usage(rows) {
       <div class="bars">${days.map((d, i) => `<div title="${d}: ${users[i]} Nutzer, ${navs[i]} Navigationen">${users[i] || ''}<span style="display:flex;gap:1px;width:100%;align-items:flex-end;height:80%"><i style="height:${users[i] / mx * 100}%"></i><i class="nav" style="height:${navs[i] / mx * 100}%"></i></span></div>`).join('')}</div>
       <div class="bars lb" style="height:auto">${days.map(d => `<span>${+d.slice(8)}.</span>`).join('')}</div></div>
     <div class="split">${split('Gerät (7 Tage)', 'os', k => OSN[k] || k)}${split('Sprache (7 Tage)', 'lang', k => LANG[k] || 'andere')}${split('Installiert am Homescreen? (7 Tage)', 'inst', k => k === '1' ? '✅ installiert' : '🌐 im Browser')}${split('App-Version (7 Tage)', 'ver', k => k)}</div>
+    <div id="det"></div>`;
+}
+// ---------- Details: Probleme, Beliebtes (benannte Zähler use:x:typ:name:tag) ----------
+let USAGE = null, PER = 7;
+const OPTN = { blue: '🔵 nur blau', red: '🔴 bis rot', black: '⚫ bis schwarz', walk: '🚶 zu Fuß', bus: '🚌 Bus' };
+function details() {
+  const days = new Set([...Array(PER)].map((_, i) => vday(i)));
+  const X = {}; // typ → {name: anzahl}
+  const H = Array(24).fill(0); let ret = 0, neu = 0;
+  USAGE.forEach(r => {
+    const p = r.k.split(':'), d = p[p.length - 1];
+    if (!days.has(d)) return;
+    if (p[1] === 'x') { const t = p[2], n = p.slice(3, -1).join(':'); (X[t] = X[t] || {})[n] = (X[t][n] || 0) + r.n; }
+    else if (p[1] === 'hour') H[+p[2]] += r.n;
+    else if (p[1] === 'ret') ret += r.n;
+    else if (p[1] === 'new') neu += r.n;
+  });
+  const list = (t, title, opt = {}) => {
+    const e = Object.entries(X[t] || {}).sort((a, b) => b[1] - a[1]).slice(0, opt.max || 12), top = e.length ? e[0][1] : 1, all = Object.values(X[t] || {}).reduce((a, b) => a + b, 0);
+    return `<div class="chart ${opt.prob ? 'prob' : ''}"><div class="muted" style="margin-bottom:4px">${title}${all ? ` · ${all}×` : ''}</div>${opt.hint ? `<div class="muted" style="font-size:12px;margin-bottom:4px">${opt.hint}</div>` : ''}
+      ${e.map(([k, n]) => `<div class="r"><span style="width:auto;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc((opt.names && opt.names[k]) || k)}</span><b style="width:${Math.round(n / top * 90)}px;flex:none"></b><em style="width:34px;text-align:right">${n}</em></div>`).join('') || '<span class="muted">nichts – gut so 🎉</span>'}</div>`;
+  };
+  const end = X.end || {}, arr = end['angekommen'] || 0, ab = end['abgebrochen'] || 0, hm = Math.max(1, ...H);
+  return `<div class="per">${[[1, 'Heute'], [7, '7 Tage'], [30, '30 Tage'], [90, '90 Tage']].map(([n, t]) => `<button data-per="${n}" class="${n === PER ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <h2>⚠️ Probleme &amp; Verbesserungen</h2>
+    <div class="use">${[[arr, 'Navis angekommen'], [ab, 'Navis abgebrochen'], [arr + ab ? Math.round(arr / (arr + ab) * 100) + ' %' : '–', 'kommen ans Ziel'], [Object.values(X.reroute || {}).reduce((a, b) => a + b, 0), 'Neuberechnungen']].map(([n, l]) => `<div class="stat"><b>${n}</b><span class="muted">${l}</span></div>`).join('')}</div>
+    <div class="split">
+      ${list('q0', 'Suche ohne Treffer', { prob: 1, hint: 'Das wurde gesucht und gar nicht gefunden → Ort/Hütte nachtragen?' })}
+      ${list('qweb', 'Online nachgesucht', { prob: 1, hint: 'In der App nicht passend gefunden, darum online gesucht → fehlt evtl. in den App-Daten.' })}
+      ${list('noroute', 'Keine Route über Pisten/Lifte', { prob: 1, hint: 'Nur Fußweg möglich → Pisten-/Liftdaten prüfen.' })}
+      ${list('err', 'App-Fehler', { prob: 1, hint: 'Technische Fehlermeldungen. Gib sie mir einfach, dann behebe ich sie.' })}
+      ${list('reroute', 'Neu berechnet unterwegs', { prob: 1 })}
+      ${list('gpserr', 'GPS-Probleme', { prob: 1 })}
+    </div>
+    <h2>⭐ Beliebt</h2>
+    <div class="split">
+      ${list('dest', 'Beliebteste Ziele', { max: 15 })}
+      ${list('area', 'Gebiet (Start der Route)')}
+      ${list('opt', 'Gewählte Route beim Navi-Start', { names: OPTN })}
+      ${list('feat', 'Benutzte Funktionen', { max: 15 })}
+    </div>
+    <div class="chart"><div class="muted">Uhrzeit der App-Starts (österr. Zeit)</div><div class="hrs">${H.map((n, i) => `<i title="${i} Uhr: ${n}" style="height:${n / hm * 100}%"></i>`).join('')}</div>
+      <div class="bars lb" style="height:auto">${H.map((_, i) => `<span>${i % 3 ? '' : i}</span>`).join('')}</div></div>
+    <div class="chart"><div class="muted">Wiederkehrer</div><div style="font-size:14px">${ret} Mal kam jemand an einem weiteren Tag wieder · ${neu} neue Nutzer</div></div>
     <h2>Feedback</h2>`;
 }
+function renderDetails() { $('det').innerHTML = details(); $('det').querySelectorAll('[data-per]').forEach(b => b.onclick = () => { PER = +b.dataset.per; renderDetails(); }); }
 async function load() {
   localStorage.setItem('a2b.ak', $('k').value);
   const out = $('out'); out.innerHTML = '<p class="muted">Lade …</p>';
   try {
     const [s, fb, us] = await Promise.all([api('?what=summary'), api('?what=feedback'), api('?what=usage').catch(() => null)]);
-    FB = fb;
+    FB = fb; USAGE = us;
     document.querySelector('.login').style.display = 'none';
     out.innerHTML = (us ? usage(us) : '<div class="err">Nutzungszahlen gerade nicht verfügbar.</div>') + `<div class="stats">
         <div class="stat"><b>${FB.filter(f => !f.done).length}</b><span class="muted">offen</span></div>
@@ -153,7 +201,7 @@ async function load() {
         Fahrten: ${s.rides.n || 0} Teile, ${s.rides.pts || 0} GPS-Punkte · KI-Stimme Zeichen/Tag: ${(s.tts || []).map(x => esc(x.k.slice(8)) + ': ' + x.n).join(' · ') || '–'}</p>
         <button id="dFb">Feedback herunterladen (.json)</button><button id="dR">Fahrten herunterladen (.json)</button><button id="out1">Abmelden</button>
         <p class="muted">Die Dateien kannst du einfach in den Chat mit Claude ziehen, dann werte ich sie aus.</p></div>`;
-    render();
+    render(); if (USAGE) renderDetails();
     localStorage.setItem(SEEN, new Date().toISOString());
     $('dFb').onclick = () => dl('a2bski-feedback.json', FB);
     $('dR').onclick = async () => dl('a2bski-fahrten.json', await api('?what=rides'));

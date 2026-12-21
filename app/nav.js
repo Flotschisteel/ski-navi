@@ -490,7 +490,7 @@ const Nav = (() => {
       announced.add(key); say(`In ${roundDist(toNext)} ${instr(next).say}.`);
     }
     if (next.type === 'end' && (sim ? d >= total - 1 : toNext < 25) && !arrived) {
-      arrived = true; say('Du hast dein Ziel erreicht.');
+      arrived = true; say('Du hast dein Ziel erreicht.'); if (!sim) USE.x('end', 'angekommen');
       setTxt('navEta', 'Ziel erreicht');
     }
 
@@ -611,6 +611,7 @@ const Nav = (() => {
     return Object.assign(best, { coords: [here].concat(cs.slice(best.i)), rem: total - best.at, total });
   }
   function rerouteFromLift(L, p) {
+    if (!sim) USE.x('reroute', 'anderer Lift als geplant');
     lastReroute = performance.now(); offCount = 0;
     const goal = (state.to && state.to.coord) || G.nodes[R.edges[R.edges.length - 1].to];
     const nb = SkiGraph.nearestNode(G, goal, NEAR_NET_M) || SkiGraph.nearestAny(G, goal);
@@ -632,6 +633,7 @@ const Nav = (() => {
     start(r, false, true, p);
   }
   function reroute(p) {
+    if (!sim) USE.x('reroute', 'neu berechnet (falsch abgebogen)');
     lastReroute = performance.now();
     REC.ev('reroute', p);
     offCount = 0;
@@ -666,6 +668,7 @@ const Nav = (() => {
   }
 
   function stop() {
+    if (active && !sim && !arrived) USE.x('end', 'abgebrochen');
     buildings3d(true);
     active = false; if (simTimer) cancelAnimationFrame(simTimer); simTimer = null;
     if (wake) { wake.release().catch(() => {}); wake = null; }
@@ -699,7 +702,7 @@ const Nav = (() => {
       .map(v => ({ uri: v.voiceURI, name: v.name, lang: v.lang, q: q(v) }));
   }
   function setVoice(uri) { if (uri) localStorage.setItem('skinavi.voice', uri); else localStorage.removeItem('skinavi.voice'); voiceCache = null; }
-  function test() { const was = muted; muted = false; say('In 200 m links abbiegen auf Piste 53 (blau).'); muted = was; }
+  function test() { USE.x('feat', 'Stimme getestet'); const was = muted; muted = false; say('In 200 m links abbiegen auf Piste 53 (blau).'); muted = was; }
   function setMuted(m) { muted = !!m; localStorage.setItem('skinavi.mute', muted ? '1' : '0'); if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); }
   return { SPEEDS, get simSpeed() { return simF; }, setSimSpeed: f => { setSimSpeed(f); }, unlock, aiStatus: () => AI.ok, resetVoice: () => { voiceCache = null; AI.cache.clear(); }, _rv: () => { voiceCache = null; }, start: (r, sm) => { lastReroute = 0; liftCount = 0; start(r, sm); }, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, _pos: () => (sim ? pointAt(simD) : lastPos), voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
 })();

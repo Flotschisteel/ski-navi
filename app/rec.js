@@ -87,6 +87,8 @@ const USE = (() => {
       if (week(last || '2000-01-01') !== w) h.fw = 1, h.w = w;
       if (last.slice(0, 7) !== d.slice(0, 7)) h.fm = 1;
       if (!last) h.n = 1;
+      else if (last !== d) h.r = 1; // Wiederkehrer: schon früher mal benutzt, heute wieder da
+      h.h = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Vienna', hour: 'numeric', hourCycle: 'h23' }).format(new Date()), 10);
       localStorage.setItem(L, d);
     }
     let q; try { q = JSON.parse(localStorage.getItem(Q)) || []; } catch (x) { q = []; }
@@ -110,5 +112,24 @@ const USE = (() => {
     else if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) hit('open');
   });
   addEventListener('online', () => flush());
-  return { hit, get off() { return off(); }, set(v) { if (v) localStorage.removeItem(OFF); else { localStorage.setItem(OFF, '1'); localStorage.removeItem(Q); } } };
+  // Einzelne Zähler mit Bezeichnung, z. B. x('dest', 'Ulmer Hütte'), x('q0', 'mooserwirt'), x('feat', 'wetter').
+  // Nur Namen aus der App bzw. Suchwörter, keine Koordinaten. Gleiches pro Sitzung höchstens 3×.
+  const seen = {};
+  function x(t, s) {
+    if (off()) return;
+    s = String(s == null ? '' : s).replace(/[:\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const k = t + '|' + s; if ((seen[k] = (seen[k] || 0) + 1) > 3) return;
+    let q; try { q = JSON.parse(localStorage.getItem(Q)) || []; } catch (y) { q = []; }
+    q.push({ e: 'x', d: vd(), t, s }); localStorage.setItem(Q, JSON.stringify(q.slice(-60)));
+    clearTimeout(x.tm); x.tm = setTimeout(flush, 4000);
+  }
+  // App-Fehler (nur die Meldung, gekürzt) – max. 5 pro Sitzung
+  let errs = 0;
+  const err = m => { if (++errs <= 5) x('err', m); };
+  addEventListener('error', e => err((e.message || 'Fehler') + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
+  addEventListener('unhandledrejection', e => err('promise: ' + (e.reason && (e.reason.message || e.reason))));
+  // Gebiet grob aus einem Punkt (nächster Ort im Umkreis von 6 km), es wird nur der Ortsname gezählt
+  const AREAS = [['St. Anton', 10.264, 47.129], ['St. Christoph', 10.207, 47.131], ['Stuben', 10.159, 47.135], ['Zürs', 10.168, 47.170], ['Lech', 10.141, 47.208], ['Oberlech', 10.130, 47.215], ['Zug', 10.115, 47.222], ['Warth', 10.183, 47.256], ['Schröcken', 10.093, 47.257], ['Pettneu', 10.338, 47.146], ['Klösterle', 10.062, 47.130]];
+  function area(c) { if (!c) return 'unbekannt'; let best = null, bd = 6; for (const [n, lo, la] of AREAS) { const dk = Math.hypot((c[0] - lo) * 75.6, (c[1] - la) * 111.2); if (dk < bd) { bd = dk; best = n; } } return best || 'außerhalb'; }
+  return { hit, x, area, get off() { return off(); }, set(v) { if (v) localStorage.removeItem(OFF); else { localStorage.setItem(OFF, '1'); localStorage.removeItem(Q); } } };
 })();

@@ -647,7 +647,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v67';
+window.SKINAVI_VER = 'v68';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1432,7 +1432,7 @@ function renderRoute(fit) {
     <div class="subsum">${hard}${hard ? ' · ' : ''}${late ? `Abfahrt ${new Date(cur.bus.dep).toDateString() !== new Date().toDateString() ? 'morgen ' : ''}${hhmm(cur.bus.dep)}` : `Ankunft ca. ${arrival(r.time)}`}</div>
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
-    ${cur.bus ? busHint(cur) + busTimes(cur) : liftHint(r)}
+    ${cur.bus ? busHint(cur) + busTicket(cur) + busTimes(cur) : liftHint(r)}
     <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`, !fit);
   // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
   // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
@@ -1544,6 +1544,21 @@ function busTimes(cur) {
     const lines = [...new Set(x.bus.legs.filter(l => l.type === 'bus').map(l => l.line))].join(' + ');
     return `<button class="btrow ${x === cur ? 'sel' : ''}" data-bi="${i}"><b>${hhmm(x.bus.dep)}</b><span class="arr">→ ${arr}</span><span class="ln">${ico('bus')} ${esc(lines)}</span><span class="in">${w <= 0 ? 'jetzt' : w <= 90 ? `in ${w} min` : ''}</span></button>`;
   }).join('')}</div>`;
+}
+// Tickets je Linie (Stand Winter 2026/27, Quellen: vmobil.at/de/arlberg, lechzuers.com/de/ortsbus, skiarlberg.at Skibus)
+const FAIRTIQ_URL = /iPhone|iPad|iPod|Mac/.test(navigator.userAgent) ? 'https://apps.apple.com/at/app/fairtiq/id1094360403' : 'https://play.google.com/store/apps/details?id=com.fairtiq.android&gl=AT';
+function lineTicket(l) {
+  const n = parseInt(l, 10);
+  if (n >= 701 && n <= 711) return { free: true, txt: `Linie ${l} (blauer Ortsbus Lech Zürs): mit Skipass gratis`, url: 'https://www.lechzuers.com/de/ortsbus' };
+  if (l === 'WS') return { free: true, txt: 'Skibus Warth-Schröcken: mit Skipass gratis', url: 'https://www.skiarlberg.at/en/services/local-ski-bus' };
+  if (l === '750' || l === '760') return { free: false, txt: `Linie ${l}: Ticket nötig, im Bus kontaktlos mit Karte oder Handy (60 min gültig, Tageslimit) oder per FAIRTIQ-App`, url: 'https://www.vmobil.at/de/arlberg' };
+  return { free: false, txt: `Linie ${l}: Ticket nötig (VMOBIL), im Bus oder per FAIRTIQ-App`, url: 'https://www.vmobil.at/de/bus-bahn/tickets-und-tarife/fahrkartentypen2' };
+}
+function busTicket(cur) {
+  const lines = [...new Set(cur.bus.legs.filter(l => l.type === 'bus').map(l => l.line))], info = lines.map(lineTicket);
+  const paid = info.some(x => !x.free);
+  return `<div class="busticket">${info.map(x => `<div class="btl ${x.free ? 'free' : ''}">${x.free ? '✓' : '€'} <span>${esc(x.txt)}</span> <a href="${x.url}" target="_blank" rel="noopener">Info</a></div>`).join('')}
+    ${paid ? `<div class="btbtns"><a class="btn primary" href="${FAIRTIQ_URL}" target="_blank" rel="noopener">${ico('bus')} Ticket kaufen (FAIRTIQ)</a><a class="btn" href="https://www.vmobil.at/de/arlberg" target="_blank" rel="noopener">Preise</a></div>` : ''}</div>`;
 }
 function busHint(alt) {
   const w = Math.round((alt.bus.dep - Date.now()) / 60000);

@@ -452,3 +452,11 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .fb .fbphoto { width: 100%; margin: 0 0 8px; justify-content: center; cursor: pointer; }
 .fbprev { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
 .fbprev img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+/* Ticket-Hinweis je Buslinie + Ticket kaufen */
+.busticket { margin: 8px 0; padding: 8px 12px; border-radius: 14px; background: #faf5fc; border: 1px solid #ead7f2; font-size: 13px; }
+.busticket .btl { display: flex; gap: 6px; align-items: baseline; padding: 3px 0; color: #4a2a57; }
+.busticket .btl span { flex: 1; }
+.busticket .btl.free { color: #1e7a3c; }
+.busticket .btl a { color: var(--blue); font-weight: 600; white-space: nowrap; }
+.busticket .btbtns { display: flex; gap: 8px; margin-top: 8px; }
+.busticket .btbtns .btn { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }

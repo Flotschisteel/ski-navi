@@ -647,7 +647,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v68';
+window.SKINAVI_VER = 'v69';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -669,6 +669,7 @@ function showAbout() {
       <div class="sm muted">Dein Feedback geht direkt und nur an den Entwickler, es ist nirgends öffentlich sichtbar. Wenn du eine Antwort möchtest, schreib dort freiwillig deinen Namen oder Kontakt dazu.</div>
       <h3>Daten</h3>
       <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg oder den Liftgesellschaften.</div>
+      <div class="sm muted">Fußwege: routing.openstreetmap.de (FOSSGIS). Ortssuche: Nominatim. Bus: Fahrplandaten der Mobilitätsverbünde Österreich (CC BY 4.0). Event-Fotos: Wikimedia Commons, Urheber und Lizenz beim Foto.</div>
       <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
     </div>`);
   $('abFb').onclick = () => showFeedback();

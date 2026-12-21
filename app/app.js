@@ -522,13 +522,14 @@ function centerOnMe() {
 }
 $('btnLocate').onclick = () => {
   $('btnLocate').classList.remove('pulse');
+  startCompass();
   // Auf iOS Abfrage direkt aus dem Tippen heraus starten (sonst kommt die Freigabe-Frage nicht)
   if (!me) {
     wantCenter = true; toast('Suche Standort …');
     if (navigator.geolocation) navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 });
     startGps(); return;
   }
-  startGps(); startCompass(); // Kompass erst jetzt (Folgen-Modus), nicht schon beim ersten Standort-Tipp
+  startGps();
   if (!follow) { follow = true; $('btnLocate').classList.add('on'); centerOnMe(); }
   else { follow = false; $('btnLocate').classList.remove('on'); }
 };
@@ -738,7 +739,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v79';
+window.SKINAVI_VER = 'v78';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -759,7 +760,7 @@ function showWelcome() {
       <div class="sm wjoin">Hilf mit: Deine Fahrten zeigen uns anonym, wo die Navigation danebenliegt. So werden die Routen für alle besser. Jederzeit abschaltbar. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
       <button class="btn primary wide" id="wGo">Mitmachen und los</button>
       <button class="btn wide wno" id="wNo">Nein danke, nur starten</button>
-      <div class="sm muted">Danach fragt das Handy einmal nach dem Standort: bitte „Erlauben“.</div>
+      <div class="sm muted">Danach fragt das Handy einmal nach Standort und Kompass: bitte „Erlauben“.</div>
     </div>`);
   $('sheet').classList.add('expanded'); // ganz offen: Knöpfe ohne Scrollen sichtbar
   bindLang(() => showWelcome()); // Sprache wechseln: Blatt bleibt offen, gleich übersetzt
@@ -769,7 +770,7 @@ function showWelcome() {
     REC.setConsent(rec); if (rec) { REC.set(true); toast('Danke fürs Mitmachen!'); }
     hideSheet(); $('btnLocate').classList.remove('pulse');
     // alles aus diesem einen Tipp heraus anfragen (iOS fragt nur nach einem Tippen)
-    try { Nav.unlock(); } catch (e) {} // nur EINE Systemfrage (Standort); Kompass erst beim Navigieren bzw. 2. Tipp auf ◎, bis dahin Richtung aus GPS-Bewegung
+    startCompass(); try { Nav.unlock(); } catch (e) {}
     if (navigator.geolocation) { wantCenter = !me; navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); }
   };
   $('wGo').onclick = go(true); $('wNo').onclick = go(false);
@@ -1588,7 +1589,7 @@ function renderRoute(fit) {
   // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
   // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
   const ready = ms => { const fp = alts[state.sel] && alts[state.sel].route._fp; return fp ? Promise.race([fp, new Promise(r => setTimeout(r, ms))]) : Promise.resolve(); };
-  const go = sim => async () => { Nav.unlock(); if (!sim) startCompass(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); USE.hit(sim ? 'sim' : 'nav'); if (!sim) USE.x('opt', alts[state.sel].bus ? 'bus' : alts[state.sel].id); Nav.start(alts[state.sel].route, sim); };
+  const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); USE.hit(sim ? 'sim' : 'nav'); if (!sim) USE.x('opt', alts[state.sel].bus ? 'bus' : alts[state.sel].id); Nav.start(alts[state.sel].route, sim); };
   if ($('frTog')) $('frTog').onclick = () => { const on = !FREERIDE(); localStorage.setItem('skinavi.freeride', on ? '1' : '0'); USE.x && USE.x('fn', on ? 'freeride an' : 'freeride aus'); computeRoute(); if (on) toast('Skirouten: markiert und gesichert, aber nicht präpariert. Nur bei guter Sicht und mit Können.'); };
   $('aGo').onclick = go(false);
   $('aSim').onclick = go(true);

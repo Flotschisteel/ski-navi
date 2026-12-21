@@ -43,8 +43,8 @@
 </head>
 <body>
 <h1>A2B Ski · Feedback &amp; Nutzung</h1>
-<p class="muted">Nur für dich. Zum Öffnen brauchst du deinen Admin-Schlüssel (ADMIN_KEY aus Cloudflare). Er bleibt nur auf diesem Gerät gespeichert.</p>
-<div class="login"><input id="k" type="password" placeholder="Admin-Schlüssel" autocomplete="current-password"><button id="go" class="pri">Öffnen</button></div>
+<p class="muted">Nur für dich. Zum Öffnen brauchst du dein Admin-Passwort. Es bleibt nur auf diesem Gerät gespeichert.</p>
+<div class="login"><input id="k" type="password" placeholder="Admin-Passwort" autocomplete="current-password"><button id="go" class="pri">Öffnen</button></div>
 <div id="out"></div>
 <div id="big"><img alt=""></div>
 <script>
@@ -57,7 +57,7 @@ let FB = [], filter = 'open', seenBefore = localStorage.getItem(SEEN) || '';
 $('k').value = localStorage.getItem('a2b.ak') || sessionStorage.getItem('ak') || '';
 async function api(q, opt) {
   const r = await fetch('/api/admin' + q, Object.assign({ headers: { 'X-Admin-Key': $('k').value, 'Content-Type': 'application/json' } }, opt || {}));
-  if (!r.ok) { const e = (await r.json().catch(() => ({}))).error || r.status; throw new Error(e === 'forbidden' ? 'Schlüssel falsch' : e); }
+  if (!r.ok) { const e = (await r.json().catch(() => ({}))).error || r.status; throw new Error(e === 'forbidden' ? 'Passwort falsch' : e); }
   return r.json();
 }
 function device(ua) {
@@ -158,11 +158,33 @@ async function load() {
     $('dFb').onclick = () => dl('a2bski-feedback.json', FB);
     $('dR').onclick = async () => dl('a2bski-fahrten.json', await api('?what=rides'));
     $('out1').onclick = () => { localStorage.removeItem('a2b.ak'); location.reload(); };
-  } catch (e) { out.innerHTML = `<div class="err">Fehler: ${esc(e.message)}</div>`; }
+  } catch (e) {
+    if (e.message === 'setup') return setupForm();
+    if (!$('k').value) { out.innerHTML = ''; return; }
+    out.innerHTML = `<div class="err">Fehler: ${esc(e.message)}</div>`;
+  }
+}
+// Erstes Öffnen: noch kein Passwort → hier direkt festlegen
+function setupForm() {
+  document.querySelector('.login').style.display = 'none';
+  $('out').innerHTML = `<div class="stat" style="padding:16px"><b style="font-size:18px">Passwort festlegen</b>
+    <p class="muted">Einmalig: Wähle ein Passwort (mind. 8 Zeichen) für diese Seite. Damit öffnest du sie in Zukunft.</p>
+    <div class="login" style="flex-direction:column"><input id="p1" type="password" placeholder="Neues Passwort" autocomplete="new-password">
+    <input id="p2" type="password" placeholder="Passwort wiederholen" autocomplete="new-password"><button id="pOk" class="pri">Speichern</button></div><div id="pMsg"></div></div>`;
+  $('p1').focus();
+  $('pOk').onclick = async () => {
+    const a = $('p1').value, b = $('p2').value;
+    if (a.length < 8) return $('pMsg').innerHTML = '<div class="err">Mindestens 8 Zeichen.</div>';
+    if (a !== b) return $('pMsg').innerHTML = '<div class="err">Die beiden Passwörter sind nicht gleich.</div>';
+    const r = await fetch('/api/admin', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ setup: a }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return $('pMsg').innerHTML = `<div class="err">${esc(j.error || r.status)}</div>`;
+    $('k').value = a; load();
+  };
 }
 $('go').onclick = load;
 $('k').onkeydown = e => { if (e.key === 'Enter') load(); };
-if ($('k').value) load();
+load();
 </script>
 </body>
 </html>

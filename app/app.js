@@ -121,7 +121,7 @@ onMapReady(async () => {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 13, 3.2, 16, 6.5], 'line-opacity': 0.95 } });
   map.addLayer({ id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
-    paint: { 'line-color': '#111', 'line-width': 1, 'line-dasharray': [2, 2] } });
+    paint: { 'line-color': '#111', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 1.6, 16, 3], 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'lifts-case', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
     paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 4.5, 16, 7], 'line-opacity': 0.8 } });
   map.addLayer({ id: 'lifts', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
@@ -393,6 +393,7 @@ const GPS_ERR = {
   3: 'Standort braucht zu lange. Nochmal auf ◎ tippen.'
 };
 // Pisten-Raster für snapMe: Zelle ≈ 150 m → Liste [Segment, Punkt-Index]
+const FREERIDE = () => localStorage.getItem('skinavi.freeride') === '1'; // „Ich will Skirouten fahren“
 let snapGrid = null;
 function snapMe(c, acc) {
   if (!G || !G.segs || (acc && acc > 35)) return c;
@@ -432,17 +433,27 @@ function onGps(p) {
 let gpsErrInfo = '';
 function showGpsHelp() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const steps = ios ? [
+  const settings = ios ? [
     'Einstellungen › Datenschutz & Sicherheit › Ortungsdienste: an.',
     'Dort ganz unten „Safari-Websites“: „Beim Verwenden der App“ und „Genauer Standort“ an.',
-    'Einstellungen › Apps › Safari › Standort: „Fragen“ oder „Erlauben“.',
-    home ? 'Hilft das nicht: Das A2B-Symbol hat eine eigene Erlaubnis, die hängen bleibt. Symbol vom Home-Bildschirm löschen, in Safari a2bski.pages.dev öffnen, Teilen › „Zum Home-Bildschirm“, neu öffnen, ◎ tippen und „Erlauben“.' : 'In Safari links in der Adressleiste auf „aA“ › Website-Einstellungen › Standort: „Erlauben“. Dann Seite neu laden.'
+    'Einstellungen › Apps › Safari › Standort: „Fragen“ oder „Erlauben“.'
   ] : ['In den Browser-Einstellungen für diese Seite den Standort erlauben.', 'Seite neu laden und auf ◎ tippen.'];
+  // iOS 26: Home-Bildschirm-App bekommt oft keinen Standort, obwohl Safari darf → Symbol so anlegen, dass es in Safari öffnet
+  const fix = ios && home ? [
+    'A2B-Symbol auf dem Home-Bildschirm gedrückt halten › „App entfernen“ › „Vom Home-Bildschirm entfernen“.',
+    'Safari öffnen, a2bski.pages.dev aufrufen (Link unten kopieren) › Teilen-Knopf › „Zum Home-Bildschirm“.',
+    'Den Schalter „Als Web-App öffnen“ AUSschalten › „Hinzufügen“. Fertig, der Standort geht dann.'
+  ] : null;
   sheet(`<h2>${ico('locate')} Standort ist gesperrt</h2>
-    <div class="sm muted">Das Handy gibt A2B Ski gerade keinen Standort. So schaltest du ihn frei:</div>
-    <ol class="gpshelp">${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
-    <button class="btn primary wide" id="gpsRetry">Nochmal versuchen</button>
+    ${fix ? `<div class="sm muted">Das iPhone gibt der Home-Bildschirm-App keinen Standort, auch wenn Safari ihn darf. Das ist ein iOS-Fehler. So geht es in 1 Minute:</div>
+      <ol class="gpshelp">${fix.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+      <button class="btn primary wide" id="gpsCopy">Link kopieren</button>
+      <details class="gpsmore"><summary>Einstellungen prüfen</summary><ol class="gpshelp">${settings.map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>`
+    : `<div class="sm muted">Das Handy gibt A2B Ski gerade keinen Standort. So schaltest du ihn frei:</div>
+      <ol class="gpshelp">${settings.concat(ios ? ['In Safari links in der Adressleiste auf „aA“ › Website-Einstellungen › Standort: „Erlauben“. Dann Seite neu laden.'] : []).map(t => `<li>${esc(t)}</li>`).join('')}</ol>`}
+    <button class="btn wide" id="gpsRetry">Nochmal versuchen</button>
     <div class="sm muted notranslate">Info: ${esc(gpsErrInfo)} · ${home ? 'Home-Bildschirm' : 'Browser'} · ${esc((navigator.userAgent.match(/OS (\d+[_\d]*)/) || ['', '?'])[1].replace(/_/g, '.'))} · ${esc(window.SKINAVI_VER)}</div>`);
+  if ($('gpsCopy')) $('gpsCopy').onclick = async () => { try { await navigator.clipboard.writeText('https://a2bski.pages.dev'); toast('Link kopiert. In Safari einfügen.'); } catch (e) { toast('a2bski.pages.dev in Safari eingeben'); } };
   $('gpsRetry').onclick = () => { hideSheet(); wantCenter = true; if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); };
 }
 function onGpsErr(err) {
@@ -565,6 +576,7 @@ const CAT_WORDS = [ // [Kategorie, Icon, Titel, Online-Suchwort, Begriffe (norma
   ['church', '⛪', 'Kirchen', 'Kirche', 'kirche|kirchen|kapelle|church|chapel|kerk|kapel|iglesia|capilla|messe'],
   ['parking', '🅿️', 'Parken', 'Parkplatz', 'parkplatz|parkplatze|parken|parkhaus|garage|parking|car park|parkeren|parkeerplaats|aparcamiento'],
   ['bus', '🚌', 'Bus', 'Bushaltestelle', 'bus|busse|haltestelle|bushaltestelle|skibus|ortsbus|bus stop|bus stops|bushalte|halte|parada|parada de bus|autobus'],
+  ['skiroute', '⛷️', 'Skirouten', '', 'skiroute|skirouten|ski route|ski routes|skiroutes|freeride|freeriden|freeride routen|routen fahren|skirouten fahren|ich will routen fahren|ich will skirouten fahren|off piste|offpiste|tiefschnee|powder|ruta de esqui|rutas de esqui|fuera pista|freeride routes'],
   ['toilets', '🚻', 'WC', '', 'wc|toilette|toiletten|klo|toilet|toilets|restroom|restrooms|bathroom|wcs|aseo|aseos|bano|banos|servicios']
 ];
 const CAT_FILL = /\b(in (der|meiner) nahe|in der umgebung|in de buurt|in der nahe|near (me|here|by)|cerca de (mi|aqui)|mas cercan[oa]s?|nahe|nachste[nrs]?|naheste[nrs]?|umgebung|hier|nearby|nearest|near|close by|closest|around me|dichtbij|dichtstbijzijnde|cerca|aqui|el|la|los|las|die|der|das|den|ein|eine|einen|the|a|an|de|het|een|un|una)\b/g;
@@ -727,7 +739,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v77';
+window.SKINAVI_VER = 'v78';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -912,7 +924,11 @@ async function showCategory(ch, tries = 0) {
   setMarker('goal', null); setMarker('start', null); clearRoute();
   const ref = me && meInArea() ? me : map.getCenter().toArray(), fromMe = ref === me;
   let items = [];
-  if (cat === 'bus') {
+  if (cat === 'skiroute') { // Skirouten (gelb-schwarz): Liste nach Entfernung, Routenplanung bevorzugt sie ab jetzt
+    localStorage.setItem('skinavi.freeride', '1');
+    const seen = new Set();
+    items = INDEX.filter(it => it.kind === 'piste' && it.diff === 4 && !seen.has(it.name) && seen.add(it.name)).map(it => ({ ...it, d: SkiGraph.dist(ref, it.coord) }));
+  } else if (cat === 'bus') {
     try { await BUS.load(); busLayer(); } catch (e) { toast('Busdaten nicht erreichbar'); }
     if (BUS.ready()) items = BUS.stopsGeo().features.map(f => ({ ...busPlace(f.properties.i), d: SkiGraph.dist(ref, f.geometry.coordinates) }));
   } else {
@@ -928,7 +944,7 @@ async function showCategory(ch, tries = 0) {
     sheet(`<h2>${ico(ch.dataset.ic || 'pin')} ${esc(label)}</h2>
       <div class="sm muted lsub">${fromMe ? 'Nach Entfernung von deinem Standort' : 'Nach Entfernung von der Kartenmitte'} · ${all.length} Treffer</div>
       <ul class="clist">${all.map((it, k) => `<li data-k="${k}"><span class="ic k-${EMO[it.icon] || 'pin'}">${ico(it.icon)}</span><span class="cl"><div class="t">${esc(it.name)}</div><div class="s">${esc(it.sub || '')}${it.open === true ? ' · <b class="opn">geöffnet</b>' : it.open === false ? ' · <span class="cls">geschlossen</span>' : ''}</div></span><span class="cd">${it.d != null ? fmtDist(it.d) : ''}</span></li>`).join('')}</ul>
-      ${all.length ? '' : '<div class="sm">Hier in der Nähe nichts gefunden.</div>'}`);
+      ${all.length ? '' : '<div class="sm">Hier in der Nähe nichts gefunden.</div>'}${cat === 'skiroute' ? `<div class="sm frnote">⚠ Skirouten sind markiert und gesichert, aber nicht präpariert. Nur bei guter Sicht und mit Können. Deine Routen führen ab jetzt bevorzugt über Skirouten (im Routenblatt abschaltbar).</div>` : ''}`);
     document.querySelectorAll('.clist li').forEach(li => li.onclick = () => { setChip(null); poiFocus(null); showPlace(all[+li.dataset.k]); });
     // Karte so zoomen, dass die nächsten Treffer sichtbar sind
     const near = all.slice(0, 6).map(x => x.coord);
@@ -936,7 +952,7 @@ async function showCategory(ch, tries = 0) {
   };
   draw();
   // Ergänzend online (OpenStreetMap-Suche): Treffer, die in den Karten-Daten fehlen
-  if (cat !== 'bus' && ch.dataset.q) try {
+  if (cat !== 'bus' && cat !== 'skiroute' && ch.dataset.q) try {
     const r = await SkiSearch.searchRemote(ch.dataset.q);
     const extra = r.filter(x => !items.some(it => SkiGraph.dist(it.coord, x.coord) < 120) && (cat !== 'hut' || G.near(x.coord, 400).length)) // Hütten nur im Skigebiet
       .map(x => ({ ...x, d: SkiGraph.dist(ref, x.coord) })).sort((a, b) => a.d - b.d);
@@ -1292,8 +1308,8 @@ function computeRoute() {
   if (!seeds.length) seeds = SkiGraph.farSeeds(G, a, 6);
   const nb = SkiGraph.nearestNode(G, b, NEAR_NET_M) || SkiGraph.nearestAny(G, b);
   const toSeeds = s => s.map(x => [x[0], x[1]]);
-  state.alts = nb && seeds.length ? SkiGraph.alternatives(G, toSeeds(seeds), nb[0]) : [];
-  if (!state.alts.length && nb) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0]); }
+  state.alts = nb && seeds.length ? SkiGraph.alternatives(G, toSeeds(seeds), nb[0], { freeride: FREERIDE() }) : [];
+  if (!state.alts.length && nb) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0], { freeride: FREERIDE() }); }
   state.alts.forEach(x => addWalkLegs(x.route, a, b, x.route.start, nb[0]));
   if (seeds.length && seeds[0][2] > WALK_MAX_M) toast(`Du bist ${fmtLen(seeds[0][2])} vom Skigebiet entfernt. Die Anreise ist hier nur grob zu Fuß gerechnet.`);
   // Ziel zu Fuß schneller als über Lifte/Pisten (z. B. beide im Ort) → reiner Fußweg als Option
@@ -1324,7 +1340,8 @@ function computeRoute() {
   // echte Gehwege holen: zuerst für die vorgewählte Route (die will man meist gleich in der Vorschau sehen)
   state.footP = null;
   const pref = localStorage.getItem('skinavi.opt') || 'black';
-  let i = state.alts.findIndex(x => x.id === pref);
+  let i = FREERIDE() ? state.alts.findIndex(x => x.freeride) : -1;
+  if (i < 0) i = state.alts.findIndex(x => x.id === pref);
   if (i < 0) i = state.alts.findIndex(x => x.fastest);
   state.sel = i >= 0 ? i : 0;
   REC.ev('route', { a: a.map(x => +x.toFixed(5)), b: b.map(x => +x.toFixed(5)), to: state.to && state.to.name, alts: state.alts.map(x => [x.id, Math.round(x.route.time), x.route.steps.map(s => s.label).join(' > ')]) });
@@ -1566,12 +1583,14 @@ function renderRoute(fit) {
     <div class="subsum">${hard}${hard ? ' · ' : ''}${late ? `Abfahrt ${new Date(cur.bus.dep).toDateString() !== new Date().toDateString() ? 'morgen ' : ''}${hhmm(cur.bus.dep)}` : `Ankunft ca. ${arrival(r.time)}`}</div>
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
+    ${cur.bus || cur.id === 'walk' ? '' : `<button class="frtog ${FREERIDE() ? 'on' : ''}" id="frTog"><span class="sw d4"></span><span>Ich will Skirouten fahren<br><small>Nur für Könner</small></span> <b>${FREERIDE() ? 'An' : 'Aus'}</b></button>`}
     ${cur.bus ? busHint(cur) + busTicket(cur) + busTimes(cur) : liftHint(r)}
     <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`, !fit);
   // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
   // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
   const ready = ms => { const fp = alts[state.sel] && alts[state.sel].route._fp; return fp ? Promise.race([fp, new Promise(r => setTimeout(r, ms))]) : Promise.resolve(); };
   const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); USE.hit(sim ? 'sim' : 'nav'); if (!sim) USE.x('opt', alts[state.sel].bus ? 'bus' : alts[state.sel].id); Nav.start(alts[state.sel].route, sim); };
+  if ($('frTog')) $('frTog').onclick = () => { const on = !FREERIDE(); localStorage.setItem('skinavi.freeride', on ? '1' : '0'); USE.x && USE.x('fn', on ? 'freeride an' : 'freeride aus'); computeRoute(); if (on) toast('Skirouten: markiert und gesichert, aber nicht präpariert. Nur bei guter Sicht und mit Können.'); };
   $('aGo').onclick = go(false);
   $('aSim').onclick = go(true);
   document.querySelectorAll('.btrow').forEach(b => b.onclick = () => {

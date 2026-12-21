@@ -478,3 +478,10 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .welcome .fbchk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 8px 0 12px; }
 .welcome .wjoin { margin: 8px 0 10px; line-height: 1.4; color: #3c4043; }
 .welcome .wno { margin-top: 6px; background: none; border: none; color: #5f6368; font-size: 14px; box-shadow: none; }
+.frtog { display: flex; align-items: center; gap: 8px; width: 100%; margin: 4px 0 8px; padding: 10px 12px; border: 1.5px dashed #c9a400; border-radius: 12px; background: #fffbea; font: 600 14px system-ui, sans-serif; color: #5c4a00; text-align: left; }
+.frtog b { margin-left: auto; color: #8a7300; }
+.frtog.on { background: #ffe94d; border-style: solid; color: #222; }
+.frtog.on b { color: #222; }
+.frnote { margin-top: 10px; color: #8a5a00; line-height: 1.4; }
+.frtog small { font-weight: 500; color: #8a5a00; }
+.gpsmore { margin: 10px 0; } .gpsmore summary { color: #1a73e8; font-weight: 600; }

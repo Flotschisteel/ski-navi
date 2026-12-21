@@ -271,7 +271,7 @@
   // Dijkstra mit Binär-Heap. maxDiff: höchste erlaubte Schwierigkeit.
   // opts.liftPenalty: Zusatzkosten (s) pro Liftfahrt, z. B. für „wenig Lifte“
   function route(g, from, to, maxDiff, opts) {
-    const liftPenalty = (opts && opts.liftPenalty) || 0, segPen = opts && opts.segPen, segPenF = opts && opts.segPenF;
+    const liftPenalty = (opts && opts.liftPenalty) || 0, segPen = opts && opts.segPen, segPenF = opts && opts.segPenF, pref4 = (opts && opts.prefer4) || 1;
     const n = g.nodes.length;
     const distA = new Float64Array(n).fill(Infinity);
     const prev = new Int32Array(n).fill(-1);
@@ -293,7 +293,7 @@
         const e = out[ei];
         if (e.kind === 'piste' && e.diff != null && e.diff > maxDiff) continue;
         const sp = segPen && e.seg != null && segPen.has(e.seg) ? segPenF : 1; // „andere Strecke“: schon benutzte Pisten/Lifte teurer
-        const nd = d + e.cost * sp + (liftPenalty && e.kind === 'lift' ? liftPenalty : 0);
+        const nd = d + e.cost * sp * (pref4 !== 1 && e.diff === 4 && e.kind === 'piste' ? pref4 : 1) + (liftPenalty && e.kind === 'lift' ? liftPenalty : 0);
         if (nd < distA[e.to]) { distA[e.to] = nd; prev[e.to] = v; prevE[e.to] = e; push(nd + h(e.to), e.to); }
       }
     }
@@ -450,8 +450,9 @@
     { id: 'all', label: 'Mit Skirouten', maxDiff: 4 },
     { id: 'fewlifts', label: 'Wenig Lifte', maxDiff: 3, liftPenalty: 600 }
   ];
-  function alternatives(g, from, to) {
-    const out = [];
+  // aopts.freeride: „Ich will Skirouten fahren“ → zusätzliche Variante, die Skirouten bevorzugt (Kosten ×0,4) und immer angezeigt wird
+  function alternatives(g, from, to, aopts) {
+    const out = [], fr = aopts && aopts.freeride;
     const meta = (r, o, id, label) => ({ id, key: r.path.join(','), labels: [label], maxDiff: o.maxDiff, hardest: Math.max(-1, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff)), lifts: r.steps.filter(s => s.kind === 'lift').length, route: r });
     for (const o of OPTIONS) {
       const r = route(g, from, to, o.maxDiff, o);
@@ -460,6 +461,7 @@
       if (same) { same.labels.push(o.label); continue; }
       out.push(m);
     }
+    if (fr) { const r = route(g, from, to, 4, { prefer4: 0.4 }); if (r && r.edges.some(e => e.diff === 4 && e.kind === 'piste')) { const m = meta(r, { maxDiff: 4 }, 'freeride', 'Skirouten'); m.freeride = true; const same = out.find(x => x.key === m.key); if (same) { same.freeride = true; } else out.push(m); } }
     // Wie bei Google: echte Alternativstrecken (andere Pisten/Lifte), nicht nur andere Schwierigkeit
     const base = out.find(x => x.id === 'black') || out[0];
     if (base) {
@@ -484,16 +486,19 @@
       const tmin = Math.min(...gr.map(x => x.route.time));
       const pick = gr.filter(x => x.route.time <= tmin * 1.1 + 60).sort((a, b) => a.hardest - b.hardest || a.route.time - b.route.time)[0];
       const DL = ['Leicht', 'Nur blau', 'Bis rot', 'Mit schwarz', 'Mit Skirouten'];
-      pick.labels = [DL[Math.max(0, pick.hardest)] || 'Zu Fuß'].concat(gr.some(x => /^other/.test(x.id)) && gr.every(x => /^other/.test(x.id)) ? ['Andere Strecke'] : []);
+      if (gr.some(x => x.freeride)) pick.freeride = true;
+      pick.labels = [pick.freeride ? 'Skirouten · nur für Könner' : DL[Math.max(0, pick.hardest)] || 'Zu Fuß'].concat(gr.some(x => /^other/.test(x.id)) && gr.every(x => /^other/.test(x.id)) ? ['Andere Strecke'] : []);
       pick.maxDiff = Math.min(...gr.filter(x => x === pick || x.route.time <= pick.route.time).map(x => x.maxDiff).concat(pick.maxDiff));
       res.push(pick);
     }
     // Skirouten-Variante nur, wenn sie spürbar schneller ist
     const nosk = res.filter(x => x.hardest < 4), bestNo = nosk.length ? Math.min(...nosk.map(x => x.route.time)) : Infinity;
-    const fin = res.filter(x => x.hardest < 4 || x.route.time < bestNo * 0.9 - 60);
+    const fin = res.filter(x => x.hardest < 4 || x.freeride || x.route.time < bestNo * 0.9 - 60);
     // Schnellste (ohne Skirouten) markieren
     let fast = null; fin.forEach(x => { if (x.hardest < 4 && (!fast || x.route.time < fast.route.time)) fast = x; }); if (fast) fast.fastest = true;
-    return fin.sort((a, b) => a.route.time - b.route.time).slice(0, 5); // bis zu 5 Vorschläge, schnellste zuerst
+    fin.sort((a, b) => a.route.time - b.route.time);
+    if (fr) { const k = fin.findIndex(x => x.freeride); if (k > 4) fin.splice(4, 0, fin.splice(k, 1)[0]); } // Skirouten-Variante nie abschneiden
+    return fin.slice(0, 5); // bis zu 5 Vorschläge, schnellste zuerst
   }
 
   const api = { costsFrom, costsTo, pisteTitle, pisteSub, extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };

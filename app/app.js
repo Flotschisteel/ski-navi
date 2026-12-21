@@ -494,20 +494,47 @@ q.addEventListener('input', () => {
   renderSuggest();
   clearTimeout(searchTimer);
   const v = q.value.trim();
-  if (v.length >= 3) searchTimer = setTimeout(() => remoteSearch(v), 900);
+  // Online-Suche (Nominatim) nur auf Wunsch: Taste „Suchen“ oder Zeile „Online suchen“ – deren Regeln verbieten Vorschläge beim Tippen
 });
-q.addEventListener('keydown', e => { if (e.key === 'Enter' && q.value.trim().length >= 2) { clearTimeout(searchTimer); remoteSearch(q.value.trim()); } if (e.key === 'Enter') { const first = $('suggest').querySelector('li[data-i]'); if (first) first.click(); } if (e.key === 'Escape') goBack(); });
+q.addEventListener('keydown', e => { if (e.key === 'Enter' && state.mode !== 'pick') { const c = catFromQuery(q.value); if (c) { e.preventDefault(); clearTimeout(searchTimer); showCatQuery(c); return; } } if (e.key === 'Enter' && q.value.trim().length >= 2) { clearTimeout(searchTimer); remoteSearch(q.value.trim()); } if (e.key === 'Enter') { const first = $('suggest').querySelector('li[data-i]'); if (first) first.click(); } if (e.key === 'Escape') goBack(); });
 $('btnClear').onclick = () => { q.value = ''; $('btnClear').classList.add('hidden'); renderSuggest(); q.focus(); };
 
 let remote = [];
+let searching = false;
 async function remoteSearch(v) {
-  lastQ = v;
-  try { const r = await SkiSearch.searchRemote(v); if (lastQ === v) { remote = r; renderSuggest(); } }
-  catch (e) { if (e.name !== 'AbortError') { remote = []; renderSuggest(); } }
+  lastQ = v; searching = true; suggestOpen = true; renderSuggest();
+  try { const r = await SkiSearch.searchRemote(v); if (lastQ === v) { searching = false; remote = r; renderSuggest(); } }
+  catch (e) { if (lastQ === v) searching = false; if (e.name !== 'AbortError') { remote = []; renderSuggest(); } }
 }
 
 let shown = [], suggestOpen = false;
 function syncMode() { document.body.className = document.body.className.replace(/\bmode-\w+/g, '').trim() + ' mode-' + state.mode; }
+// ---------- Kategorie-Suche: „Restaurant in der Nähe“, „Hütte“, „WC“ … → alle Treffer auf der Karte (eigene Daten, kein Nominatim) ----------
+const CAT_WORDS = [ // [Kategorie, Icon, Titel, Online-Suchwort, Begriffe (normalisiert, DE/EN/NL/ES)]
+  ['eat', '🍽️', 'Restaurants', 'Restaurant', 'restaurant|restaurants|restaurante|restaurantes|essen|gasthaus|wirtshaus|food|eat|eating|lunch|mittagessen|abendessen|dinner|eten|lunchen|comer|comida|almuerzo|cena|etwas essen|was essen|something to eat|iets eten|algo de comer|donde comer|wo essen|where to eat'],
+  ['hut', '🛖', 'Hütten', 'Hütte', 'hutte|hutten|huette|huetten|berghutte|berghutten|skihutte|skihutten|alm|almen|hut|huts|mountain hut|mountain huts|mountain restaurant|bergrestaurant|hutje|berghut|berghutten|refugio|refugios'],
+  ['cafe', '☕', 'Cafés', 'Café', 'cafe|cafes|kaffee|coffee|koffie|cafeteria|konditorei|bakery|backerei|bakkerij|cafeterias'],
+  ['apres', '🍸', 'Après-Ski', 'Bar', 'bar|bars|apres|apres ski|apresski|pub|pubs|kneipe|lokal|bier|beer|cerveza|kroeg|disco|club|party'],
+  ['ski_school', '🎿', 'Skischule', 'Skischule', 'skischule|skischulen|skilehrer|ski school|ski schools|ski instructor|ski lessons|skischool|skiles|skilessen|escuela de esqui|escuela esqui|clases de esqui|profesor de esqui'],
+  ['sports', '🛒', 'Skiverleih', 'Skiverleih', 'skiverleih|verleih|skiservice|skidepot|sportgeschaft|sportshop|sport|sports|ski rental|ski hire|rental|hire|ski shop|skiverhuur|verhuur|alquiler|alquiler de esquis|tienda de esqui'],
+  ['hotel', '🏨', 'Hotels', 'Hotel', 'hotel|hotels|unterkunft|unterkunfte|pension|gasthof|ubernachtung|accommodation|hostel|lodging|guesthouse|overnachten|accommodatie|alojamiento|hostal'],
+  ['parking', '🅿️', 'Parken', 'Parkplatz', 'parkplatz|parkplatze|parken|parkhaus|garage|parking|car park|parkeren|parkeerplaats|aparcamiento'],
+  ['bus', '🚌', 'Bus', 'Bushaltestelle', 'bus|busse|haltestelle|bushaltestelle|skibus|ortsbus|bus stop|bus stops|bushalte|halte|parada|parada de bus|autobus'],
+  ['toilets', '🚻', 'WC', '', 'wc|toilette|toiletten|klo|toilet|toilets|restroom|restrooms|bathroom|wcs|aseo|aseos|bano|banos|servicios']
+];
+const CAT_FILL = /\b(in (der|meiner) nahe|in der umgebung|in de buurt|in der nahe|near (me|here|by)|cerca de (mi|aqui)|mas cercan[oa]s?|nahe|nachste[nrs]?|naheste[nrs]?|umgebung|hier|nearby|nearest|near|close by|closest|around me|dichtbij|dichtstbijzijnde|cerca|aqui|el|la|los|las|die|der|das|den|ein|eine|einen|the|a|an|de|het|een|un|una)\b/g;
+const catNorm = v => SkiSearch.norm(v).replace(/[^a-z0-9 ]+/g, ' ').replace(CAT_FILL, ' ').replace(/\s+/g, ' ').trim();
+function catFromQuery(v) {
+  const n = catNorm(v);
+  return n ? CAT_WORDS.find(c => c[4].split('|').some(w => catNorm(w) === n)) || null : null;
+}
+function showCatQuery(c) {
+  const chip = document.querySelector(`#chips .chip[data-cat="${c[0]}"]`);
+  if (chip) { chip.classList.remove('on'); showCategory(chip); return; }
+  const el = document.createElement('button'); // Kategorie ohne eigenen Chip (Restaurants inkl. Hütten, WC, Café)
+  el.dataset.cat = c[0]; el.dataset.label = c[2]; el.dataset.ic = c[1]; el.dataset.q = c[3];
+  showCategory(el);
+}
 function renderSuggest() {
   const ul = $('suggest');
   syncMode();
@@ -528,14 +555,20 @@ function renderSuggest() {
     const rem = remote.filter(r => (r._chip || SkiSearch.norm(lastQ) === SkiSearch.norm(v)) && !dup(r));
     shown.push(...loc, ...rem.slice(0, 10));
   }
+  const cq = v && state.mode !== 'pick' ? catFromQuery(v) : null;
+  if (cq) html += `<li data-cat="1" class="catq"><span class="ic k-${EMO[cq[1]] || 'pin'}">${ico(cq[1])}</span><span><div class="t"><span>${esc(cq[2])}</span> <span>in der Nähe</span></div><div class="s">Alle auf der Karte zeigen</div></span></li>`;
   shown.forEach((it, i) => {
     html += `<li data-i="${i}"><span class="ic k-${EMO[it.icon] || 'pin'}">${ico(it.icon)}</span><span><div class="t">${esc(it.name)}</div><div class="s">${esc(it.sub || '')}</div></span></li>`;
   });
-  if (v && !shown.length) html += '<li class="hdr">Nichts gefunden</li>';
+  if (searching && SkiSearch.norm(lastQ) === SkiSearch.norm(v)) html += '<li class="hdr">Suche online …</li>';
+  else if (v.length >= 2 && SkiSearch.norm(lastQ) !== SkiSearch.norm(v)) html += `<li data-online="1"><span class="ic k-pin">${ico('web')}</span><span><div class="t">Online suchen: „${esc(v)}“</div><div class="s">Orte, Adressen, Hotels (OpenStreetMap)</div></span></li>`;
+  else if (v && !shown.length) html += '<li class="hdr">Nichts gefunden</li>';
   ul.innerHTML = html;
   ul.classList.toggle('hidden', !html);
   document.body.classList.toggle('sugg', !!html);
   ul.querySelectorAll('li[data-i]').forEach(li => li.onclick = () => choose(shown[+li.dataset.i]));
+  const on = ul.querySelector('li[data-online]'); if (on) on.onclick = () => remoteSearch(v);
+  const cl = ul.querySelector('li[data-cat]'); if (cl) cl.onclick = () => showCatQuery(cq);
 }
 
 function choose(it) {
@@ -647,7 +680,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v69';
+window.SKINAVI_VER = 'v70';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -776,8 +809,9 @@ $('btnLang').onclick = showLang;
 localStorage.removeItem('skinavi.rate');
 $('toSlope').onclick = goToSlope;
 // ---------- Auswahlleiste: Kategorien sofort aus den Karten-Daten (offline), sortiert nach Entfernung ----------
-const CHIP_CATS = { hut: ['hut'], food: ['restaurant', 'fast_food', 'cafe'], apres: ['bar', 'pub'], ski_school: ['ski_school'], sports: ['sports'], hotel: ['hotel'], parking: ['parking'] };
-function setChip(el) { document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', c === el)); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
+const CHIP_CATS = { eat: ['hut', 'restaurant', 'fast_food', 'cafe'], cafe: ['cafe'], toilets: ['toilets'], hut: ['hut'], food: ['restaurant', 'fast_food', 'cafe'], apres: ['bar', 'pub'], ski_school: ['ski_school'], sports: ['sports'], hotel: ['hotel'], parking: ['parking'] };
+function setChip(el) { document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', c === el)); if (el && !el.isConnected) el.classList.add('on'); // Kategorie aus der Suche (ohne Chip)
+ if (el) el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
 function poiFocus(cats) { // Karte: nur diese Kategorie zeigen, auch weiter herausgezoomt
   if (!map.getLayer('poi')) return;
   map.setFilter('poi', cats ? ['in', ['get', 'cat'], ['literal', cats]] : ['>=', ['zoom'], ['get', 'z']]);
@@ -813,7 +847,7 @@ async function showCategory(ch, tries = 0) {
   } else {
     const cats = CHIP_CATS[cat] || [cat];
     poiFocus(cats);
-    items = SkiPOI.all().map((o, i) => ({ o, i })).filter(x => cats.includes(x.o.cat) && (x.o.n || cat === 'parking'))
+    items = SkiPOI.all().map((o, i) => ({ o, i })).filter(x => cats.includes(x.o.cat) && (x.o.n || cat === 'parking' || cat === 'toilets'))
       .map(x => ({ ...SkiPOI.place(x.i), d: SkiGraph.dist(ref, x.o.c), open: openNow(x.o.opening_hours) }));
   }
   items.sort((a, b) => a.d - b.d); items = items.slice(0, 40);
@@ -831,9 +865,10 @@ async function showCategory(ch, tries = 0) {
   };
   draw();
   // Ergänzend online (OpenStreetMap-Suche): Treffer, die in den Karten-Daten fehlen
-  if (cat !== 'bus') try {
+  if (cat !== 'bus' && ch.dataset.q) try {
     const r = await SkiSearch.searchRemote(ch.dataset.q);
-    const extra = r.filter(x => !items.some(it => SkiGraph.dist(it.coord, x.coord) < 120) && (cat !== 'hut' || G.near(x.coord, 400).length)) // Hütten nur im Skigebiet.map(x => ({ ...x, d: SkiGraph.dist(ref, x.coord) })).sort((a, b) => a.d - b.d);
+    const extra = r.filter(x => !items.some(it => SkiGraph.dist(it.coord, x.coord) < 120) && (cat !== 'hut' || G.near(x.coord, 400).length)) // Hütten nur im Skigebiet
+      .map(x => ({ ...x, d: SkiGraph.dist(ref, x.coord) })).sort((a, b) => a.d - b.d);
     if (extra.length) { items = items.concat(extra).sort((a, b) => a.d - b.d); draw([]); }
   } catch (e) {}
 }

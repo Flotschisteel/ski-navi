@@ -627,7 +627,7 @@ const Nav = (() => {
     const label = (SkiGraph.LIFT_NAMES[s.liftType] || 'Lift') + (s.name ? ' ' + s.name : '');
     r.steps.unshift({ key: 'lift:' + (s.name || s.id), kind: 'lift', label, name: s.name || '', liftType: s.liftType, down: false, len: L.rem, time: cost, segId: s.id, e0: 0 });
     say(`Neue Route ab der Bergstation ${s.name || ''}.`.replace(' .', '.'));
-    map.getSource('route').setData(routeFeatures(r.edges));
+    setRouteGeo(r.edges);
     highlightLifts(r);
     start(r, false, true, p);
   }
@@ -638,8 +638,8 @@ const Nav = (() => {
     say('Route wird neu berechnet.');
     const goal = (state.to && state.to.coord) || G.nodes[R.edges[R.edges.length - 1].to];
     if (R.edges.length === 1 && R.edges[0].to === -2) { // reiner Fußweg: neu ab hier
-      const w = walkRoute(p, goal); map.getSource('route').setData(routeFeatures(w.edges)); start(w, false);
-      footPaths([{ route: w, direct: goal }], p).then(ch => { if (ch && R === w && active) { map.getSource('route').setData(routeFeatures(w.edges)); start(w, false); } });
+      const w = walkRoute(p, goal); setRouteGeo(w.edges); start(w, false);
+      footPaths([{ route: w, direct: goal }], p).then(ch => { if (ch && R === w && active) { setRouteGeo(w.edges); start(w, false); } });
       return;
     }
     const nb = SkiGraph.nearestNode(G, goal, NEAR_NET_M) || SkiGraph.nearestAny(G, goal);
@@ -651,10 +651,10 @@ const Nav = (() => {
     const r = SkiGraph.route(G, seeds.map(x => [x[0], x[1]]), nb[0], opt.maxDiff, opt);
     if (!r) { toast('Keine neue Route gefunden'); return; }
     addWalkLegs(r, p, goal, r.start, nb[0]);
-    map.getSource('route').setData(routeFeatures(r.edges));
+    setRouteGeo(r.edges);
     highlightLifts(r);
     start(r, false);
-    footPaths([{ route: r }], p).then(ch => { if (ch && R === r && active) { map.getSource('route').setData(routeFeatures(r.edges)); start(r, false); } });
+    footPaths([{ route: r }], p).then(ch => { if (ch && R === r && active) { setRouteGeo(r.edges); start(r, false); } });
   }
 
   // Während der Navigation: übrige Pisten/Lifte blasser, Route sticht heraus

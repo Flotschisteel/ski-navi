@@ -680,7 +680,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v70';
+window.SKINAVI_VER = 'v72';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1374,6 +1374,30 @@ function walkRoute(a, b) {
   const e = { kind: 'walk', approach: true, len, cost: t, coords: [a, b], from: -1, to: -2 };
   return { time: t, edges: [e], steps: [{ key: 'walk:direct', kind: 'walk', approach: true, label: state.to && state.to.station ? `Zu Fuß zur ${state.to.name}` : `Zu Fuß ${state.to && /^WC/.test(state.to.name) ? 'zum' : 'zu'} ${(state.to && state.to.name) || 'Ziel'}`, name: '', len, time: t, e0: 0 }], start: -1 };
 }
+// Ein- und Ausstieg jedes Lifts der Route deutlich markieren (die Liftstationen liegen sonst unter der Routenlinie).
+// Als HTML-Marker: die sitzen auch im 3D-Gelände sicher obenauf (Symbol-/Kreis-Ebenen verschwinden dort teils).
+let routeStops = [];
+function setRouteStops(edges) {
+  routeStops.forEach(m => m.remove()); routeStops = [];
+  (edges || []).forEach(e => {
+    if (e.kind !== 'lift') return;
+    const c = edgeCoords(e); if (!c || c.length < 2) return;
+    [[c[0], false], [c[c.length - 1], true]].forEach(([p, out]) => {
+      const el = document.createElement('div'); el.className = 'rstop' + (out ? ' out' : '');
+      const t = document.createElement('span'); t.textContent = I18N.tr(out ? 'Ausstieg' : 'Einstieg'); el.appendChild(t);
+      routeStops.push(new maplibregl.Marker({ element: el }).setLngLat(p).addTo(map));
+    });
+  });
+  rstopZoom();
+}
+function rstopZoom() { document.body.classList.toggle('rs-far', map.getZoom() < 13.5); }
+map.on('zoomend', rstopZoom);
+// Route auf die Karte legen (Linie + Ein-/Ausstiege); ohne Kanten = Route wegnehmen
+function setRouteGeo(edges) {
+  if (!map.getSource('route')) return;
+  map.getSource('route').setData(edges ? routeFeatures(edges) : EMPTY);
+  setRouteStops(edges);
+}
 function routeFeatures(edges) {
   return { type: 'FeatureCollection', features: edges.map(e => ({ type: 'Feature',
     properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', bus: e.kind === 'bus', ref: e.seg != null && e.kind !== 'lift' && G.segs[e.seg] ? (G.segs[e.seg].ref || '').split('/')[0] : '', diff: e.diff ?? 1, color: e.kind === 'lift' ? '#ffffff' : e.kind === 'bus' ? BUS_COL : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
@@ -1436,7 +1460,7 @@ function prefetchRoute(r) {
 function renderRoute(fit) {
   const alts = state.alts;
   if (!alts.length) {
-    map.getSource('route').setData(EMPTY); map.getSource('alts').setData(EMPTY);
+    setRouteGeo(null); map.getSource('alts').setData(EMPTY);
     sheet('<div class="none">Ziel wählen, dann zeige ich dir den Weg.</div>');
     return;
   }
@@ -1445,7 +1469,7 @@ function renderRoute(fit) {
   clearTimeout(renderRoute.pf); renderRoute.pf = setTimeout(() => prefetchRoute(cur.route), 600);
   // Alle anderen Routen grau mit Fahrzeit-Schild, antippen wählt sie (wie bei Google Maps)
   map.getSource('alts').setData({ type: 'FeatureCollection', features: alts.map((a, i) => i === state.sel ? null : ({ type: 'Feature', properties: { i, t: altTime(a) + (a.fastest && !a.closed ? ' ⚡' : '') }, geometry: { type: 'LineString', coordinates: routeLine(a.route) } })).filter(Boolean) });
-  map.getSource('route').setData(routeFeatures(cur.route.edges));
+  setRouteGeo(cur.route.edges);
 
   const opts = alts.map((a, i) => `<button class="opt ${i === state.sel ? 'sel' : ''}${a.closed ? ' closed' : ''}" data-i="${i}">
       <div class="time">${altTime(a)}</div>
@@ -1505,7 +1529,7 @@ function highlightLifts(r) {
   CableLayer.hl = new Set(r ? r.edges.filter(e => e.kind === 'lift').map(e => e.seg) : []);
   CableLayer.rebuild();
 }
-function clearRoute() { highlightLifts(null); if (map.getSource('route')) { map.getSource('route').setData(EMPTY); map.getSource('alts').setData(EMPTY); } state.alts = []; }
+function clearRoute() { highlightLifts(null); if (map.getSource('route')) { setRouteGeo(null); map.getSource('alts').setData(EMPTY); } state.alts = []; }
 
 
 // ---------- Bus (Fahrplan, offline) ----------

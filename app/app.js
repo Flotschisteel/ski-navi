@@ -727,7 +727,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v76';
+window.SKINAVI_VER = 'v77';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -745,19 +745,23 @@ function showWelcome() {
     <div class="beta welcome">
       ${langButtons()}
       <div class="betabox"><b>Testversion.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
-      <label class="fbchk"><input type="checkbox" id="wRec"> Fahrten anonym senden und so die App verbessern (jederzeit abschaltbar). <a href="datenschutz.html" target="_blank">Datenschutz</a></label>
-      <button class="btn primary wide" id="wGo">Los geht's</button>
+      <div class="sm wjoin">Hilf mit: Deine Fahrten zeigen uns anonym, wo die Navigation danebenliegt. So werden die Routen für alle besser. Jederzeit abschaltbar. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
+      <button class="btn primary wide" id="wGo">Mitmachen und los</button>
+      <button class="btn wide wno" id="wNo">Nein danke, nur starten</button>
       <div class="sm muted">Danach fragt das Handy einmal nach Standort und Kompass: bitte „Erlauben“.</div>
     </div>`);
+  $('sheet').classList.add('expanded'); // ganz offen: Knöpfe ohne Scrollen sichtbar
   bindLang(() => showWelcome()); // Sprache wechseln: Blatt bleibt offen, gleich übersetzt
-  $('wGo').onclick = () => {
+  // Einwilligung nur durch eigenen Tipp (kein vorab gesetztes Häkchen, DSGVO/EuGH Planet49)
+  const go = rec => () => {
     localStorage.setItem('skinavi.lang', I18N.lang); localStorage.setItem(BETA_KEY, '1');
-    const rec = $('wRec').checked; REC.setConsent(rec); if (rec) REC.set(true);
+    REC.setConsent(rec); if (rec) { REC.set(true); toast('Danke fürs Mitmachen!'); }
     hideSheet(); $('btnLocate').classList.remove('pulse');
     // alles aus diesem einen Tipp heraus anfragen (iOS fragt nur nach einem Tippen)
     startCompass(); try { Nav.unlock(); } catch (e) {}
     if (navigator.geolocation) { wantCenter = !me; navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); }
   };
+  $('wGo').onclick = go(true); $('wNo').onclick = go(false);
 }
 function firstRunNext() { if (!localStorage.getItem(BETA_KEY)) showBeta(() => { if (!REC.asked) showJoin(); }); else if (!REC.asked) showJoin(); }
 function showAbout() {

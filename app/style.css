@@ -476,3 +476,5 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .welcome .langs button .fl { font-size: 22px; }
 .welcome .betabox { margin: 8px 0; font-size: 14px; }
 .welcome .fbchk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 8px 0 12px; }
+.welcome .wjoin { margin: 8px 0 10px; line-height: 1.4; color: #3c4043; }
+.welcome .wno { margin-top: 6px; background: none; border: none; color: #5f6368; font-size: 14px; box-shadow: none; }

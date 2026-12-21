@@ -13,7 +13,7 @@ const I18N = (() => {
     ['★ = Premium-Stimme, klingt am echtesten\\..*Danach erscheint sie hier\\.', '★ = premium voice, sounds most natural. On iPhone: Settings › Accessibility › Spoken Content › Voices › English › e.g. “Serena (Premium)”. It then appears here.', '★ = premium-stem, klinkt het meest echt. Op iPhone: Instellingen › Toegankelijkheid › Gesproken materiaal › Stemmen › Nederlands › bijv. „Xander (Premium)”. Daarna verschijnt hij hier.'],
     // ---------- Navigation: Ansagen & Banner ----------
     ['Tempo der Vorschau', 'Preview speed', 'Snelheid voorbeeld'],
-    ['Bei 2× und 4× wartet der Punkt nicht auf die Ansage\\.', 'At 2× and 4× the dot does not wait for the announcement.', 'Bij 2× en 4× wacht de stip niet op de aankondiging.'],
+    ['Bei 1,5× und 4× wartet der Punkt nicht auf die Ansage\\.', 'At 1.5× and 4× the dot does not wait for the announcement.', 'Bij 1,5× en 4× wacht de stip niet op de aankondiging.'],
     ['Tippe auf ◎ und erlaube den Standort\\.', 'Tap ◎ and allow your location.', 'Tik op ◎ en sta uw locatie toe.'],
     ['Vorschau-Tempo ', 'Preview speed ', 'Voorbeeldsnelheid '],
     [' \\(fährt ohne auf die Ansage zu warten\\)', ' (does not wait for announcements)', ' (wacht niet op aankondigingen)'],

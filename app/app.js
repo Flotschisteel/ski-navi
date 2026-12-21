@@ -620,7 +620,7 @@ function showSettings() {
       </div>
       <div class="setl col"><span>Tempo der Vorschau</span>
         <div class="seg notranslate" id="setSim">${Nav.SPEEDS.map(f => `<button data-f="${f}" class="${f === Nav.simSpeed ? 'on' : ''}">${String(f).replace('.', ',')}×</button>`).join('')}</div>
-        <div class="sm muted">Bei 2× und 4× wartet der Punkt nicht auf die Ansage.</div></div>
+        <div class="sm muted">Bei 1,5× und 4× wartet der Punkt nicht auf die Ansage.</div></div>
       <button class="btn primary" id="setTest">${ico('speaker')} Probe anhören</button>
       <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a><button class="btn" id="setForget">Meine Daten löschen</button></div>
       <div class="disc">★ = Premium-Stimme, klingt am echtesten. Am iPhone laden: Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen › Deutsch › z. B. „Anna (Premium)“. Danach erscheint sie hier.</div>
@@ -644,7 +644,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v62';
+window.SKINAVI_VER = 'v63';
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">

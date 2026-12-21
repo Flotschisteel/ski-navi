@@ -343,9 +343,9 @@ const Nav = (() => {
   // statt zu springen; ist sie lang, wird er langsamer und kommt mit dem letzten Wort an.
   const VMAX = { lift: 220, walk: 80, piste: 110, bus: 400 };
   // Vorschau-Tempo (Knopf unten): bei 0,5× und 1× wartet der Punkt auf die Ansage, bei 2× und 4× fährt er durch
-  const SPEEDS = [0.5, 1, 2, 4];
+  const SPEEDS = [0.5, 1, 1.5, 4]; // Flo 21.12.
   let simF = SPEEDS.includes(+localStorage.getItem('skinavi.simSpeed')) ? +localStorage.getItem('skinavi.simSpeed') : 1;
-  const speedTxt = () => (simF === 0.5 ? '0,5' : simF) + '×';
+  const speedTxt = () => String(simF).replace('.', ',') + '×';
   function setSimSpeed(f) {
     if (!SPEEDS.includes(f)) return;
     simF = f; localStorage.setItem('skinavi.simSpeed', f); $('navSpeed').textContent = speedTxt();

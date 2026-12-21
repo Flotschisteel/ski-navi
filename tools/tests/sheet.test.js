@@ -23,6 +23,11 @@ const { chromium } = require('playwright');
   t = await top(); await swipe(195, t + 150, t + 400); console.log('runter im Inhalt (oben gescrollt)', await h());
   t = await top(); await swipe(195, t + 10, t + 250); console.log('runter am Griff', await h());
   t = await top(); await swipe(195, t + 60, t - 200); console.log('hoch im Inhalt', await h());
+  // ganz weg wischen: von klein nach unten → zu; von halb kräftig ganz runter → zu (Flo 21.12.)
+  t = await top(); await swipe(195, t + 10, t + 600); console.log('runter am Griff (halb → ganz runter)', await h());
+  await p.evaluate(() => showSettings()); await p.waitForTimeout(400);
+  t = await top(); await swipe(195, t + 10, t + 250); console.log('runter auf klein', await h());
+  t = await top(); await swipe(195, t + 10, t + 120); console.log('von klein nochmal runter', await h());
   await p.screenshot({ path: '/tmp/sh1.png' });
   if (errs.length) console.log('ERR', errs);
   await b.close();

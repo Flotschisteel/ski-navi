@@ -644,7 +644,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v64';
+window.SKINAVI_VER = 'v65';
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>
     <div class="join">
@@ -1700,7 +1700,7 @@ new ResizeObserver(adjustFabs).observe($('sheet'));
   sh.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) return;
     const t = e.touches[0];
-    st = { y0: t.clientY, h0: sh.getBoundingClientRect().height, onGrip: !body.contains(e.target), drag: false, top: body.scrollTop <= 0, hist: [[t.clientY, e.timeStamp]] };
+    st = { l0: level(), y0: t.clientY, h0: sh.getBoundingClientRect().height, onGrip: !body.contains(e.target), drag: false, top: body.scrollTop <= 0, hist: [[t.clientY, e.timeStamp]] };
   }, { passive: true });
   sh.addEventListener('touchmove', e => {
     if (!st) return;
@@ -1724,6 +1724,10 @@ new ResizeObserver(adjustFabs).observe($('sheet'));
     if (v > 0.5) i = Math.max(0, S.filter(s => s < h - 10).length - 1);   // schnell nach unten gewischt: eine Stufe kleiner
     else if (v < -0.5) i = Math.min(2, S.filter(s => s <= h + 10).length); // schnell nach oben: eine Stufe größer
     sh.style.transition = ''; sh.style.maxHeight = ''; sh.style.height = '';
+    // ganz nach unten gewischt (unter die kleinste Stufe oder von klein aus nach unten): Blatt schließen (Flo 21.12.)
+    // Ausnahme Routenansicht: dort bleibt eingeklappt Dauer + Ankunft stehen
+    const close = state.mode !== 'dir' && !document.body.classList.contains('navigating') && (h < S[0] - 40 || (st.l0 === 0 && v > 0.3));
+    if (close) { setLevel(1); hideSheet(); st = null; return; }
     setLevel(Math.max(0, Math.min(2, i)));
     st = null;
   };

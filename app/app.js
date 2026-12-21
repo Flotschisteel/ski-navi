@@ -645,6 +645,7 @@ function showSettings() {
       <div class="setl col"><span>Sprache · Language · Taal · Idioma</span>${langButtons()}</div>
       <label class="setl rec">${ico('route')}<span>Fahrt aufzeichnen<br><span class="sm muted">${(() => { const st = REC.stats(); return `${st.pts} GPS-Punkte · ${st.min} min · ${st.kb} KB. App offen lassen, Bildschirm bleibt an.`; })()}</span></span><input type="checkbox" id="setRec" ${REC.on ? 'checked' : ''} class="sw-in"></label>
       <label class="setl">${ico('route')}<span>Fahrten anonym an A2B Ski senden<br><span class="sm muted">Hilft, Routen und Navi zu verbessern. Ohne Namen. <a href="datenschutz.html" target="_blank">Datenschutz</a></span></span><input type="checkbox" id="setShare" ${REC.consent ? 'checked' : ''} class="sw-in"></label>
+      <label class="setl">${ico('info')}<span>Anonyme Nutzungszahlen<br><span class="sm muted">Zählt nur, wie oft die App benutzt wird. Ohne Kennung, ohne Standort.</span></span><input type="checkbox" id="setUse" ${USE.off ? '' : 'checked'} class="sw-in"></label>
       <div class="actions"><button class="btn primary" id="recShare">Aufzeichnung teilen</button><button class="btn" id="recClear">Löschen</button></div>
       <button class="btn primary wide" id="setFb">${ico('chat')} Feedback senden</button>
       <button class="btn wide" id="setAbout">${ico('info')} Über A2B Ski · Kontakt</button>
@@ -668,6 +669,7 @@ function showSettings() {
   bindLang(showSettings);
   $('setRec').onchange = e => { if (e.target.checked && !REC.asked) { showJoin(); return; } REC.set(e.target.checked); toast(e.target.checked ? 'Aufzeichnung läuft. App offen lassen.' : 'Aufzeichnung pausiert'); if (e.target.checked) startGps(); };
   $('setShare').onchange = e => { REC.setConsent(e.target.checked); toast(e.target.checked ? 'Danke! Fahrten werden anonym gesendet.' : 'Es wird nichts mehr gesendet.'); };
+  $('setUse').onchange = e => USE.set(e.target.checked);
   $('setFb').onclick = () => showFeedback();
   $('setAbout').onclick = () => showAbout();
   $('setForget').onclick = async () => {
@@ -684,7 +686,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v72';
+window.SKINAVI_VER = 'v73';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1238,6 +1240,7 @@ function computeRoute() {
     if (state.alts.length > 5) state.alts.length = 5;
   }
   const altsNow = state.alts;
+  USE.hit('route');
   // Busdaten + Höhenmodell sind meist schon geladen (beim Start vorgeladen): dann Bus gleich mitrechnen,
   // damit die Liste nicht nachträglich umspringt. Sonst wie bisher nachreichen.
   let busNow = null;
@@ -1501,7 +1504,7 @@ function renderRoute(fit) {
   // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
   // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
   const ready = ms => { const fp = alts[state.sel] && alts[state.sel].route._fp; return fp ? Promise.race([fp, new Promise(r => setTimeout(r, ms))]) : Promise.resolve(); };
-  const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); Nav.start(alts[state.sel].route, sim); };
+  const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); USE.hit(sim ? 'sim' : 'nav'); Nav.start(alts[state.sel].route, sim); };
   $('aGo').onclick = go(false);
   $('aSim').onclick = go(true);
   document.querySelectorAll('.btrow').forEach(b => b.onclick = () => {

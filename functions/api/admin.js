@@ -27,6 +27,10 @@ export async function onRequestGet({ request, env }) {
     const tts = await d.prepare("SELECT k, n FROM counters WHERE k LIKE 'tts:all:%' ORDER BY k DESC LIMIT 7").all();
     return json({ rides: r, feedback: f, tts: tts.results });
   }
+  if (what === 'usage') { // anonyme Tagessummen aus /api/hit (Schlüssel use:…)
+    const r = await d.prepare("SELECT k, n FROM counters WHERE k LIKE 'use:%'").all();
+    return json(r.results);
+  }
   if (what === 'feedback') {
     const r = await d.prepare('SELECT f.*, (i.fb IS NOT NULL) has_img, o.at done FROM feedback f LEFT JOIN feedback_img i ON i.fb = f.id LEFT JOIN feedback_done o ON o.fb = f.id WHERE f.at >= ? ORDER BY f.id').bind(since).all();
     return json(r.results.map(x => Object.assign(x, { body: JSON.parse(x.body || '{}') })));

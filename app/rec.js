@@ -68,3 +68,47 @@ const REC = (() => {
   if (on) document.addEventListener('DOMContentLoaded', () => { document.body.classList.add('recording'); keepAwake(); });
   return { gps, ev, set, share, clear, stats, upload, forget, setConsent, recent, dev, get consent() { return consent(); }, get asked() { return localStorage.getItem('skinavi.share') != null; }, get on() { return on; } };
 })();
+
+// ---------- Anonyme Nutzungszahlen (für Flos Admin-Seite) ----------
+// Keine Geräte-Kennung, keine Cookies: auf dem Handy liegt nur das Datum des letzten Starts.
+// Gesendet wird z. B. {e:'open', fd:1} = „heute zum ersten Mal geöffnet“; der Server zählt nur Summen pro Tag.
+const USE = (() => {
+  const Q = 'skinavi.useq', L = 'skinavi.useLast', OFF = 'skinavi.useOff';
+  const vd = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format(new Date());
+  const week = s => { const t = new Date(s + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 3 - (t.getUTCDay() + 6) % 7); const y = t.getUTCFullYear(), w = 1 + Math.floor((t - Date.UTC(y, 0, 1)) / 6048e5); return `${y}-W${String(w).padStart(2, '0')}`; }; // ISO-Kalenderwoche
+  const off = () => localStorage.getItem(OFF) === '1';
+  let busy = false, hiddenAt = 0;
+  function hit(e) {
+    if (off()) return;
+    const d = vd(), w = week(d), last = localStorage.getItem(L) || '';
+    const h = { e, d };
+    if (e === 'open') {
+      if (last !== d) Object.assign(h, { fd: 1, l: (typeof I18N !== 'undefined' && I18N.lang) || '', v: window.SKINAVI_VER || '', i: matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 1 : 0 });
+      if (week(last || '2000-01-01') !== w) h.fw = 1, h.w = w;
+      if (last.slice(0, 7) !== d.slice(0, 7)) h.fm = 1;
+      if (!last) h.n = 1;
+      localStorage.setItem(L, d);
+    }
+    let q; try { q = JSON.parse(localStorage.getItem(Q)) || []; } catch (x) { q = []; }
+    q.push(h); localStorage.setItem(Q, JSON.stringify(q.slice(-60)));
+    flush();
+  }
+  async function flush(beacon) {
+    if (busy || !navigator.onLine) return;
+    let q; try { q = JSON.parse(localStorage.getItem(Q)) || []; } catch (x) { q = []; }
+    if (!q.length) return;
+    busy = true;
+    try {
+      const r = await fetch('/api/hit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ h: q }), keepalive: !!beacon });
+      if (r.ok || r.status === 400 || r.status === 413) { const now = JSON.parse(localStorage.getItem(Q) || '[]'); localStorage.setItem(Q, JSON.stringify(now.slice(q.length))); }
+    } catch (x) {} finally { busy = false; }
+  }
+  // Start der App zählt als „geöffnet“, ebenso Zurückkommen nach über 30 Minuten im Hintergrund
+  if (location.protocol.startsWith('http')) setTimeout(() => hit('open'), 2500);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); flush(true); }
+    else if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3) hit('open');
+  });
+  addEventListener('online', () => flush());
+  return { hit, get off() { return off(); }, set(v) { if (v) localStorage.removeItem(OFF); else { localStorage.setItem(OFF, '1'); localStorage.removeItem(Q); } } };
+})();

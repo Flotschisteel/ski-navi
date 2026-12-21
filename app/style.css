@@ -460,3 +460,11 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .busticket .btl a { color: var(--blue); font-weight: 600; white-space: nowrap; }
 .busticket .btbtns { display: flex; gap: 8px; margin-top: 8px; }
 .busticket .btbtns .btn { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+
+/* Ein-/Ausstieg der Lifte auf der Route */
+.rstop { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3.5px solid #1a56db; box-shadow: 0 1px 3px #0005; pointer-events: none; position: relative; }
+.rstop.out { border-color: #0d47a1; background: radial-gradient(circle, #0d47a1 0 3px, #fff 3.5px); }
+.rstop span { position: absolute; left: 17px; top: 50%; transform: translateY(-50%); white-space: nowrap; font: 700 12.5px/1 system-ui, -apple-system, sans-serif; color: #0d47a1;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff; }
+.rs-far .rstop { width: 9px; height: 9px; border-width: 2.5px; }
+.rs-far .rstop span { display: none; }

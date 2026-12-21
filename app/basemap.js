@@ -94,8 +94,10 @@ const BASEMAP_STYLE = {
       paint: { 'line-color': ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], '#fff3d6', '#ffffff'], 'line-width': ['interpolate', ['exponential', 1.5], ['zoom'], 11, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], 1.6, 0.5], 16, ['match', ['get', 'class'], ['motorway', 'trunk', 'primary'], 9, 5]] } },
     { id: 'rail', type: 'line', source: 'osm', 'source-layer': 'transportation', minzoom: 12, filter: ['==', ['get', 'class'], 'rail'],
       paint: { 'line-color': '#9aa6b5', 'line-width': 1.2, 'line-dasharray': [3, 2] } },
-    { id: 'building', type: 'fill-extrusion', source: 'osm', 'source-layer': 'building', minzoom: 14,
-      paint: { 'fill-extrusion-color': '#dfe5ee', 'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.9 } },
+    // Häuser als flache Grundrisse: 3D-Klötze schweben im Gelände-3D (MapLibre setzt sie auf eine grobe Höhe, im
+    // steilen Tal z. B. Stuben dann deutlich über dem Boden – Flo 21.12.). Flach liegen sie immer richtig auf.
+    { id: 'building', type: 'fill', source: 'osm', 'source-layer': 'building', minzoom: 14,
+      paint: { 'fill-color': '#d3dbe6', 'fill-outline-color': '#b7c2d1', 'fill-opacity': 0.95 } },
     // Beschriftungen (werden nach dem Laden über die Pisten gelegt)
     { id: 'lbl-water', type: 'symbol', source: 'osm', 'source-layer': 'water_name', minzoom: 12,
       layout: { 'text-field': NAME, 'text-font': FONT.i, 'text-size': 12 }, paint: { 'text-color': '#4a7fb5', 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },

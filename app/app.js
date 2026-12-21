@@ -392,14 +392,34 @@ const GPS_ERR = {
   2: 'Kein GPS-Signal. Kurz ins Freie gehen und nochmal tippen.',
   3: 'Standort braucht zu lange. Nochmal auf ◎ tippen.'
 };
+// Pisten-Raster für snapMe: Zelle ≈ 150 m → Liste [Segment, Punkt-Index]
+let snapGrid = null;
+function snapMe(c, acc) {
+  if (!G || !G.segs || (acc && acc > 35)) return c;
+  const CX = 0.002, CY = 0.0013, key = (x, y) => Math.floor(x / CX) + ':' + Math.floor(y / CY);
+  if (!snapGrid) {
+    snapGrid = new Map();
+    G.segs.forEach((sg, si) => { if (sg.kind !== 'piste' || sg.area || !sg.coords) return; for (let i = 1; i < sg.coords.length; i++) { const a = sg.coords[i - 1], b = sg.coords[i]; const n = Math.max(1, Math.ceil(SkiGraph.dist(a, b) / 60)); for (let t = 0; t <= n; t++) { const k = key(a[0] + (b[0] - a[0]) * t / n, a[1] + (b[1] - a[1]) * t / n); let l = snapGrid.get(k); if (!l) snapGrid.set(k, l = []); if (l[l.length - 1] !== si * 1e5 + i) l.push(si * 1e5 + i); } } });
+  }
+  const R = 20, kx = Math.cos(c[1] * Math.PI / 180) * 111320, ky = 110540, gx = Math.floor(c[0] / CX), gy = Math.floor(c[1] / CY);
+  let best = null, bd = R;
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const v of snapGrid.get((gx + dx) + ':' + (gy + dy)) || []) {
+    const sg = G.segs[Math.floor(v / 1e5)], i = v % 1e5, a = sg.coords[i - 1], b = sg.coords[i];
+    const ax = (a[0] - c[0]) * kx, ay = (a[1] - c[1]) * ky, bx = (b[0] - c[0]) * kx, by = (b[1] - c[1]) * ky, vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy || 1;
+    const t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / L)), px = ax + t * vx, py = ay + t * vy, d = Math.hypot(px, py);
+    if (d < bd) { bd = d; best = [c[0] + px / kx, c[1] + py / ky]; }
+  }
+  return best || c;
+}
 function onGps(p) {
   REC.gps(p);
   const first = !me;
   me = [p.coords.longitude, p.coords.latitude];
   moving = p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 1.5;
   if (moving) meHeading = p.coords.heading;
-  if (!meMarker) { meMarker = new maplibregl.Marker({ element: skierEl('me-skier'), rotationAlignment: 'viewport' }).setLngLat(me).addTo(map); }
-  else meMarker.setLngLat(me);
+  const shown = snapMe(me, p.coords.accuracy); // Anzeige: auf die Piste einrasten, wenn ganz nah (GPS streut 5–20 m)
+  if (!meMarker) { meMarker = new maplibregl.Marker({ element: skierEl('me-skier'), rotationAlignment: 'viewport' }).setLngLat(shown).addTo(map); }
+  else meMarker.setLngLat(shown);
   updateMeHeading();
   if (typeof Nav !== 'undefined' && Nav.active) { Nav.onPosition(me, { heading: p.coords.heading, speed: p.coords.speed, acc: p.coords.accuracy }); return; }
   if (pendingSlope) { pendingSlope = false; pendingRoute = false; goToSlope(); return; }
@@ -407,10 +427,27 @@ function onGps(p) {
   if (pendingRoute) { pendingRoute = false; if (state.mode === 'dir' || state.mode === 'pick') { state.mode = 'dir'; computeRoute(); } return; }
   if (follow || (first && wantCenter)) { wantCenter = false; centerOnMe(); }
 }
+// Standort verweigert: Schritt-für-Schritt-Hilfe. Homebildschirm-App hat auf dem iPhone eine EIGENE Erlaubnis,
+// die nach einem „Nicht erlauben“ hängen bleibt, auch wenn Safari den Standort darf → Symbol neu hinzufügen hilft.
+function showGpsHelp() {
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+  const steps = ios ? [
+    'Einstellungen › Datenschutz & Sicherheit › Ortungsdienste: an.',
+    'Dort ganz unten „Safari-Websites“: „Beim Verwenden der App“ und „Genauer Standort“ an.',
+    'Einstellungen › Apps › Safari › Standort: „Fragen“ oder „Erlauben“.',
+    home ? 'Hilft das nicht: Das A2B-Symbol hat eine eigene Erlaubnis, die hängen bleibt. Symbol vom Home-Bildschirm löschen, in Safari a2bski.pages.dev öffnen, Teilen › „Zum Home-Bildschirm“, neu öffnen, ◎ tippen und „Erlauben“.' : 'In Safari links in der Adressleiste auf „aA“ › Website-Einstellungen › Standort: „Erlauben“. Dann Seite neu laden.'
+  ] : ['In den Browser-Einstellungen für diese Seite den Standort erlauben.', 'Seite neu laden und auf ◎ tippen.'];
+  sheet(`<h2>${ico('locate')} Standort ist gesperrt</h2>
+    <div class="sm muted">Das Handy gibt A2B Ski gerade keinen Standort. So schaltest du ihn frei:</div>
+    <ol class="gpshelp">${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
+    <button class="btn primary wide" id="gpsRetry">Nochmal versuchen</button>`);
+  $('gpsRetry').onclick = () => { hideSheet(); wantCenter = true; if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); };
+}
 function onGpsErr(err) {
   REC.ev('gpserr', err.code + ' ' + (err.message || '')); USE.x('gpserr', ['', 'GPS verweigert', 'GPS nicht verfügbar', 'GPS Zeitüberschreitung'][err.code] || 'GPS-Fehler');
   if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
-  if (wantCenter || pendingRoute || err.code === 1) toast(GPS_ERR[err.code] || 'Standort nicht verfügbar');
+  if (err.code === 1 && (wantCenter || pendingRoute || pendingSlope || pendingWc)) showGpsHelp();
+  else if (wantCenter || pendingRoute) toast(GPS_ERR[err.code] || 'Standort nicht verfügbar');
   pendingSlope = false; pendingWc = false;
   if (pendingRoute) { pendingRoute = false; openPick('from', 'Standort nicht verfügbar: Start wählen'); }
   wantCenter = false;
@@ -424,7 +461,7 @@ function geoInit() {
   if (!navigator.permissions || !navigator.permissions.query) { startGps(); return; }
   navigator.permissions.query({ name: 'geolocation' }).then(st => {
     if (st.state === 'granted') startGps();
-    else if (st.state === 'denied') toast(GPS_ERR[1]);
+    else if (st.state === 'denied') $('btnLocate').classList.add('pulse'); // iOS meldet hier oft „denied“, obwohl erlaubt → erst beim Tippen auf ◎ prüfen
     else hint();
     st.onchange = () => { if (st.state === 'granted') { $('btnLocate').classList.remove('pulse'); startGps(); } };
   }).catch(() => startGps());
@@ -687,7 +724,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v74';
+window.SKINAVI_VER = 'v75';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {

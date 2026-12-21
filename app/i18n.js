@@ -10,6 +10,13 @@ const I18N = (() => {
 
   // [deutsches Muster, Englisch, Niederländisch] – längere Muster zuerst. $1 … = eingesetzte Teile (z. B. Namen, Zahlen).
   const R = [
+    ['Standort ist gesperrt', 'Location is blocked', 'Locatie is geblokkeerd'], ['^Das Handy gibt A2B Ski gerade keinen Standort\\. So schaltest du ihn frei:$', 'Your phone is not giving A2B Ski a location. Here is how to allow it:', 'Je telefoon geeft A2B Ski geen locatie. Zo zet je het aan:'], ['^Nochmal versuchen$', 'Try again', 'Opnieuw proberen'],
+    ['^Einstellungen › Datenschutz & Sicherheit › Ortungsdienste: an\\.$', 'Settings › Privacy & Security › Location Services: on.', 'Instellingen › Privacy en beveiliging › Locatievoorzieningen: aan.'],
+    ['^Dort ganz unten „Safari-Websites“: „Beim Verwenden der App“ und „Genauer Standort“ an\\.$', 'At the very bottom, “Safari Websites”: “While Using the App” and “Precise Location” on.', 'Helemaal onderaan „Safari-websites”: „Bij gebruik van app” en „Exacte locatie” aan.'],
+    ['^Einstellungen › Apps › Safari › Standort: „Fragen“ oder „Erlauben“\\.$', 'Settings › Apps › Safari › Location: “Ask” or “Allow”.', 'Instellingen › Apps › Safari › Locatie: „Vraag” of „Sta toe”.'],
+    ['^Hilft das nicht: Das A2B-Symbol hat eine eigene Erlaubnis, die hängen bleibt\\. Symbol vom Home-Bildschirm löschen, in Safari a2bski\\.pages\\.dev öffnen, Teilen › „Zum Home-Bildschirm“, neu öffnen, ◎ tippen und „Erlauben“\\.$', 'Still not working? The A2B icon has its own permission that can get stuck. Delete the icon from the Home Screen, open a2bski.pages.dev in Safari, Share › “Add to Home Screen”, open it, tap ◎ and choose “Allow”.', 'Werkt het nog niet? Het A2B-icoon heeft een eigen toestemming die kan blijven hangen. Verwijder het icoon van het beginscherm, open a2bski.pages.dev in Safari, Deel › „Zet op beginscherm”, open het, tik op ◎ en kies „Sta toe”.'],
+    ['^In Safari links in der Adressleiste auf „aA“ › Website-Einstellungen › Standort: „Erlauben“\\. Dann Seite neu laden\\.$', 'In Safari tap “aA” in the address bar › Website Settings › Location: “Allow”. Then reload the page.', 'Tik in Safari op „aA” in de adresbalk › Website-instellingen › Locatie: „Sta toe”. Laad daarna de pagina opnieuw.'],
+    ['^In den Browser-Einstellungen für diese Seite den Standort erlauben\\.$', 'Allow location for this site in your browser settings.', 'Sta locatie toe voor deze site in je browserinstellingen.'], ['^Seite neu laden und auf ◎ tippen\\.$', 'Reload the page and tap ◎.', 'Laad de pagina opnieuw en tik op ◎.'],
     ['★ = Premium-Stimme, klingt am echtesten\\..*Danach erscheint sie hier\\.', '★ = premium voice, sounds most natural. On iPhone: Settings › Accessibility › Spoken Content › Voices › English › e.g. “Serena (Premium)”. It then appears here.', '★ = premium-stem, klinkt het meest echt. Op iPhone: Instellingen › Toegankelijkheid › Gesproken materiaal › Stemmen › Nederlands › bijv. „Xander (Premium)”. Daarna verschijnt hij hier.'],
     // ---------- Navigation: Ansagen & Banner ----------
     ['Tempo der Vorschau', 'Preview speed', 'Snelheid voorbeeld'],
@@ -555,7 +562,13 @@ const I18N = (() => {
     "Standort geht nur über https": "La ubicación solo funciona con https",
     "Dieses Gerät liefert keinen Standort": "Este dispositivo no da ubicación",
     "Standort braucht zu lange\\. Nochmal auf ◎ tippen\\.": "La ubicación tarda demasiado. Vuelve a tocar ◎.",
-    "Kein GPS-Signal\\. Kurz ins Freie gehen und nochmal tippen\\.": "Sin señal GPS. Sal al exterior y vuelve a tocar.",
+    "Kein GPS-Signal\\. Kurz ins Freie gehen und nochmal tippen\\.": "Sin señal GPS. Sal al exterior y vuelve a tocar.", "Standort ist gesperrt": "La ubicación está bloqueada", "^Das Handy gibt A2B Ski gerade keinen Standort\\. So schaltest du ihn frei:$": "Tu móvil no le da ubicación a A2B Ski. Así la activas:", "^Nochmal versuchen$": "Reintentar",
+    "^Einstellungen › Datenschutz & Sicherheit › Ortungsdienste: an\\.$": "Ajustes › Privacidad y seguridad › Localización: activada.",
+    "^Dort ganz unten „Safari-Websites“: „Beim Verwenden der App“ und „Genauer Standort“ an\\.$": "Abajo del todo, «Sitios web de Safari»: «Cuando se use la app» y «Ubicación exacta» activada.",
+    "^Einstellungen › Apps › Safari › Standort: „Fragen“ oder „Erlauben“\\.$": "Ajustes › Apps › Safari › Ubicación: «Preguntar» o «Permitir».",
+    "^Hilft das nicht: Das A2B-Symbol hat eine eigene Erlaubnis, die hängen bleibt\\. Symbol vom Home-Bildschirm löschen, in Safari a2bski\\.pages\\.dev öffnen, Teilen › „Zum Home-Bildschirm“, neu öffnen, ◎ tippen und „Erlauben“\\.$": "¿Sigue sin funcionar? El icono de A2B tiene su propio permiso, que puede quedarse bloqueado. Borra el icono de la pantalla de inicio, abre a2bski.pages.dev en Safari, Compartir › «Añadir a pantalla de inicio», ábrelo, toca ◎ y elige «Permitir».",
+    "^In Safari links in der Adressleiste auf „aA“ › Website-Einstellungen › Standort: „Erlauben“\\. Dann Seite neu laden\\.$": "En Safari toca «aA» en la barra de direcciones › Ajustes del sitio web › Ubicación: «Permitir». Después recarga la página.",
+    "^In den Browser-Einstellungen für diese Seite den Standort erlauben\\.$": "Permite la ubicación para este sitio en los ajustes del navegador.", "^Seite neu laden und auf ◎ tippen\\.$": "Recarga la página y toca ◎.",
     "Keine Talstation in 12 km Umkreis": "No hay estación inferior a menos de 12 km",
     "3D-Gelände nicht verfügbar, zeige 2D": "Relieve 3D no disponible, se muestra en 2D",
     "Suche nicht erreichbar \\(offline\\?\\)": "Búsqueda no disponible (¿sin conexión?)",

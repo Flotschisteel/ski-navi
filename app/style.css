@@ -468,3 +468,5 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
   text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 3px #fff; }
 .rs-far .rstop { width: 9px; height: 9px; border-width: 2.5px; }
 .rs-far .rstop span { display: none; }
+
+.gpshelp{padding-left:20px;margin:10px 0 14px;line-height:1.45}.gpshelp li{margin-bottom:8px}

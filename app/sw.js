@@ -1,6 +1,6 @@
 // A2B Ski Service Worker: App + Pistendaten offline, angesehene Kartenkacheln zwischenspeichern
-const VERSION = 'v74';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'graph.js', 'search.js', 'poi.js', 'terrain.js', 'weather.js', 'basemap.js', 'icons.js', 'i18n.js', 'rec.js', 'bus.js', 'datenschutz.html', 'data/bus.json', 'data/poi.json', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'data/arlberg.json', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const VERSION = 'v75';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'graph.js', 'search.js', 'poi.js', 'terrain.js', 'weather.js', 'basemap.js', 'icons.js', 'i18n.js', 'rec.js', 'bus.js', 'datenschutz.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 const TILE_HOSTS = /(elevation-tiles-prod\/terrarium|tiles\.openfreemap\.org\/(planet\/\d|fonts))/;
 const MAX_TILES = 6000;
 
@@ -32,15 +32,15 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (url.origin !== self.location.origin) return;
-  // Große, selten geänderte Dateien (Pisten, Bus, Gelände, Kartenbibliothek, Bilder): sofort aus dem Speicher.
-  // Sie werden bei jeder neuen App-Version (VERSION oben) frisch geladen – sonst nicht bei jedem Start 7 MB übers Handynetz.
+  // Große Dateien (Pisten, Bus, Orte, Gelände, Kartenbibliothek, Bilder): sofort aus dem eigenen Speicher „data“,
+  // der bei neuen App-Versionen NICHT gelöscht wird (früher: bei jedem Update 7 MB neu übers Handynetz → langsamer Start).
+  // Im Hintergrund kurz nachfragen, ob sich die Datei geändert hat (ETag, meist 304 = nichts zu laden); neue Daten gelten ab dem nächsten Start.
   if (/\/(data\/(arlberg|bus|poi|terrain)\.|vendor\/|icon|apple-touch)/.test(url.pathname)) {
-    e.respondWith(caches.open('shell-' + VERSION).then(async c => {
-      const hit = await c.match(e.request, { ignoreSearch: true });
-      if (hit) return hit;
-      const r = await fetch(e.request);
-      if (r.ok) c.put(e.request, r.clone());
-      return r;
+    e.respondWith(caches.open('data').then(async c => {
+      const key = url.origin + url.pathname, hit = await c.match(key);
+      const net = fetch(key, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(key, r.clone()); return r; });
+      if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
+      return net;
     }));
     return;
   }

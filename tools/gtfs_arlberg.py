@@ -107,14 +107,14 @@ def main(src, dst):
     for t in trips: t[0] = out_routes[t[0]]
     out_routes = uniq
 
-    # Linienverlauf (shapes) nur für benutzte Formen, auf das Gebiet zugeschnitten und vereinfacht (~8 m)
+    # Linienverlauf (shapes) nur für benutzte Formen, auf das Gebiet zugeschnitten und vereinfacht (~2 m, sonst eckige Kehren)
     need = {t[4] for t in trips if t[4]}
     pts = {}
     for r in rows(z, 'shapes.txt'):
         if r['shape_id'] in need:
             lon, lat = float(r['shape_pt_lon']), float(r['shape_pt_lat'])
             pts.setdefault(r['shape_id'], []).append((int(r['shape_pt_sequence']), lon, lat))
-    def simplify(c, tol=0.00008):
+    def simplify(c, tol=0.00002):
         if len(c) < 3:
             return c
         keep = [0]

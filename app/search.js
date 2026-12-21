@@ -37,10 +37,19 @@
         seenPiste.set(k, it); items.push(it);
       }
     }
-    items.forEach(i => { i.n = norm(i.name); });
+    // Orte zuerst (Flo 21.12.: „Stuben“ eintippen → zuerst der Ort, dann Lifte/Hütten/Hotels)
+    PLACES.forEach(([name, x, y, alias]) => items.push({ name, sub: 'Ort', icon: '🏘️', coord: [x, y], kind: 'place', alias }));
+    items.forEach(i => { i.n = norm(i.name) + (i.alias ? ' ' + norm(i.alias) : ''); });
     return items;
   }
 
+  const PLACES = [ // Ortsmitte (ungefähr), [Name, Länge, Breite, Suchwörter]
+    ['St. Anton am Arlberg', 10.2645, 47.1290, 'sankt anton st anton'], ['Nasserein', 10.2780, 47.1315], ['St. Jakob am Arlberg', 10.2950, 47.1360, 'sankt jakob'],
+    ['Pettneu am Arlberg', 10.3420, 47.1465], ['St. Christoph am Arlberg', 10.2134, 47.1279, 'sankt christoph'], ['Stuben am Arlberg', 10.1583, 47.1395],
+    ['Alpe Rauz', 10.1860, 47.1410, 'rauz'], ['Zürs', 10.1640, 47.1705, 'zuers zurs'], ['Lech', 10.1420, 47.2095, 'lech am arlberg'], ['Oberlech', 10.1420, 47.2200],
+    ['Zug (Lech)', 10.1050, 47.2000], ['Warth', 10.1832, 47.2575], ['Schröcken', 10.0923, 47.2581, 'schroecken'], ['Hochkrumbach', 10.1340, 47.2706],
+    ['Klösterle', 10.0920, 47.1312, 'kloesterle'], ['Langen am Arlberg', 10.1210, 47.1318]
+  ];
   function searchLocal(index, q, max) {
     const nq = norm(q).trim();
     if (!nq) return [];
@@ -50,6 +59,7 @@
       if (!words.every(w => it.n.includes(w))) continue;
       let sc = it.n.startsWith(nq) ? 0 : (it.n.split(/[\s\-–]+/).some(t => t.startsWith(words[0])) ? 1 : 2);
       if (it.kind === 'lift') sc += /Bergstation/.test(it.name) ? 0.5 : -0.3;
+      if (it.kind === 'place') sc -= 3; // Orte immer oben
       scored.push([sc, it.name.length, it]);
     }
     scored.sort((a, b) => a[0] - b[0] || a[1] - b[1]);

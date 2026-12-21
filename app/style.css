@@ -427,3 +427,14 @@ body.recording #btnSettings::after { content: ''; position: absolute; top: 4px; 
 /* Routenblatt eingeklappt: nur Dauer + Ankunft, alles andere erst beim Hochziehen (Flo 21.12.) */
 body.mode-dir #sheet.mini #sheetBody > :not(.summary):not(.subsum) { display: none; }
 body.mode-dir #sheet.mini .summary { cursor: pointer; }
+/* Bus-Fahrplan unter der Busroute (wie Google: weitere Abfahrten antippen) */
+.bustimes { margin: 8px 0 4px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.bustimes .bth { font-size: 12px; font-weight: 700; color: var(--muted); padding: 7px 12px 4px; }
+.bustimes .btrow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; background: #fff; border: 0; border-top: 1px solid var(--line); text-align: left; font-size: 14px; }
+.bustimes .btrow b { font-size: 15px; min-width: 44px; }
+.bustimes .btrow .arr { color: var(--muted); }
+.bustimes .btrow .ln { display: flex; align-items: center; gap: 4px; color: #8e24aa; font-weight: 600; font-size: 13px; }
+.bustimes .btrow .ln .i { width: 13px; height: 13px; }
+.bustimes .btrow .in { margin-left: auto; color: var(--muted); font-size: 12px; }
+.bustimes .btrow.sel { background: var(--ice); box-shadow: inset 3px 0 0 var(--blue); }
+.bustimes .btrow.sel b { color: var(--blue); }

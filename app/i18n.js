@@ -74,6 +74,7 @@ const I18N = (() => {
     ['Neue Route ab der Bergstation', 'New route from the top station', 'Nieuwe route vanaf het bergstation'],
     [' · bis ', ' · to ', ' · tot '], ['\\) ab ', ') from ', ') vanaf '], [' km Bus', ' km bus', ' km bus'], ['Nächste Abfahrten', 'Next departures', 'Volgende vertrekken'], ['Heute keine Abfahrten mehr\\.', 'No more departures today.', 'Vandaag geen vertrekken meer.'],
     ['Bushaltestelle · Linie ', 'Bus stop · Line ', 'Bushalte · Lijn '],
+    ['^Abfahrten$', 'Departures', 'Vertrektijden'],
     ['Nächster Bus morgen um ', 'Next bus tomorrow at ', 'Volgende bus morgen om '], ['Nächster Bus um ', 'Next bus at ', 'Volgende bus om '], ['Nächster Bus ', 'Next bus ', 'Volgende bus '],
     ['Bus fährt jetzt ab', 'Bus leaves now from', 'Bus vertrekt nu vanaf'],
     ['Bus fährt jetzt \\(', 'Bus leaves now (', 'Bus vertrekt nu ('], ['Bus fährt in (\\d+) min \\(', 'Bus leaves in $1 min (', 'Bus vertrekt over $1 min ('],

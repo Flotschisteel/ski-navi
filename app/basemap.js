@@ -69,7 +69,7 @@ const BASEMAP_STYLE = {
   glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
   sources: {
     osm: { type: 'vector', url: 'https://tiles.openfreemap.org/planet', attribution: '© OpenMapTiles © OpenStreetMap-Mitwirkende · OpenFreeMap · Pisten: OpenSkiMap' },
-    dem: { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14, tiles: [DEM_URL], attribution: 'Höhen: Mapzen/AWS Terrain Tiles' },
+    dem: { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14, tiles: [DEM_URL], attribution: 'Höhen: Mapzen/AWS Terrain Tiles (u. a. SRTM, EU-DEM: Copernicus)' },
     hill: { type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 13, tiles: [DEM_URL] },
     rock: { type: 'raster', tileSize: 256, minzoom: 10, maxzoom: 14, tiles: ['skirock://{z}/{x}/{y}'] }
   },

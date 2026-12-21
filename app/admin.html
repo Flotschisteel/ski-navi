@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex">
-<title>A2B Ski · Feedback</title>
+<title>A2B Ski · Feedback & Nutzung</title>
 <style>
   :root { --blue: #1a56db; --line: #e3e8ef; --muted: #5f6b7a; --bg: #f4f7fb; }
   * { box-sizing: border-box; }
@@ -29,11 +29,20 @@
   details { margin-top: 6px; } summary { cursor: pointer; color: var(--blue); font-size: 13px; }
   .tools { margin: 24px 0 0; } .tools button { margin: 4px 6px 4px 0; }
   .err { background: #fde8e8; border-radius: 12px; padding: 10px 14px; margin: 10px 0; }
+  h2 { font-size: 17px; margin: 18px 0 4px; }
+  .use { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0; } @media (max-width: 520px) { .use { grid-template-columns: repeat(2, 1fr); } }
+  .chart { background: #fff; border-radius: 14px; padding: 10px 12px 6px; box-shadow: 0 1px 3px #0b2a5a14; margin: 8px 0; }
+  .bars { display: flex; align-items: flex-end; gap: 3px; height: 110px; } .bars div { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; font-size: 11px; color: var(--muted); }
+  .bars i { display: block; width: 100%; background: var(--blue); border-radius: 4px 4px 0 0; min-height: 2px; } .bars i.nav { background: #2e9e5b; }
+  .bars .lb { display: flex; gap: 3px; font-size: 10px; color: var(--muted); } .bars .lb span { flex: 1; text-align: center; }
+  .split { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; } @media (max-width: 520px) { .split { grid-template-columns: 1fr; } }
+  .split .chart div.r { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 3px 0; } .split .chart div.r span:first-child { width: 96px; flex: none; }
+  .split .chart div.r b { height: 10px; background: var(--blue); border-radius: 5px; display: inline-block; } .split .chart div.r em { font-style: normal; color: var(--muted); }
   #big { position: fixed; inset: 0; background: #000d; display: none; align-items: center; justify-content: center; z-index: 9; } #big img { max-width: 100%; max-height: 100%; }
 </style>
 </head>
 <body>
-<h1>A2B Ski · Feedback</h1>
+<h1>A2B Ski · Feedback &amp; Nutzung</h1>
 <p class="muted">Nur für dich. Zum Öffnen brauchst du deinen Admin-Schlüssel (ADMIN_KEY aus Cloudflare). Er bleibt nur auf diesem Gerät gespeichert.</p>
 <div class="login"><input id="k" type="password" placeholder="Admin-Schlüssel" autocomplete="current-password"><button id="go" class="pri">Öffnen</button></div>
 <div id="out"></div>
@@ -102,14 +111,40 @@ function render() {
 }
 $('big').onclick = () => { $('big').style.display = 'none'; };
 function dl(name, data) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' })); a.download = name; a.click(); }
+// ---------- Nutzung (anonyme Tagessummen) ----------
+const vday = (off = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format(new Date(Date.now() - off * 864e5));
+const isoWeek = s => { const t = new Date(s + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 3 - (t.getUTCDay() + 6) % 7); const y = t.getUTCFullYear(), w = 1 + Math.floor((t - Date.UTC(y, 0, 1)) / 6048e5); return `${y}-W${String(w).padStart(2, '0')}`; };
+const OSN = { ios: '📱 iPhone/iPad', android: '🤖 Android', pc: '💻 PC/Mac' };
+function usage(rows) {
+  const C = {}; rows.forEach(r => C[r.k] = r.n);
+  const g = k => C['use:' + k] || 0, t = vday(), days = [...Array(14)].map((_, i) => vday(13 - i));
+  const last7 = days.slice(-7), sum = (pre, ds) => ds.reduce((a, d) => a + g(pre + ':' + d), 0);
+  const total = rows.filter(r => r.k.startsWith('use:new:')).reduce((a, r) => a + r.n, 0);
+  const tile = (n, l) => `<div class="stat"><b>${n}</b><span class="muted">${l}</span></div>`;
+  const users = days.map(d => g('u:' + d)), navs = days.map(d => g('nav:' + d)), mx = Math.max(1, ...users, ...navs);
+  const split = (title, pre, names) => {
+    const m = {}; rows.forEach(r => { const p = r.k.split(':'); if (p[1] === pre && last7.includes(p[p.length - 1])) { const key = p.slice(2, -1).join(':'); m[key] = (m[key] || 0) + r.n; } });
+    const e = Object.entries(m).sort((a, b) => b[1] - a[1]), all = e.reduce((a, x) => a + x[1], 0) || 1, top = e.length ? e[0][1] : 1;
+    return `<div class="chart"><div class="muted" style="margin-bottom:4px">${title}</div>${e.map(([k, n]) => `<div class="r"><span>${esc(names(k))}</span><b style="width:${Math.round(n / top * 120)}px"></b><em>${n} · ${Math.round(n / all * 100)} %</em></div>`).join('') || '<span class="muted">noch keine Daten</span>'}</div>`;
+  };
+  return `<h2>Nutzung</h2>
+    <p class="muted">Anonym gezählt, ohne Geräte-Kennung. „Nutzer“ = Handys, die die App an dem Tag mindestens einmal geöffnet haben. Zeiten in österreichischer Zeit.</p>
+    <div class="use">${tile(g('u:' + t), 'Nutzer heute')}${tile(g('uw:' + isoWeek(t)), 'Nutzer diese Woche')}${tile(g('um:' + t.slice(0, 7)), 'Nutzer diesen Monat')}${tile(total, 'Nutzer gesamt')}
+      ${tile(g('new:' + t), 'neu heute')}${tile(g('open:' + t), 'App-Starts heute')}${tile(g('route:' + t), 'Routen heute')}${tile(g('nav:' + t), 'Navigationen heute')}</div>
+    <div class="chart"><div class="muted">Letzte 14 Tage · <span style="color:var(--blue)">■ Nutzer</span> · <span style="color:#2e9e5b">■ Navigationen</span> · 7 Tage: ${sum('nav', last7)} Navis, ${sum('route', last7)} Routen, ${sum('sim', last7)} Vorschauen</div>
+      <div class="bars">${days.map((d, i) => `<div title="${d}: ${users[i]} Nutzer, ${navs[i]} Navigationen">${users[i] || ''}<span style="display:flex;gap:1px;width:100%;align-items:flex-end;height:80%"><i style="height:${users[i] / mx * 100}%"></i><i class="nav" style="height:${navs[i] / mx * 100}%"></i></span></div>`).join('')}</div>
+      <div class="bars lb" style="height:auto">${days.map(d => `<span>${+d.slice(8)}.</span>`).join('')}</div></div>
+    <div class="split">${split('Gerät (7 Tage)', 'os', k => OSN[k] || k)}${split('Sprache (7 Tage)', 'lang', k => LANG[k] || 'andere')}${split('Installiert am Homescreen? (7 Tage)', 'inst', k => k === '1' ? '✅ installiert' : '🌐 im Browser')}${split('App-Version (7 Tage)', 'ver', k => k)}</div>
+    <h2>Feedback</h2>`;
+}
 async function load() {
   localStorage.setItem('a2b.ak', $('k').value);
   const out = $('out'); out.innerHTML = '<p class="muted">Lade …</p>';
   try {
-    const [s, fb] = await Promise.all([api('?what=summary'), api('?what=feedback')]);
+    const [s, fb, us] = await Promise.all([api('?what=summary'), api('?what=feedback'), api('?what=usage').catch(() => null)]);
     FB = fb;
     document.querySelector('.login').style.display = 'none';
-    out.innerHTML = `<div class="stats">
+    out.innerHTML = (us ? usage(us) : '<div class="err">Nutzungszahlen gerade nicht verfügbar.</div>') + `<div class="stats">
         <div class="stat"><b>${FB.filter(f => !f.done).length}</b><span class="muted">offen</span></div>
         <div class="stat"><b>${FB.length}</b><span class="muted">Feedbacks gesamt</span></div>
         <div class="stat"><b>${s.rides.devs || 0}</b><span class="muted">Geräte mit Fahrten</span></div></div>

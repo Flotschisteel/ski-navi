@@ -1,7 +1,7 @@
 // KI-Stimme für SkiNavi: Cloudflare Pages Function, ruft Google Text-to-Speech (Chirp 3 HD) auf.
 // Der API-Schlüssel liegt nur hier auf dem Server (Umgebungsvariable GOOGLE_TTS_KEY), nie in der App.
 // Ohne Schlüssel antwortet sie mit 503, dann spricht die App mit der iPhone-Stimme.
-const VOICES = { de: ['de-DE', 'de-DE-Chirp3-HD-Kore'], en: ['en-GB', 'en-GB-Chirp3-HD-Kore'], nl: ['nl-NL', 'nl-NL-Chirp3-HD-Kore'] };
+const VOICES = { de: ['de-DE', 'de-DE-Chirp3-HD-Kore'], en: ['en-GB', 'en-GB-Chirp3-HD-Kore'], nl: ['nl-NL', 'nl-NL-Chirp3-HD-Kore'], es: ['es-ES', 'es-ES-Chirp3-HD-Kore'] };
 import { ALLOWED, db, day, ipOf, bump, peek } from '../../server/util.js';
 // Kostendeckel: pro Tag insgesamt (TTS_DAILY_CHARS, Standard 20.000 ≈ 600.000/Monat, unter Googles 1 Mio. Gratis) und pro IP 3.000 Zeichen
 

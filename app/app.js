@@ -605,7 +605,7 @@ function showSettings() {
   const LR = new RegExp('^' + I18N.speech, 'i'), de = vs.filter(v => LR.test(v.lang)), other = vs.filter(v => !LR.test(v.lang));
   sheet(`<h2>Einstellungen</h2>
     <div class="set">
-      <div class="setl col"><span>Sprache · Language · Taal</span>${langButtons()}</div>
+      <div class="setl col"><span>Sprache · Language · Taal · Idioma</span>${langButtons()}</div>
       <label class="setl rec">${ico('route')}<span>Fahrt aufzeichnen<br><span class="sm muted">${(() => { const st = REC.stats(); return `${st.pts} GPS-Punkte · ${st.min} min · ${st.kb} KB. App offen lassen, Bildschirm bleibt an.`; })()}</span></span><input type="checkbox" id="setRec" ${REC.on ? 'checked' : ''} class="sw-in"></label>
       <label class="setl">${ico('route')}<span>Fahrten anonym an A2B Ski senden<br><span class="sm muted">Hilft, Routen und Navi zu verbessern. Ohne Namen. <a href="datenschutz.html" target="_blank">Datenschutz</a></span></span><input type="checkbox" id="setShare" ${REC.consent ? 'checked' : ''} class="sw-in"></label>
       <div class="actions"><button class="btn primary" id="recShare">Aufzeichnung teilen</button><button class="btn" id="recClear">Löschen</button></div>
@@ -647,7 +647,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v66';
+window.SKINAVI_VER = 'v67';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -690,20 +690,30 @@ function showFeedback(cat) {
   const sel = cat || 'route';
   sheet(`<h2>Feedback</h2>
     <div class="fb">
+      <p class="fbintro">Was ist passiert, was fehlt, was wäre besser? Ein Foto oder Screenshot hilft sehr. Dein Feedback sieht nur der Entwickler.</p>
       <div class="fbcats">${FB_CATS.map(([k, t]) => `<button data-c="${k}" class="chip ${k === sel ? 'on' : ''}">${t}</button>`).join('')}</div>
       <textarea id="fbText" rows="5" maxlength="4000" placeholder="Was passt, was nicht? Je genauer, desto besser (z. B. „Bei der Abzweigung unter der Galzig-Bergstation sagt sie links, es geht aber rechts“)."></textarea>
+      <label class="btn wide fbphoto" id="fbPhotoBtn"><input type="file" accept="image/*" id="fbImg" hidden>📷 <span>Foto oder Screenshot anhängen</span></label>
+      <div id="fbPrev" class="fbprev hidden"><img alt=""><button class="btn" id="fbImgDel">Foto entfernen</button></div>
       <label class="fbchk"><input type="checkbox" id="fbCtx" checked> Standort, aktuelle Route und letzte App-Ereignisse mitschicken</label>
       <input id="fbContact" type="text" maxlength="200" placeholder="Name oder Kontakt (freiwillig, für Rückfragen)" value="${esc(localStorage.getItem('skinavi.fbContact') || '')}">
       <button class="btn primary wide" id="fbSend">Senden</button>
       <div class="sm muted">Geht auch offline: dann wird es später gesendet. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
     </div>`);
-  let c = sel;
+  let c = sel, img = null;
+  $('fbImg').onchange = async e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    try { img = await shrinkPhoto(f); $('fbPrev').querySelector('img').src = img; $('fbPrev').classList.remove('hidden'); $('fbPhotoBtn').classList.add('hidden'); }
+    catch (err) { img = null; toast('Foto konnte nicht gelesen werden'); }
+  };
+  $('fbImgDel').onclick = () => { img = null; $('fbImg').value = ''; $('fbPrev').classList.add('hidden'); $('fbPhotoBtn').classList.remove('hidden'); };
   document.querySelectorAll('.fbcats button').forEach(b => b.onclick = () => { c = b.dataset.c; document.querySelectorAll('.fbcats button').forEach(x => x.classList.toggle('on', x === b)); });
   $('fbSend').onclick = async () => {
     const text = $('fbText').value.trim();
     if (!text) { toast('Bitte kurz beschreiben, was los ist.'); $('fbText').focus(); return; }
     const contact = $('fbContact').value.trim(); localStorage.setItem('skinavi.fbContact', contact);
     const body = { dev: REC.dev(), cat: c, text, contact, ver: window.SKINAVI_VER, lang: I18N.lang, ua: navigator.userAgent };
+    if (img) body.img = img;
     if ($('fbCtx').checked) {
       body.pos = me ? me.map(x => +x.toFixed(5)) : null;
       body.to = state.to ? { name: state.to.name, c: state.to.coord && state.to.coord.map(x => +x.toFixed(5)) } : null;
@@ -717,9 +727,25 @@ function showFeedback(cat) {
     hideSheet();
   };
 }
+// Foto fürs Feedback verkleinern: längste Seite max. 1280 px, JPEG ≈ 100–300 KB (passt in die Datenbank und übers Handynetz)
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    let max = 1280, q = 0.72, out = '';
+    for (let k = 0; k < 4; k++) {
+      const s = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), cv = document.createElement('canvas');
+      cv.width = Math.round(im.naturalWidth * s); cv.height = Math.round(im.naturalHeight * s);
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      out = cv.toDataURL('image/jpeg', q); if (out.length < 600000) break; max *= 0.8; q -= 0.08;
+    }
+    return out;
+  } finally { URL.revokeObjectURL(url); }
+}
 async function sendFeedback(body) {
   try { const r = await fetch('/api/feedback', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) return true; if (r.status === 400 || r.status === 413) return true; } catch (e) {}
-  const qq = JSON.parse(localStorage.getItem('skinavi.fbq') || '[]'); qq.push(body); localStorage.setItem('skinavi.fbq', JSON.stringify(qq.slice(-20)));
+  const qq = JSON.parse(localStorage.getItem('skinavi.fbq') || '[]'); qq.push(body);
+  try { localStorage.setItem('skinavi.fbq', JSON.stringify(qq.slice(-20))); } catch (e) { try { localStorage.setItem('skinavi.fbq', JSON.stringify(qq.slice(-20).map(b => Object.assign({}, b, { img: undefined })))); } catch (e2) {} } // Handyspeicher voll → Fotos weglassen
   return false;
 }
 async function flushFeedback() {
@@ -742,7 +768,7 @@ function bindLang(after) {
   });
 }
 function updLangBtn() { const L = I18N.LANGS[I18N.lang]; $('btnLang').innerHTML = `<span class="fl">${L.flag}</span>${I18N.lang.toUpperCase()}`; }
-function showLang() { sheet(`<h2 class="notranslate">Sprache · Language · Taal</h2>${langButtons()}<div class="sm muted">Ansagen und Anzeige · voice and screen · stem en scherm</div>`); bindLang(() => { hideSheet(); setTimeout(firstRunNext, 400); }); }
+function showLang() { sheet(`<h2 class="notranslate">Sprache · Language · Taal · Idioma</h2>${langButtons()}<div class="sm muted">Ansagen und Anzeige · voice and screen · stem en scherm · voz y pantalla</div>`); bindLang(() => { hideSheet(); setTimeout(firstRunNext, 400); }); }
 updLangBtn();
 $('btnLang').onclick = showLang;
 // Sprechtempo ist fest (natürlich klingend); früher gespeicherte Werte zurücksetzen
@@ -815,7 +841,7 @@ document.querySelectorAll('.chip[data-cat]').forEach(ch => ch.onclick = () => sh
 
 // ---------- Events (nur offizielle Quellen, mit Link) ----------
 let EVENTS = null;
-const loc = (o, k) => (I18N.lang !== 'de' && o[k + '_' + I18N.lang]) || o[k]; // übersetztes Feld, sonst Deutsch
+const loc = (o, k) => (I18N.lang !== 'de' && (o[k + '_' + I18N.lang] || (I18N.lang === 'es' && o[k + '_en']))) || o[k]; // Spanisch: sonst Englisch // übersetztes Feld, sonst Deutsch
 async function loadEvents() { if (!EVENTS) EVENTS = await (await fetch('data/events.json')).json(); return EVENTS; }
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 function eventsOn(day) { // alle Termine an einem Tag (YYYY-MM-DD)
@@ -1007,7 +1033,7 @@ function updateAvBtn() {
 }
 const AV_SPOTS = [['St. Anton · St. Christoph', [10.24, 47.14]], ['Rendl', [10.27, 47.11]], ['Lech · Zürs', [10.15, 47.19]], ['Warth · Schröcken', [10.17, 47.26]], ['Stuben · Sonnenkopf', [10.13, 47.12]]];
 const ASP_ORDER = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-const aspTxt = l => l.length >= 8 ? 'alle Hangrichtungen' : ASP_ORDER.filter(x => l.includes(x)).map(x => I18N.lang === 'en' ? x : x.replace('E', 'O')).join(', ');
+const aspTxt = l => l.length >= 8 ? 'alle Hangrichtungen' : ASP_ORDER.filter(x => l.includes(x)).map(x => I18N.lang === 'en' ? x : I18N.lang === 'es' ? x.replace('W', 'O') : x.replace('E', 'O')).join(', ');
 // Gefahr nach Höhe als kleiner Berg: oben/unten in der Farbe der Warnstufe, Grenze beschriftet
 function avPyr(rs) {
   const L = r => ({ low: 1, moderate: 2, considerable: 3, high: 4, very_high: 5 }[r.mainValue] || 0);

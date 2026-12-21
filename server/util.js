@@ -1,5 +1,6 @@
 // Gemeinsame Helfer für die Cloudflare Pages Functions (Feedback, Fahrten, Admin, Stimme)
-export const ALLOWED = /^https:\/\/([a-z0-9-]+\.)?ski-navi\.pages\.dev$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+// Seit 20.12. heißt die App a2bski.pages.dev – ohne diesen Eintrag lehnte der Server Feedback/Fahrten von der neuen Adresse ab (403).
+export const ALLOWED = /^https:\/\/([a-z0-9-]+\.)?(ski-navi|a2bski)\.pages\.dev$|^https:\/\/(www\.)?a2bski\.(com|app)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 export const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' } });
 export function badOrigin(request) {
   const o = request.headers.get('Origin') || '';
@@ -14,7 +15,10 @@ export async function db(env) {
       d.prepare('CREATE TABLE IF NOT EXISTS rides (id INTEGER PRIMARY KEY AUTOINCREMENT, dev TEXT, started TEXT, part INTEGER, at TEXT, ua TEXT, pts INTEGER, body TEXT)'),
       d.prepare('CREATE INDEX IF NOT EXISTS rides_dev ON rides(dev)'),
       d.prepare('CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, dev TEXT, at TEXT, cat TEXT, text TEXT, contact TEXT, body TEXT)'),
-      d.prepare('CREATE TABLE IF NOT EXISTS counters (k TEXT PRIMARY KEY, n INTEGER)')
+      d.prepare('CREATE TABLE IF NOT EXISTS counters (k TEXT PRIMARY KEY, n INTEGER)'),
+      // Foto/Screenshot zum Feedback (JPEG als data-URL, eigene Tabelle, damit die Liste leicht bleibt) und Status „erledigt“
+      d.prepare('CREATE TABLE IF NOT EXISTS feedback_img (fb INTEGER PRIMARY KEY, img TEXT)'),
+      d.prepare('CREATE TABLE IF NOT EXISTS feedback_done (fb INTEGER PRIMARY KEY, at TEXT)')
     ]);
     ready.add(d);
   }
@@ -22,6 +26,7 @@ export async function db(env) {
   if (Math.random() < 0.05) {
     const old = new Date(Date.now() - 90 * 864e5).toISOString();
     await d.batch([d.prepare('DELETE FROM rides WHERE at < ?').bind(old), d.prepare('DELETE FROM feedback WHERE at < ?').bind(old),
+      d.prepare('DELETE FROM feedback_img WHERE fb NOT IN (SELECT id FROM feedback)'), d.prepare('DELETE FROM feedback_done WHERE fb NOT IN (SELECT id FROM feedback)'),
       d.prepare("DELETE FROM counters WHERE k NOT LIKE 'tts:all:%' AND substr(k, -10) < ?").bind(old.slice(0, 10))]);
   }
   return d;

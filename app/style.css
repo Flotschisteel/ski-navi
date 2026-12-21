@@ -446,3 +446,9 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .beta ul, .about ul { margin: 6px 0 12px; padding-left: 20px; font-size: 14px; line-height: 1.45; }
 .about h3 { font-size: 15px; margin: 16px 0 8px; }
 .about .btn.wide, .beta .btn.wide { margin: 6px 0; text-decoration: none; justify-content: center; }
+
+/* Feedback: Hinweis oben, Foto anhängen + Vorschau */
+.fbintro { font-size: 14px; line-height: 1.45; color: var(--text); margin: 0 0 8px; }
+.fb .fbphoto { width: 100%; margin: 0 0 8px; justify-content: center; cursor: pointer; }
+.fbprev { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+.fbprev img { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }

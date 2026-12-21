@@ -10,6 +10,8 @@ const I18N = (() => {
 
   // [deutsches Muster, Englisch, Niederländisch] – längere Muster zuerst. $1 … = eingesetzte Teile (z. B. Namen, Zahlen).
   const R = [
+    ['Fahrten anonym senden und so die App verbessern \\(jederzeit abschaltbar\\)\\.', 'Send rides anonymously to help improve the app (can be turned off anytime).', 'Ritten anoniem versturen en zo de app verbeteren (altijd uit te zetten).'], ["^Los geht's$", "Let's go", 'Aan de slag'],
+    ['^Danach fragt das Handy einmal nach Standort und Kompass: bitte „Erlauben“\\.$', 'Your phone will then ask once for location and compass: please tap “Allow”.', 'Daarna vraagt je telefoon één keer om locatie en kompas: tik op „Sta toe”.'],
     ['Standort ist gesperrt', 'Location is blocked', 'Locatie is geblokkeerd'], ['^Das Handy gibt A2B Ski gerade keinen Standort\\. So schaltest du ihn frei:$', 'Your phone is not giving A2B Ski a location. Here is how to allow it:', 'Je telefoon geeft A2B Ski geen locatie. Zo zet je het aan:'], ['^Nochmal versuchen$', 'Try again', 'Opnieuw proberen'],
     ['^Einstellungen › Datenschutz & Sicherheit › Ortungsdienste: an\\.$', 'Settings › Privacy & Security › Location Services: on.', 'Instellingen › Privacy en beveiliging › Locatievoorzieningen: aan.'],
     ['^Dort ganz unten „Safari-Websites“: „Beim Verwenden der App“ und „Genauer Standort“ an\\.$', 'At the very bottom, “Safari Websites”: “While Using the App” and “Precise Location” on.', 'Helemaal onderaan „Safari-websites”: „Bij gebruik van app” en „Exacte locatie” aan.'],
@@ -562,7 +564,7 @@ const I18N = (() => {
     "Standort geht nur über https": "La ubicación solo funciona con https",
     "Dieses Gerät liefert keinen Standort": "Este dispositivo no da ubicación",
     "Standort braucht zu lange\\. Nochmal auf ◎ tippen\\.": "La ubicación tarda demasiado. Vuelve a tocar ◎.",
-    "Kein GPS-Signal\\. Kurz ins Freie gehen und nochmal tippen\\.": "Sin señal GPS. Sal al exterior y vuelve a tocar.", "Standort ist gesperrt": "La ubicación está bloqueada", "^Das Handy gibt A2B Ski gerade keinen Standort\\. So schaltest du ihn frei:$": "Tu móvil no le da ubicación a A2B Ski. Así la activas:", "^Nochmal versuchen$": "Reintentar",
+    "Kein GPS-Signal\\. Kurz ins Freie gehen und nochmal tippen\\.": "Sin señal GPS. Sal al exterior y vuelve a tocar.", "Fahrten anonym senden und so die App verbessern \\(jederzeit abschaltbar\\)\\.": "Enviar recorridos de forma anónima para mejorar la app (se puede desactivar).", "^Los geht's$": "¡Vamos!", "^Danach fragt das Handy einmal nach Standort und Kompass: bitte „Erlauben“\\.$": "Después el móvil pedirá una vez ubicación y brújula: toca «Permitir».", "Standort ist gesperrt": "La ubicación está bloqueada", "^Das Handy gibt A2B Ski gerade keinen Standort\\. So schaltest du ihn frei:$": "Tu móvil no le da ubicación a A2B Ski. Así la activas:", "^Nochmal versuchen$": "Reintentar",
     "^Einstellungen › Datenschutz & Sicherheit › Ortungsdienste: an\\.$": "Ajustes › Privacidad y seguridad › Localización: activada.",
     "^Dort ganz unten „Safari-Websites“: „Beim Verwenden der App“ und „Genauer Standort“ an\\.$": "Abajo del todo, «Sitios web de Safari»: «Cuando se use la app» y «Ubicación exacta» activada.",
     "^Einstellungen › Apps › Safari › Standort: „Fragen“ oder „Erlauben“\\.$": "Ajustes › Apps › Safari › Ubicación: «Preguntar» o «Permitir».",

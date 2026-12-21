@@ -177,8 +177,8 @@ onMapReady(async () => {
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 2500); // nicht ewig auf die letzte Kachel warten
   geoInit();
   // Erster Start: Testversion-Hinweis sofort nach dem Startbild, Mitmach-Frage später; nicht über ein offenes Blatt legen
-  if (I18N.chosen && (!REC.asked || !localStorage.getItem(BETA_KEY))) { let n = 0; const first = () => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) firstRunNext(); else if (++n < 40) setTimeout(first, 1500); }; setTimeout(first, localStorage.getItem(BETA_KEY) ? 7000 : 600); }
-  if (!I18N.chosen) { const ask = () => $('splash').classList.contains('done') ? setTimeout(() => { localStorage.setItem('skinavi.lang', I18N.lang); showLang(); }, 500) : setTimeout(ask, 300); ask(); }
+  // Erster Start: EIN Blatt (Sprache, Testversion, Mitmachen) und EIN Knopf, der Standort + Kompass gleich mit anfragt (Flo 21.12.: „alles mit einmal“)
+  if (needWelcome()) { let n = 0; const first = () => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) showWelcome(); else if (++n < 40) setTimeout(first, 800); }; setTimeout(first, 400); }
   SkiTerrain.loadAvalanche().then(ok => {
     if (!ok) return;
     updateAvBtn();
@@ -429,6 +429,7 @@ function onGps(p) {
 }
 // Standort verweigert: Schritt-für-Schritt-Hilfe. Homebildschirm-App hat auf dem iPhone eine EIGENE Erlaubnis,
 // die nach einem „Nicht erlauben“ hängen bleibt, auch wenn Safari den Standort darf → Symbol neu hinzufügen hilft.
+let gpsErrInfo = '';
 function showGpsHelp() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const steps = ios ? [
@@ -440,10 +441,12 @@ function showGpsHelp() {
   sheet(`<h2>${ico('locate')} Standort ist gesperrt</h2>
     <div class="sm muted">Das Handy gibt A2B Ski gerade keinen Standort. So schaltest du ihn frei:</div>
     <ol class="gpshelp">${steps.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
-    <button class="btn primary wide" id="gpsRetry">Nochmal versuchen</button>`);
+    <button class="btn primary wide" id="gpsRetry">Nochmal versuchen</button>
+    <div class="sm muted notranslate">Info: ${esc(gpsErrInfo)} · ${home ? 'Home-Bildschirm' : 'Browser'} · ${esc((navigator.userAgent.match(/OS (\d+[_\d]*)/) || ['', '?'])[1].replace(/_/g, '.'))} · ${esc(window.SKINAVI_VER)}</div>`);
   $('gpsRetry').onclick = () => { hideSheet(); wantCenter = true; if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; } navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); };
 }
 function onGpsErr(err) {
+  gpsErrInfo = 'Fehler ' + err.code + (err.message ? ' ' + String(err.message).slice(0, 60) : '');
   REC.ev('gpserr', err.code + ' ' + (err.message || '')); USE.x('gpserr', ['', 'GPS verweigert', 'GPS nicht verfügbar', 'GPS Zeitüberschreitung'][err.code] || 'GPS-Fehler');
   if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
   if (err.code === 1 && (wantCenter || pendingRoute || pendingSlope || pendingWc)) showGpsHelp();
@@ -457,7 +460,7 @@ let wantCenter = false;
 // (v. a. als App am Homebildschirm, die eine eigene Erlaubnis hat) ohne Tippen oft gar nicht
 // oder lehnt still ab → dann deutlich auf ◎ hinweisen; ein Tipp darauf fragt sauber nach.
 function geoInit() {
-  const hint = () => { $('btnLocate').classList.add('pulse'); toast('Tippe auf ◎ und erlaube den Standort.'); };
+  const hint = () => { $('btnLocate').classList.add('pulse'); if (!needWelcome()) toast('Tippe auf ◎ und erlaube den Standort.'); };
   if (!navigator.permissions || !navigator.permissions.query) { startGps(); return; }
   navigator.permissions.query({ name: 'geolocation' }).then(st => {
     if (st.state === 'granted') startGps();
@@ -724,7 +727,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v75';
+window.SKINAVI_VER = 'v76';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -735,6 +738,26 @@ function showBeta(then) {
       <button class="btn primary wide" id="betaOk">Verstanden</button>
     </div>`);
   $('betaOk').onclick = () => { localStorage.setItem(BETA_KEY, '1'); hideSheet(); if (then) setTimeout(then, 300); };
+}
+const needWelcome = () => !I18N.chosen || !localStorage.getItem(BETA_KEY) || !REC.asked;
+function showWelcome() {
+  sheet(`<h2>Willkommen bei A2B Ski</h2>
+    <div class="beta welcome">
+      ${langButtons()}
+      <div class="betabox"><b>Testversion.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
+      <label class="fbchk"><input type="checkbox" id="wRec"> Fahrten anonym senden und so die App verbessern (jederzeit abschaltbar). <a href="datenschutz.html" target="_blank">Datenschutz</a></label>
+      <button class="btn primary wide" id="wGo">Los geht's</button>
+      <div class="sm muted">Danach fragt das Handy einmal nach Standort und Kompass: bitte „Erlauben“.</div>
+    </div>`);
+  bindLang(() => showWelcome()); // Sprache wechseln: Blatt bleibt offen, gleich übersetzt
+  $('wGo').onclick = () => {
+    localStorage.setItem('skinavi.lang', I18N.lang); localStorage.setItem(BETA_KEY, '1');
+    const rec = $('wRec').checked; REC.setConsent(rec); if (rec) REC.set(true);
+    hideSheet(); $('btnLocate').classList.remove('pulse');
+    // alles aus diesem einen Tipp heraus anfragen (iOS fragt nur nach einem Tippen)
+    startCompass(); try { Nav.unlock(); } catch (e) {}
+    if (navigator.geolocation) { wantCenter = !me; navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); }
+  };
 }
 function firstRunNext() { if (!localStorage.getItem(BETA_KEY)) showBeta(() => { if (!REC.asked) showJoin(); }); else if (!REC.asked) showJoin(); }
 function showAbout() {
@@ -846,7 +869,7 @@ function bindLang(after) {
   });
 }
 function updLangBtn() { const L = I18N.LANGS[I18N.lang]; $('btnLang').innerHTML = `<span class="fl">${L.flag}</span>${I18N.lang.toUpperCase()}`; }
-function showLang() { sheet(`<h2 class="notranslate">Sprache · Language · Taal · Idioma</h2>${langButtons()}<div class="sm muted">Ansagen und Anzeige · voice and screen · stem en scherm · voz y pantalla</div>`); bindLang(() => { hideSheet(); setTimeout(firstRunNext, 400); }); }
+function showLang() { sheet(`<h2 class="notranslate">Sprache · Language · Taal · Idioma</h2>${langButtons()}<div class="sm muted">Ansagen und Anzeige · voice and screen · stem en scherm · voz y pantalla</div>`); bindLang(() => { hideSheet(); if (needWelcome()) setTimeout(showWelcome, 400); }); }
 updLangBtn();
 $('btnLang').onclick = showLang;
 // Sprechtempo ist fest (natürlich klingend); früher gespeicherte Werte zurücksetzen

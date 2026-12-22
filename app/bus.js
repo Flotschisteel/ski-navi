@@ -182,13 +182,32 @@ const BUS = (() => {
     return [pts[0]].concat(sh.slice(i0, i1 + 1), [pts[pts.length - 1]]);
   }
   function stopsGeo() {
-    return { type: 'FeatureCollection', features: D.stops.map((s, i) => ({ type: 'Feature', id: i, properties: { i, name: s[0] }, geometry: { type: 'Point', coordinates: [s[1], s[2]] } })) };
+    const sl = stopLines();
+    return { type: 'FeatureCollection', features: D.stops.map((s, i) => ({ type: 'Feature', id: i, properties: { i, name: s[0], lines: sl[i] }, geometry: { type: 'Point', coordinates: [s[1], s[2]] } })) };
   }
   // Linienverläufe für die Karte (wie Google Maps die ÖV-Linien zeigt), je Form mit Liniennummern
+  // Je Abschnitt zwischen zwei Haltestellen eine Linie mit ALLEN Linien, die dort fahren (statt übereinanderliegender
+  // Formen je Fahrt – sonst sieht man z. B. in Lech nur „703“, obwohl auch 750/760 dort fahren)
   function linesGeo() {
-    const refs = new Map();
-    D.trips.forEach(t => { if (t[4] < 0) return; if (!refs.has(t[4])) refs.set(t[4], new Set()); refs.get(t[4]).add(D.routes[t[0]][0]); });
-    return { type: 'FeatureCollection', features: [...refs].map(([si, r]) => ({ type: 'Feature', properties: { ref: [...r].sort().join(' · ') }, geometry: { type: 'LineString', coordinates: D.shapes[si] } })) };
+    const seg = new Map();
+    D.trips.forEach(t => {
+      const st = t[3], ref = D.routes[t[0]][0];
+      for (let i = 0; i + 1 < st.length; i++) {
+        const u = st[i][0], v = st[i + 1][0]; if (u === v) continue;
+        const k = u < v ? u + '-' + v : v + '-' + u;
+        let g = seg.get(k);
+        if (!g) { g = { c: shapeCoords(t, i, i + 1), r: new Set() }; seg.set(k, g); }
+        g.r.add(ref);
+      }
+    });
+    const ord = (a, b) => (parseInt(a) || 999) - (parseInt(b) || 999) || a.localeCompare(b);
+    return { type: 'FeatureCollection', features: [...seg.values()].map(g => ({ type: 'Feature', properties: { ref: [...g.r].sort(ord).join(' · ') }, geometry: { type: 'LineString', coordinates: g.c } })) };
+  }
+  // Linien je Haltestelle für die Beschriftung an der Haltestelle
+  function stopLines() {
+    const m = D.stops.map(() => new Set());
+    D.trips.forEach(t => t[3].forEach(x => m[x[0]].add(D.routes[t[0]][0])));
+    return m.map(x => [...x].sort((a, b) => (parseInt(a) || 999) - (parseInt(b) || 999) || a.localeCompare(b)).join(' '));
   }
   // Datenstand für die Fußzeile
   function validTo() { const s = D.services[0] ? D.services[0].length : 0; const d = new Date(day0 + (s - 1) * 864e5); return d; }

@@ -739,7 +739,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v78';
+window.SKINAVI_VER = 'v79';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1642,9 +1642,11 @@ function busLayer() {
     layout: { 'symbol-placement': 'line', 'symbol-spacing': 600, 'text-field': ['get', 'ref'], 'text-size': 11, 'text-font': FONT.b, 'text-optional': true },
     paint: { 'text-color': BUS_COL, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } }, below);
   map.addLayer({ id: 'bus-stops', type: 'symbol', source: 'busstops', minzoom: 13,
-    layout: { 'icon-image': 'bus-stop', 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.7, 16, 1], 'icon-allow-overlap': true } });
-  map.addLayer({ id: 'bus-stops-lbl', type: 'symbol', source: 'busstops', minzoom: 15.2,
-    layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': FONT.b, 'text-offset': [0, 1.3], 'text-anchor': 'top', 'text-optional': true },
+    layout: { 'icon-image': 'bus-stop', 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.75, 16, 1.15], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
+  // Name + alle Linien an der Haltestelle (wie Google Maps), Liniennummern schon ab Zoom 14,5
+  map.addLayer({ id: 'bus-stops-lbl', type: 'symbol', source: 'busstops', minzoom: 14.5,
+    layout: { 'text-field': ['step', ['zoom'], ['get', 'lines'], 15.5, ['format', ['get', 'name'], {}, '\n', {}, ['get', 'lines'], { 'font-scale': 0.95 }]],
+      'text-size': 11, 'text-font': FONT.b, 'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-optional': true },
     paint: { 'text-color': BUS_COL, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } });
 }
 function busPlace(i) {

@@ -476,9 +476,9 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .welcome .langs { flex-direction: row; gap: 6px; }
 .welcome .langs button { flex: 1; flex-direction: column; gap: 4px; padding: 8px 4px; font-size: 12px; text-align: center; border-radius: 12px; }
 .welcome .langs button .fl { font-size: 22px; }
-.welcome .betabox { margin: 8px 0; font-size: 14px; }
+.welcome .betabox { margin: 6px 0; font-size: 13.5px; }
 .welcome .fbchk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 8px 0 12px; }
-.welcome .wjoin { margin: 8px 0 10px; line-height: 1.4; color: #3c4043; }
+.welcome .wjoin { margin: 6px 0 8px; line-height: 1.4; color: #3c4043; }
 .welcome .wno { margin-top: 6px; background: none; border: none; color: #5f6368; font-size: 14px; box-shadow: none; }
 .frtog { display: flex; align-items: center; gap: 8px; width: 100%; margin: 4px 0 8px; padding: 10px 12px; border: 1.5px dashed #c9a400; border-radius: 12px; background: #fffbea; font: 600 14px system-ui, sans-serif; color: #5c4a00; text-align: left; }
 .frtog b { margin-left: auto; color: #8a7300; }
@@ -497,10 +497,12 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .areab.on { border-color: #1a73e8; background: #e8f0fe; }
 .areab.on b { color: #1a73e8; }
 .wq { font-weight: 700; margin: 10px 0 4px; }
-.welcome .areas { flex-direction: row; gap: 6px; margin: 0 0 8px; }
-.welcome .areab { flex: 1; padding: 8px 10px; border-radius: 12px; }
-.welcome .areab span { display: none; }
-.welcome .areab b { font-size: 14px; }
+.welcome .wq { font-size: 20px; margin: 4px 0 8px; }
+.welcome .areas { gap: 10px; margin: 0 0 12px; }
+.welcome .areab { min-height: 68px; padding: 9px 44px 9px 16px; justify-content: center; border-radius: 16px; position: relative; }
+.welcome .areab b { font-size: 21px; line-height: 1.2; }
+.welcome .areab span { font-size: 14px; }
+.welcome .areab.on::after { content: '✓'; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); font: 700 24px/1 system-ui, sans-serif; color: #1a73e8; }
 .skib { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; height: auto; padding: 10px 14px; text-align: left; align-items: flex-start; white-space: normal; }
 .skib span { font-size: 12px; font-weight: 400; color: #5f6368; }
 

@@ -756,8 +756,8 @@ const needWelcome = () => !I18N.chosen || !localStorage.getItem(BETA_KEY) || !RE
 function showWelcome() {
   sheet(`<h2>Willkommen bei A2B Ski</h2>
     <div class="beta welcome">
-      ${langButtons()}
       <div class="wq">Wo fährst du?</div>${areaButtons()}
+      ${langButtons()}
       <div class="betabox"><b>Testversion.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
       <div class="sm wjoin">Hilf mit: Deine Fahrten zeigen uns anonym, wo die Navigation danebenliegt. So werden die Routen für alle besser. Jederzeit abschaltbar. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
       <button class="btn primary wide" id="wGo">Mitmachen und los</button>

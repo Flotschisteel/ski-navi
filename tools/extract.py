@@ -1,6 +1,8 @@
-# Filtert OpenSkiMap-GeoJSON auf die Arlberg-BBox und wandelt in Overpass-ähnliches JSON.
+# Filtert OpenSkiMap-GeoJSON auf ein Gebiet (tools/areas.py) und wandelt in Overpass-ähnliches JSON.
+# Aufruf: python3 tools/extract.py datei.geojson [gebiet]
 import json, sys
-S, W, N, E = 47.08, 10.03, 47.28, 10.34
+from areas import AREAS, NAME_FIX, NOT_BUILT, STATUS_FIX
+W, S, E, N = AREAS[sys.argv[2] if len(sys.argv) > 2 else 'arlberg']['bbox']
 def inside(coords):
     def walk(c):
         if isinstance(c[0], (int, float)):
@@ -29,9 +31,15 @@ n = 0
 for ft in feats(sys.argv[1]):
     p = ft['properties']
     if not inside(ft['geometry']['coordinates']): continue
+    if p.get('name') in STATUS_FIX: p['status'] = STATUS_FIX[p['name']][0]
+    if p.get('status') in NOT_BUILT: continue  # nur geplante / nicht mehr vorhandene Lifte und Pisten nie anbieten
     for coords, area in lines_of(ft['geometry']):
         n += 1
         tags = {'name': p.get('name') or '', 'ref': p.get('ref') or '', 'osa_id': p['id']}
+        # „51, 51b, 50, 50a, 30“ (mehrere Pisten auf einem Stück): höchstens zwei Nummern, sonst unlesbar
+        if tags['ref'].count(',') > 1: tags['ref'] = ','.join(x.strip() for x in tags['ref'].split(',')[:2])
+        tags['name'] = NAME_FIX.get(tags['name'], tags['name'])
+        if p.get('liftType') and tags['name'][:1].islower(): tags['name'] = tags['name'][0].upper() + tags['name'][1:]
         if p.get('liftType'):
             tags['aerialway'] = p['liftType']
             if p.get('duration'): tags['duration'] = 'PT%dS' % round(float(p['duration']))  # OpenSkiMap: Sekunden

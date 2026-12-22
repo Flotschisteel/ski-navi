@@ -485,3 +485,19 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .frnote { margin-top: 10px; color: #8a5a00; line-height: 1.4; }
 .frtog small { font-weight: 500; color: #8a5a00; }
 .gpsmore { margin: 10px 0; } .gpsmore summary { color: #1a73e8; font-weight: 600; }
+
+/* Skigebiet wählen */
+#areaChip { font-weight: 700; }
+.areas { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 10px; }
+.areab { display: flex; flex-direction: column; gap: 3px; padding: 11px 14px; border: 2px solid #dadce0; border-radius: 14px; background: #fff; color: #202124; text-align: left; font: 400 13px/1.35 system-ui, sans-serif; }
+.areab b { font-size: 16px; }
+.areab span { color: #5f6368; }
+.areab.on { border-color: #1a73e8; background: #e8f0fe; }
+.areab.on b { color: #1a73e8; }
+.wq { font-weight: 700; margin: 10px 0 4px; }
+.welcome .areas { flex-direction: row; gap: 6px; margin: 0 0 8px; }
+.welcome .areab { flex: 1; padding: 8px 10px; border-radius: 12px; }
+.welcome .areab span { display: none; }
+.welcome .areab b { font-size: 14px; }
+.skib { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; height: auto; padding: 10px 14px; text-align: left; align-items: flex-start; white-space: normal; }
+.skib span { font-size: 12px; font-weight: 400; color: #5f6368; }

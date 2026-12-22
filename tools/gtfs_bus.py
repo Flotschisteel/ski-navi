@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Schneidet aus der österreichischen GTFS-Datei (Soll-Fahrplandaten, data.mobilitaetsverbuende.at, CC BY 4.0)
-alle Bus-/Bahnfahrten rund um den Arlberg heraus und schreibt app/data/bus.json (kompakt, offline nutzbar).
+alle Bus-/Bahnfahrten eines Gebiets (tools/areas.py) heraus und schreibt app/data/bus[-gebiet].json (kompakt, offline nutzbar).
 
-Aufruf: python3 tools/gtfs_arlberg.py <gtfs.zip> [app/data/bus.json]
+Aufruf: python3 tools/gtfs_bus.py <gtfs.zip> [arlberg|flachau] [ziel.json]
+Arlberg: Paket Vorarlberg (VMOBIL). Flachau/Zauchensee: Paket Salzburg (SVV).
 """
 import csv, io, json, sys, zipfile
+from areas import AREAS
 
-BBOX = (10.00, 47.07, 10.36, 47.29)  # W, S, E, N (St. Anton/Lech/Zürs/Stuben/Warth/Schröcken + Zufahrt)
+AREA = sys.argv[2] if len(sys.argv) > 2 else 'arlberg'
+BBOX = AREAS[AREA]['gtfs']  # W, S, E, N
 
 
 def rows(z, name):
@@ -148,4 +151,4 @@ def main(src, dst):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'app/data/bus.json')
+    main(sys.argv[1], sys.argv[3] if len(sys.argv) > 3 else f"app/data/bus{AREAS[AREA]['suffix']}.json")

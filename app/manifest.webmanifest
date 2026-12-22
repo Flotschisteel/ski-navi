@@ -1,7 +1,7 @@
 {
   "name": "A2B Ski",
   "short_name": "A2B Ski",
-  "description": "Navigation über Pisten und Lifte am Arlberg",
+  "description": "Navigation über Pisten und Lifte: Arlberg, Flachau und Zauchensee",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,0 +1,482 @@
+{
+ "updated": "2026-12-22",
+ "venues": [
+  {
+   "p": "Mooserwirt",
+   "c": [
+    10.2571,
+    47.12778
+   ],
+   "n": "MooserWirt",
+   "town": "St. Anton",
+   "g": [
+    "piste"
+   ],
+   "t": "Direkt an Piste 50. Party mit DJ ab 15 Uhr",
+   "t_en": "Right on run 50. Party with DJ from 3 pm",
+   "t_nl": "Direct aan piste 50. Feest met dj vanaf 15 uur",
+   "src": "https://www.skiarlberg.at/en/st-anton/culinary-experiences/mooserwirt_r_1585",
+   "h": "Mo-Su 11:00-20:00",
+   "phone": "+43 5446 3588"
+  },
+  {
+   "p": "Krazy Kanguruh",
+   "c": [
+    10.25627,
+    47.12948
+   ],
+   "n": "Krazy Kanguruh",
+   "town": "St. Anton",
+   "g": [
+    "piste"
+   ],
+   "t": "Kult seit den 70ern, über dem MooserWirt",
+   "t_en": "A classic since the 70s, above MooserWirt",
+   "t_nl": "Klassieker sinds de jaren 70, boven MooserWirt",
+   "src": "https://www.skiarlberg.at/en/st-anton/culinary-experiences/krazy-kanguruh_r_1584",
+   "h": "Mo-Su 11:00-20:00",
+   "phone": "+43 5446 2633"
+  },
+  {
+   "p": "Taps",
+   "c": [
+    10.25611,
+    47.12944
+   ],
+   "n": "Taps",
+   "town": "St. Anton",
+   "g": [
+    "piste"
+   ],
+   "t": "Zwischen Krazy Kanguruh und MooserWirt",
+   "t_en": "Between Krazy Kanguruh and MooserWirt",
+   "t_nl": "Tussen Krazy Kanguruh en MooserWirt",
+   "src": "https://www.sno.co.uk/blog/?p=7322",
+   "h": "Mo-Su 11:00-20:00"
+  },
+  {
+   "p": "Griabli",
+   "c": [
+    10.2566,
+    47.1282
+   ],
+   "n": "Griabli",
+   "town": "St. Anton",
+   "g": [
+    "piste"
+   ],
+   "t": "Gemütliche Hütte, Livemusik mit Rock und Blues",
+   "t_en": "Cosy hut, live rock and blues",
+   "t_nl": "Gezellige hut, live rock en blues",
+   "src": "https://www.snowtrex.co.uk/magazine/apres-ski/st-anton/",
+   "ab": "15:30"
+  },
+  {
+   "p": "Arl One",
+   "c": [
+    10.25242,
+    47.12946
+   ],
+   "n": "ARL ONE",
+   "town": "St. Anton",
+   "g": [
+    "piste"
+   ],
+   "t": "An Piste 50, DJs ab dem Nachmittag",
+   "t_en": "On run 50, DJs from the afternoon",
+   "t_nl": "Aan piste 50, dj's vanaf de middag",
+   "src": "https://www.skiarlberg.at/en/st-anton/culinary-experiences/arl-one_r_1582",
+   "ab": "15:30",
+   "phone": "+43 5446 30297"
+  },
+  {
+   "p": "Sennhütte",
+   "c": [
+    10.25073,
+    47.12828
+   ],
+   "n": "Sennhütte",
+   "town": "St. Anton",
+   "g": [
+    "piste"
+   ],
+   "t": "Hütte mit Sonnenterrasse an Piste 50",
+   "t_en": "Hut with sun terrace on run 50",
+   "t_nl": "Hut met zonneterras aan piste 50",
+   "src": "https://www.skiarlberg.at/en/st-anton/culinary-experiences/sennhutte_r_1586",
+   "h": "Mo-Su 10:00-18:00",
+   "phone": "+43 5446 2048"
+  },
+  {
+   "p": "Thony's",
+   "c": [
+    10.2632,
+    47.13618
+   ],
+   "n": "Thony's",
+   "town": "St. Anton",
+   "g": [
+    "piste"
+   ],
+   "t": "An Piste 33 und Rodelbahn, Bar im Freien",
+   "t_en": "On run 33 and the toboggan run, outdoor bar",
+   "t_nl": "Aan piste 33 en de rodelbaan, buitenbar",
+   "src": "https://www.skiarlberg.at/en/st-anton/culinary-experiences/thony-s_r_2169"
+  },
+  {
+   "p": "Rendlbeach",
+   "c": [
+    10.26769,
+    47.10458
+   ],
+   "n": "Rendl Beach",
+   "town": "St. Anton",
+   "g": [
+    "piste"
+   ],
+   "t": "Bar in der Sonne bei der Rendlbahn am Berg",
+   "t_en": "Bar in the sun at the top of the Rendl cable car",
+   "t_nl": "Bar in de zon bij het bergstation Rendl",
+   "src": "https://www.sno.co.uk/blog/?p=7322"
+  },
+  {
+   "p": "Hospiz Alm",
+   "c": [
+    10.21564,
+    47.12781
+   ],
+   "n": "Hospiz Alm",
+   "town": "St. Christoph",
+   "g": [
+    "piste"
+   ],
+   "t": "Schirmbar und Terrasse an Piste 64",
+   "t_en": "Umbrella bar and terrace on run 64",
+   "t_nl": "Parasolbar en terras aan piste 64",
+   "src": "https://www.skiarlberg.at/en/st-anton/culinary-experiences/hospiz-alm_r_1583",
+   "phone": "+43 5446 3625"
+  },
+  {
+   "p": "Arlberg Thaja",
+   "c": [
+    10.21667,
+    47.12793
+   ],
+   "n": "Arlberg Thaja",
+   "town": "St. Christoph",
+   "g": [
+    "piste"
+   ],
+   "t": "Hütte direkt an Piste 64",
+   "t_en": "Hut right on run 64",
+   "t_nl": "Hut direct aan piste 64",
+   "src": "https://www.skiarlberg.at/en/st-anton/culinary-experiences/arlberg-thaja_r_64313",
+   "phone": "+43 650 3008939"
+  },
+  {
+   "p": "Basecamp",
+   "c": [
+    10.26353,
+    47.12868
+   ],
+   "n": "Basecamp",
+   "town": "St. Anton",
+   "g": [
+    "ort"
+   ],
+   "t": "An der Talstation Galzig- und Gampenbahn, DJ am Abend",
+   "t_en": "At the Galzig and Gampen valley station, DJ in the evening",
+   "t_nl": "Bij het dalstation van Galzig en Gampen, dj in de avond",
+   "src": "https://www.skiarlberg.at/en/st-anton/culinary-experiences/basecamp_r_1961",
+   "phone": "+43 5446 2220"
+  },
+  {
+   "p": "Anton Bar",
+   "c": [
+    10.2636,
+    47.12801
+   ],
+   "n": "Anton Bar",
+   "town": "St. Anton",
+   "g": [
+    "ort"
+   ],
+   "t": "Gegenüber der Galzigbahn, Sport auf großen Schirmen",
+   "t_en": "Opposite the Galzig cable car, sport on big screens",
+   "t_nl": "Tegenover de Galzigbahn, sport op grote schermen",
+   "src": "https://www.snowtrex.co.uk/magazine/apres-ski/st-anton/"
+  },
+  {
+   "p": "Sonnegg",
+   "c": [
+    10.27304,
+    47.13453
+   ],
+   "n": "Sonnegg",
+   "town": "St. Anton",
+   "g": [
+    "ort"
+   ],
+   "t": "An der Talstation der Nassereinbahn",
+   "t_en": "At the Nasserein valley station",
+   "t_nl": "Bij het dalstation Nasserein",
+   "src": "https://www.skiarlberg.at/en/st-anton/culinary-experiences/sonnegg_r_1587",
+   "phone": "+43 5446 42752"
+  },
+  {
+   "p": "Pub 37",
+   "c": [
+    10.26722,
+    47.13007
+   ],
+   "n": "Pub 37",
+   "town": "St. Anton",
+   "g": [
+    "ort"
+   ],
+   "t": "Kleinstes Pub im Zentrum, Platz für 37 Leute",
+   "t_en": "Smallest pub in the centre, room for 37",
+   "t_nl": "Kleinste pub in het centrum, plek voor 37",
+   "src": "https://www.snowtrex.co.uk/magazine/apres-ski/st-anton/"
+  },
+  {
+   "p": "Murrmel",
+   "c": [
+    10.26708,
+    47.13021
+   ],
+   "n": "Murrmel",
+   "town": "St. Anton",
+   "g": [
+    "ort",
+    "nacht"
+   ],
+   "t": "Livemusik im Zentrum, unten Club",
+   "t_en": "Live music in the centre, club downstairs",
+   "t_nl": "Livemuziek in het centrum, club beneden",
+   "src": "https://www.snowtrex.co.uk/magazine/apres-ski/st-anton/"
+  },
+  {
+   "p": "bar cuba",
+   "c": [
+    10.26648,
+    47.12996
+   ],
+   "n": "Bar Cuba",
+   "town": "St. Anton",
+   "g": [
+    "ort",
+    "nacht"
+   ],
+   "t": "Sportbar im Zentrum, später Party",
+   "t_en": "Sports bar in the centre, party later on",
+   "t_nl": "Sportbar in het centrum, later feest",
+   "src": "https://www.snowtrex.co.uk/magazine/apres-ski/st-anton/"
+  },
+  {
+   "p": "Piccadilly Bar",
+   "c": [
+    10.2656,
+    47.12875
+   ],
+   "n": "Piccadilly",
+   "town": "St. Anton",
+   "g": [
+    "ort",
+    "nacht"
+   ],
+   "t": "Pub mit Livemusik beim Hotel Post",
+   "t_en": "Pub with live music at Hotel Post",
+   "t_nl": "Pub met livemuziek bij Hotel Post",
+   "src": "https://www.snowtrex.co.uk/magazine/apres-ski/st-anton/",
+   "ab": "16:00"
+  },
+  {
+   "p": "Bobo's",
+   "c": [
+    10.26672,
+    47.12992
+   ],
+   "n": "Bobo's",
+   "town": "St. Anton",
+   "g": [
+    "nacht"
+   ],
+   "t": "Bar im Zentrum, lange offen",
+   "t_en": "Bar in the centre, open late",
+   "t_nl": "Bar in het centrum, lang open",
+   "src": "https://www.sno.co.uk/blog/?p=7322",
+   "h": "Mo-Su 17:00-03:00"
+  },
+  {
+   "p": "Hotel Post",
+   "c": [
+    10.26543,
+    47.12879
+   ],
+   "n": "Postkeller",
+   "town": "St. Anton",
+   "g": [
+    "nacht"
+   ],
+   "t": "Club im Keller des Hotel Post",
+   "t_en": "Club in the basement of Hotel Post",
+   "t_nl": "Club in de kelder van Hotel Post",
+   "src": "https://www.sno.co.uk/blog/?p=7322",
+   "h": "Mo-Su 22:00-04:00",
+   "own": 1
+  },
+  {
+   "p": "Schneggarei",
+   "c": [
+    10.14032,
+    47.20943
+   ],
+   "n": "Schneggarei",
+   "town": "Lech",
+   "g": [
+    "piste",
+    "nacht"
+   ],
+   "t": "An der Schlegelkopf-Abfahrt, Musik ab 15 Uhr, DJ ab 22 Uhr",
+   "t_en": "On the Schlegelkopf run, music from 3 pm, DJ from 10 pm",
+   "t_nl": "Aan de Schlegelkopf-afdaling, muziek vanaf 15 uur, dj vanaf 22 uur",
+   "src": "https://www.lechzuers.com/en/schneggarei-ski-hut",
+   "h": "Mo-Su 11:45-01:00",
+   "phone": "+43 5583 39888"
+  },
+  {
+   "p": "Romantikhotel Krone",
+   "c": [
+    10.14207,
+    47.20973
+   ],
+   "n": "Krone Après-Ski-Bar",
+   "town": "Lech",
+   "g": [
+    "piste"
+   ],
+   "t": "Neben der Piste mitten in Lech",
+   "t_en": "Next to the slope in the centre of Lech",
+   "t_nl": "Naast de piste midden in Lech",
+   "src": "https://www.lechzuers.com/en/krone-apres-ski-bar",
+   "h": "Mo-Su 11:00-19:00",
+   "phone": "+43 5583 2551",
+   "own": 1
+  },
+  {
+   "p": "Hotel Tannbergerhof",
+   "c": [
+    10.14224,
+    47.20881
+   ],
+   "n": "Tannbergerhof Eisbar",
+   "town": "Lech",
+   "g": [
+    "piste"
+   ],
+   "t": "Eisbar im Zentrum mit Blick auf die Piste",
+   "t_en": "Ice bar in the centre with a view of the slope",
+   "t_nl": "IJsbar in het centrum met zicht op de piste",
+   "src": "https://www.lechzuers.com/en/tannbergerhof-eis-bar-apres-ski-bar",
+   "h": "Mo-Su 11:00-19:00",
+   "phone": "+43 5583 2202",
+   "own": 1
+  },
+  {
+   "p": "FUX Restaurant+Bar+Kultur",
+   "c": [
+    10.13866,
+    47.20749
+   ],
+   "n": "FUX Bar",
+   "town": "Lech",
+   "g": [
+    "ort",
+    "nacht"
+   ],
+   "t": "Lounge-Bar, Sonntag zu",
+   "t_en": "Lounge bar, closed on Sunday",
+   "t_nl": "Loungebar, zondag dicht",
+   "src": "https://www.lechzuers.com/en/fux-restaurant-bar",
+   "h": "Mo-Sa 16:00-00:00",
+   "own": 1
+  },
+  {
+   "p": "The Yurt",
+   "c": [
+    10.13591,
+    47.20491
+   ],
+   "n": "The Yurt",
+   "town": "Lech",
+   "g": [
+    "ort"
+   ],
+   "t": "Jurte beim Hotel Kristiania",
+   "t_en": "Yurt at Hotel Kristiania",
+   "t_nl": "Joert bij Hotel Kristiania",
+   "src": "https://www.lechzuers.com/en/the-yurt",
+   "h": "We-Sa 16:00-23:00",
+   "phone": "+43 650 5511263"
+  },
+  {
+   "p": "Bar Vernissage",
+   "c": [
+    10.16334,
+    47.16879
+   ],
+   "n": "Vernissage",
+   "town": "Zürs",
+   "g": [
+    "nacht"
+   ],
+   "t": "Nachtbar in Zürs",
+   "t_en": "Late-night bar in Zürs",
+   "t_nl": "Nachtbar in Zürs",
+   "src": "https://www.lechzuers.com/en/vernissage-bar",
+   "ab": "22:00"
+  },
+  {
+   "p": "Fuxbau",
+   "c": [
+    10.15839,
+    47.13863
+   ],
+   "n": "Fuxbau",
+   "town": "Stuben",
+   "g": [
+    "ort"
+   ],
+   "t": "Restaurant und Bar in Stuben",
+   "t_en": "Restaurant and bar in Stuben",
+   "t_nl": "Restaurant en bar in Stuben",
+   "src": "https://www.sno.co.uk/blog/?p=7322"
+  },
+  {
+   "p": "Kelo Bar",
+   "c": [
+    10.05582,
+    47.12801
+   ],
+   "n": "KeloBar",
+   "town": "Wald am Arlberg",
+   "g": [
+    "ort"
+   ],
+   "t": "An der Talstation Sonnenkopf, öfter Livemusik",
+   "t_en": "At the Sonnenkopf valley station, regular live music",
+   "t_nl": "Bij het dalstation Sonnenkopf, vaak livemuziek",
+   "src": "https://www.vorarlberg-alpenregion.at/klostertal/en/vacation-planning/events/weekly-program"
+  }
+ ],
+ "hide": [
+  "Skyspace Lech by James Turrell",
+  "Kräuterwerkstatt Lech",
+  "Haus Christaldo",
+  "Restaurant Bistro Casarole",
+  "Skyline Nightclub and Showdance",
+  "Piccadilly - Club",
+  "Schlegelkopf Restaurant - Bar"
+ ]
+}

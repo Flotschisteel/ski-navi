@@ -6,7 +6,7 @@ const AREAS = {
   arlberg: {
     name: 'Arlberg', sub: 'St. Anton · Lech · Zürs · Stuben · Warth', at: 'am Arlberg',
     box: [10.03, 47.08, 10.34, 47.28], center: [10.2, 47.17], wxView: [10.19, 47.19],
-    files: { ski: 'data/arlberg.json', poi: 'data/poi.json', bus: 'data/bus.json', terrain: 'data/terrain', events: 'data/events.json' },
+    files: { ski: 'data/arlberg.json', poi: 'data/poi.json', bus: 'data/bus.json', terrain: 'data/terrain', events: 'data/events.json', apres: 'data/apres.json' },
     places: [ // Ortsmitte (ungefähr), [Name, Länge, Breite, Suchwörter]
       ['St. Anton am Arlberg', 10.2645, 47.1290, 'sankt anton st anton'], ['Nasserein', 10.2780, 47.1315], ['St. Jakob am Arlberg', 10.2950, 47.1360, 'sankt jakob'],
       ['Pettneu am Arlberg', 10.3420, 47.1465], ['St. Christoph am Arlberg', 10.2134, 47.1279, 'sankt christoph'], ['Stuben am Arlberg', 10.1583, 47.1395],
@@ -46,6 +46,8 @@ const AREAS = {
       const reg = c[1] > 47.235 ? 'warth-schroecken' : (c[0] < 10.205 && c[1] >= 47.15) ? 'lech-zuers' : 'st-anton';
       return `https://www.skiarlberg.at/en/${reg}/live-info/cable-cars-lifts`;
     },
+    // Taxi: [Name, Nummer, Ort, Standort] – Quelle: arlberg.com (Anreise je Ort)
+    taxis: [['Taxi Harry', '+43 5446 2368', 'St. Anton', [10.2645, 47.1290]], ['Taxi Isepponi', '+43 5446 2275', 'St. Anton', [10.2645, 47.1290]], ['Der Lecher', '+43 5583 2501', 'Lech', [10.1420, 47.2095]], ['Taxi Zürs', '+43 5583 3110', 'Zürs', [10.1640, 47.1705]]],
     evTowns: ['St. Anton', 'Lech', 'Zürs', 'Klostertal', 'Warth'],
     evQuery: { 'St. Anton': 'St. Anton am Arlberg', Klostertal: 'Klösterle' },
     skibus: null
@@ -53,7 +55,7 @@ const AREAS = {
   flachau: {
     name: 'Flachau · Zauchensee', sub: 'Flachau · Wagrain · Alpendorf · Flachauwinkl · Kleinarl · Zauchensee · Altenmarkt · Radstadt · Eben', at: 'in Flachau · Zauchensee',
     box: [13.18, 47.255, 13.50, 47.41], center: [13.36, 47.33], wxView: [13.36, 47.33],
-    files: { ski: 'data/flachau.json', poi: 'data/poi-flachau.json', bus: null, terrain: 'data/terrain-flachau', events: 'data/events-flachau.json' },
+    files: { ski: 'data/flachau.json', poi: 'data/poi-flachau.json', bus: null, terrain: 'data/terrain-flachau', events: 'data/events-flachau.json', apres: 'data/apres-flachau.json' },
     places: [
       ['Flachau', 13.3923, 47.3439], ['Reitdorf', 13.3859, 47.3724], ['Flachauwinkl', 13.3925, 47.2970, 'flachauwinkel'], ['Zauchensee', 13.4569, 47.2933],
       ['Altenmarkt im Pongau', 13.4234, 47.3784, 'altenmarkt-zauchensee'], ['Radstadt', 13.4628, 47.3847], ['Wagrain', 13.3032, 47.3336], ['Kleinarl', 13.3194, 47.2780],
@@ -126,6 +128,7 @@ const AREAS = {
         .map(([k, x, y]) => [k, Math.hypot((c[0] - x) * 0.68, c[1] - y)]).sort((a, b) => a[1] - b[1])[0][0];
       return `https://www.skiamade.com/en/ski-areas/12-peaks-ski-region/${near}`;
     },
+    taxis: [['StarTaxi Flachau', '+43 664 99916555', 'Flachau', [13.3923, 47.3439]]], // Quelle: herold.at (24 h)
     evTowns: ['Flachau', 'Radstadt', 'Eben'],
     evQuery: { Radstadt: 'Radstadt', Eben: 'Eben im Pongau' },
     // Solange kein Fahrplan (GTFS Salzburg) in der App ist: amtliche Skibus-Fahrpläne verlinken

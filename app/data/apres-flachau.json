@@ -1,0 +1,250 @@
+{
+ "updated": "2026-12-22",
+ "venues": [
+  {
+   "p": "Hofstadl après ski temple",
+   "c": [
+    13.3895,
+    47.34433
+   ],
+   "n": "Hofstadl",
+   "town": "Flachau",
+   "g": [
+    "piste",
+    "nacht"
+   ],
+   "t": "An der Talstation Starjet 1, DJ und Schirmbar",
+   "t_en": "At the Starjet 1 valley station, DJ and umbrella bar",
+   "t_nl": "Bij het dalstation Starjet 1, dj en parasolbar",
+   "src": "https://www.flachau.com/en/flachau/info/hofstadl.html",
+   "h": "Mo,Th-Su 12:00-00:00",
+   "phone": "+43 6457 2043"
+  },
+  {
+   "p": "Dampfkessel",
+   "c": [
+    13.3839,
+    47.35913
+   ],
+   "n": "Dampfkessel",
+   "town": "Flachau",
+   "g": [
+    "piste"
+   ],
+   "t": "Im Freien an der Talstation Spacejet 1, öfter Live-Acts",
+   "t_en": "Open air at the Spacejet 1 valley station, regular live acts",
+   "t_nl": "Buiten bij het dalstation Spacejet 1, vaak live-acts",
+   "src": "https://www.skiresort.com/en/ski-resort/snow-space-salzburg-flachau-wagrain-st-johann-alpendorf/test-result/apres-ski/",
+   "phone": "+43 664 1312226"
+  },
+  {
+   "p": "Zottl Apresski",
+   "c": [
+    13.38968,
+    47.34347
+   ],
+   "n": "Zum Zottl",
+   "town": "Flachau",
+   "g": [
+    "ort"
+   ],
+   "t": "Restaurant und Après-Ski-Bar",
+   "t_en": "Restaurant and après-ski bar",
+   "t_nl": "Restaurant en après-skibar",
+   "src": "https://www.flachau.com/en/dc/detail/POI/zum-zottl-restaurant-und-apres-ski/",
+   "phone": "+43 6457 32468"
+  },
+  {
+   "p": "Musicstadl",
+   "c": [
+    13.38725,
+    47.35013
+   ],
+   "n": "Musistadl im Gutshof",
+   "town": "Flachau",
+   "g": [
+    "nacht"
+   ],
+   "t": "Tanz, Livemusik und DJs",
+   "t_en": "Dancing, live music and DJs",
+   "t_nl": "Dansen, livemuziek en dj's",
+   "src": "https://www.flachau.com/en/flachau/info/flachauer-gutshof-musistadl.html",
+   "h": "Mo-Th,Su 12:00-02:00; Fr,Sa 12:00-04:00",
+   "phone": "+43 6457 31980"
+  },
+  {
+   "p": "Après-Ski Alm Kuhstall",
+   "c": [
+    13.30844,
+    47.33389
+   ],
+   "n": "Kuhstall",
+   "town": "Wagrain",
+   "g": [
+    "piste"
+   ],
+   "t": "An der Talstation Flying Mozart, oft Gast-DJs",
+   "t_en": "At the Flying Mozart valley station, frequent guest DJs",
+   "t_nl": "Bij het dalstation Flying Mozart, vaak gast-dj's",
+   "src": "https://www.skiresort.com/en/ski-resort/snow-space-salzburg-flachau-wagrain-st-johann-alpendorf/test-result/apres-ski/",
+   "phone": "+43 664 2206472"
+  },
+  {
+   "p": "Aster's Mountainclub",
+   "c": [
+    13.29179,
+    47.32262
+   ],
+   "n": "Aster's Mountainclub",
+   "town": "Wagrain",
+   "g": [
+    "piste"
+   ],
+   "t": "Hütte am Berg mit Après-Ski",
+   "t_en": "Mountain hut with après-ski",
+   "t_nl": "Berghut met après-ski",
+   "src": "https://www.snow-space.com/en/Region/Mountain-huts-apres-ski"
+  },
+  {
+   "p": "Starchen Stadl",
+   "c": [
+    13.28341,
+    47.31555
+   ],
+   "n": "Starchen Stadl",
+   "town": "Wagrain",
+   "g": [
+    "piste"
+   ],
+   "t": "Hütte am Berg mit Après-Ski-Bereich und Lounge",
+   "t_en": "Mountain hut with après-ski area and lounge",
+   "t_nl": "Berghut met après-skiruimte en lounge",
+   "src": "https://www.snow-space.com/en/winter/information-ski-resort/service/mountain-restaurant-guide?page=4",
+   "phone": "+43 664 3569593"
+  },
+  {
+   "p": "Kühberg Alm",
+   "c": [
+    13.29976,
+    47.32828
+   ],
+   "n": "Kühberg Alm",
+   "town": "Wagrain",
+   "g": [
+    "piste"
+   ],
+   "t": "An der Talstation Grafenberg",
+   "t_en": "At the Grafenberg valley station",
+   "t_nl": "Bij het dalstation Grafenberg",
+   "src": "https://www.skiresort.com/en/ski-resort/snow-space-salzburg-flachau-wagrain-st-johann-alpendorf/test-result/apres-ski/"
+  },
+  {
+   "p": "Butz & Stingl",
+   "c": [
+    13.19676,
+    47.32338
+   ],
+   "n": "Butz & Stingl",
+   "town": "Alpendorf",
+   "g": [
+    "ort"
+   ],
+   "t": "Après-Ski in Alpendorf",
+   "t_en": "Après-ski in Alpendorf",
+   "t_nl": "Après-ski in Alpendorf",
+   "src": "https://www.snow-space.com/en/Region/Mountain-huts-apres-ski",
+   "phone": "+43 664 4555000"
+  },
+  {
+   "p": "Apres-Skibar Eule",
+   "c": [
+    13.19585,
+    47.32214
+   ],
+   "n": "Eule",
+   "town": "Alpendorf",
+   "g": [
+    "ort"
+   ],
+   "t": "Après-Ski-Bar in Alpendorf",
+   "t_en": "Après-ski bar in Alpendorf",
+   "t_nl": "Après-skibar in Alpendorf",
+   "src": "https://www.skiresort.com/en/ski-resort/snow-space-salzburg-flachau-wagrain-st-johann-alpendorf/test-result/apres-ski/"
+  },
+  {
+   "p": "Flawi Schirmbar Highport",
+   "c": [
+    13.39901,
+    47.294
+   ],
+   "n": "Highport",
+   "town": "Flachauwinkl",
+   "g": [
+    "piste"
+   ],
+   "t": "Schirmbar an der Talstation in Flachauwinkl",
+   "t_en": "Umbrella bar at the Flachauwinkl valley station",
+   "t_nl": "Parasolbar bij het dalstation Flachauwinkl",
+   "src": "https://legacy2026.skiamade.com/en/Ski-resorts/Salzburger-Sportwelt/Zauchensee-Flachauwinkl/Ski-huts",
+   "phone": "+43 6452 4000330"
+  },
+  {
+   "p": "Arena Alm",
+   "c": [
+    13.45795,
+    47.2906
+   ],
+   "n": "Weltcup-Arena",
+   "town": "Zauchensee",
+   "g": [
+    "piste"
+   ],
+   "t": "Bars rund um die Weltcup-Arena",
+   "t_en": "Bars around the World Cup arena",
+   "t_nl": "Bars rond de Weltcup-Arena",
+   "src": "https://www.skiresort.com/en/best-ski-resorts/altenmarkt-zauchensee/sorted/apres-ski/",
+   "phone": "+43 6452 4000"
+  },
+  {
+   "p": "Arlhofhütte Altenmarkt",
+   "c": [
+    13.42642,
+    47.3619
+   ],
+   "n": "Arlhofhütte",
+   "town": "Altenmarkt",
+   "g": [
+    "piste"
+   ],
+   "t": "Nahe der Talstation Altenmarkt",
+   "t_en": "Near the Altenmarkt valley station",
+   "t_nl": "Vlak bij het dalstation Altenmarkt",
+   "src": "https://www.skiresort.com/en/best-ski-resorts/altenmarkt-zauchensee/sorted/apres-ski/"
+  },
+  {
+   "p": "Unterberg Salettl",
+   "c": [
+    13.46586,
+    47.37263
+   ],
+   "n": "Unterberg Salettl",
+   "town": "Radstadt",
+   "g": [
+    "piste"
+   ],
+   "t": "Nahe der Talstation Radstadt",
+   "t_en": "Near the Radstadt valley station",
+   "t_nl": "Vlak bij het dalstation Radstadt",
+   "src": "https://www.skiresort.com/en/best-ski-resorts/altenmarkt-zauchensee/sorted/apres-ski/"
+  }
+ ],
+ "hide": [
+  "RIO-Tabledance-BAR",
+  "Showtown Tabledanceclub Flachau",
+  "Filzmoos - Oberhofalm",
+  "Chillhouse - Absolutpark",
+  "Eule Apreski Alpendorf",
+  "Zwei Grosse Bier Bar, Wagrain",
+  "Rote 8-er Talstation"
+ ]
+}

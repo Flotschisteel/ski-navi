@@ -65,7 +65,7 @@ async function loadData() {
 // (das kommt erst, wenn alle Kacheln der ersten Ansicht da sind: am Handy oft Sekunden später)
 const DATA_P = loadData().then(osm => { const segs = SkiGraph.extractSegments(osm); const g = SkiGraph.buildGraph(segs); g.LIFT_NAMES = SkiGraph.LIFT_NAMES; return { segs, g }; });
 DATA_P.catch(() => {});
-const POI_P = fetch(AREA.files.poi).then(r => r.json());
+const POI_P = Promise.all([fetch(AREA.files.poi).then(r => r.json()), Apres.load().catch(() => null)]).then(([list, ap]) => ap ? Apres.tag(list, ap) : list);
 POI_P.catch(() => {});
 BUS.load().catch(() => {});
 
@@ -740,7 +740,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v81';
+window.SKINAVI_VER = 'v82';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -907,9 +907,9 @@ $('toSlope').onclick = goToSlope;
 const CHIP_CATS = { eat: ['hut', 'restaurant', 'fast_food', 'cafe'], cafe: ['cafe'], toilets: ['toilets'], hut: ['hut'], food: ['restaurant', 'fast_food', 'cafe'], apres: ['bar', 'pub'], ski_school: ['ski_school'], sports: ['sports'], hotel: ['hotel', 'flat'], parking: ['parking'], health: ['health'], shop: ['shop'], bank: ['bank'], church: ['church'] };
 function setChip(el) { document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', c === el)); if (el && !el.isConnected) el.classList.add('on'); // Kategorie aus der Suche (ohne Chip)
  if (el) el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
-function poiFocus(cats) { // Karte: nur diese Kategorie zeigen, auch weiter herausgezoomt
+function poiFocus(cats, apres) { // Karte: nur diese Kategorie zeigen, auch weiter herausgezoomt (apres: dazu die geprüften Après-Ski-Lokale)
   if (!map.getLayer('poi')) return;
-  map.setFilter('poi', cats ? ['in', ['get', 'cat'], ['literal', cats]] : ['>=', ['zoom'], ['get', 'z']]);
+  map.setFilter('poi', cats ? apres ? ['any', ['==', ['get', 'ap'], 1], ['in', ['get', 'cat'], ['literal', cats]]] : ['in', ['get', 'cat'], ['literal', cats]] : ['>=', ['zoom'], ['get', 'z']]);
   map.setLayerZoomRange('poi', cats ? 10 : 11.5, 24);
 }
 const fmtDist = m => m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 9500 ? 1 : 0).replace('.', ',') + ' km';
@@ -931,6 +931,7 @@ async function showCategory(ch, tries = 0) {
   if (ch.classList.contains('on') && !tries) { goBack(); return; }
   if (ch.dataset.cat !== 'bus' && !SkiPOI.all().length && tries < 10) { setChip(ch); setTimeout(() => showCategory(ch, tries + 1), 600); return; } // Ortsdaten laden noch
   const cat = ch.dataset.cat, label = ch.dataset.label;
+  if (cat === 'apres') { Apres.show(ch); return; }
   suggestOpen = false; $('suggest').classList.add('hidden'); q.blur();
   state.mode = 'list'; setChip(ch); $('btnBack').classList.remove('hidden');
   setMarker('goal', null); setMarker('start', null); clearRoute();
@@ -1083,6 +1084,7 @@ $('evChip').onclick = () => { if ($('evChip').classList.contains('on')) goBack()
 loadEvents().then(evBadge).catch(() => {});
 // ---------- Ort ----------
 function showPlace(p) {
+  p = Apres.enrich(p);
   setChip(null); poiFocus(null);
   state.mode = 'place'; state.place = p;
   q.value = p.name; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
@@ -1091,8 +1093,9 @@ function showPlace(p) {
   const pd = p.poi || (p.kind === 'poi-local' && p.poi);
   sheet(`<div class="ptitle"><span class="pic k-${EMO[p.icon] || 'pin'}">${ico(p.icon || '📍')}</span><div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div></div></div>
     <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}${p.seg && p.seg.kind === 'lift' ? `<a class="btn" href="${liftStatusUrl(p.coord)}" target="_blank" rel="noopener">Live-Status</a>` : ''}</div>
-    ${pd ? SkiPOI.detailsHtml(pd) : ''}${p.busStop != null ? '<div id="busDep" class="busdep"></div>' : ''}`);
+    ${Apres.placeHtml(p)}${pd ? SkiPOI.detailsHtml(pd) : ''}${p.busStop != null ? '<div id="busDep" class="busdep"></div>' : ''}`);
   if (p.busStop != null) busDepartures(p);
+  Apres.bindPlace(p);
   if (p.seg && p.seg.kind !== 'lift') slopeInfo(p);
   if (p.seg && p.seg.kind === 'lift') liftVis(p);
   if (p.lookup) reverseName(p);
@@ -1338,10 +1341,12 @@ function mergeBus(altsNow, a, b, nb) {
   state.sel = selObj && selObj.closed ? 0 : Math.max(0, altsNow.indexOf(selObj));
   const fx = add.reduce((m, x) => x.route.time < m.route.time ? x : m);
   if (fx.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); fx.fastest = true; }
+  const hs = Apres.homeSel(altsNow); if (hs >= 0) state.sel = hs;
   return add;
 }
 function computeRoute() {
   state.mode = 'dir';
+  Apres.takeHome();
   showDirUi();
   const a = endpoint(state.from), b = state.to && state.to.coord;
   if (!a) { if (!state.from) { needGps(); return; } openPick('from', 'Start wählen'); return; }
@@ -1367,7 +1372,7 @@ function computeRoute() {
   const direct = SkiGraph.dist(a, b), walkT = direct * 1.3 / WALK_MS + climbSec(a, b);
   const noGraph = !state.alts.length && !state.to.station; // Pisten/Lifte fanden keinen Weg → nur Fußweg möglich
   if (state.to.station) state.alts = [];  // „Zur Piste“: nur der Fußweg zur Talstation
-  if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time)))) {
+  if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time))) || (state.to.home && direct < 3500)) {
     state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
     state.alts.sort((p, q) => p.route.time - q.route.time);
     if (state.alts.length > 5) state.alts.length = 5;
@@ -1401,6 +1406,7 @@ function computeRoute() {
   // Lifte zu: Ski-Routen grau (bleiben antippbar), offene Variante (Fußweg) vorwählen
   markClosed(state.alts);
   if (state.alts[state.sel] && state.alts[state.sel].closed) { const k = state.alts.findIndex(x => !x.closed && (x.hardest !== 4 || FREERIDE())); if (k >= 0) state.sel = k; } // Skiroute nie ungefragt vorwählen
+  const hs = Apres.homeSel(state.alts); if (hs >= 0) state.sel = hs;
   const selA = state.alts[state.sel];
   state.footP = footPaths(selA ? [selA].concat(altsNow.filter(x => x !== selA)) : altsNow, a);
   state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
@@ -1632,7 +1638,7 @@ function renderRoute(fit) {
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
     ${cur.bus || cur.id === 'walk' ? '' : `<button class="frtog ${FREERIDE() ? 'on' : ''}" id="frTog"><span class="sw d4"></span><span>Ich will Skirouten fahren<br><small>Nur für Könner</small></span> <b>${FREERIDE() ? 'An' : 'Aus'}</b></button>`}
-    ${cur.bus ? busHint(cur) + busTicket(cur) + busTimes(cur) : liftHint(r) + skibusHint(walkLen)}
+    ${cur.bus ? busHint(cur) + busTicket(cur) + busTimes(cur) : liftHint(r) + skibusHint(walkLen)}${Apres.routeHtml()}
     <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`, !fit);
   // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
   // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
@@ -1917,6 +1923,7 @@ function goBack() {
   toBrowse();
 }
 function toBrowse() {
+  Apres.cancelPick();
   state.mode = 'browse'; state.place = null; state.from = state.to = null; state.pickOnMap = null;
   q.value = ''; q.placeholder = 'Wohin? Hütte, Lift, Piste, Ort …';
   $('btnBack').classList.add('hidden'); $('btnClear').classList.add('hidden');
@@ -2061,3 +2068,6 @@ if ('serviceWorker' in navigator) window.addEventListener('load', () => navigato
   const f = window[fn]; if (typeof f !== 'function') return;
   window[fn] = function () { USE.x('feat', label); return f.apply(this, arguments); };
 });
+
+// Nachmittags und abends steht Après-Ski vorne in der Auswahlleiste
+if (new Date().getHours() >= 14 || new Date().getHours() < 4) $('toSlope').before(document.querySelector('.chip[data-cat="apres"]'));

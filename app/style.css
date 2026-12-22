@@ -507,3 +507,17 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 /* QR-Code im Über-Blatt (App weitergeben) */
 .qrbox { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 6px 0 10px; text-align: center; }
 .qrbox img { width: 180px; height: 180px; border-radius: 12px; background: #fff; padding: 6px; box-shadow: 0 1px 4px #0b2a5a22; }
+
+/* Après-Ski */
+.clist .apt { white-space: normal; }
+.clist li[data-ap] { align-items: flex-start; }
+.clist li[data-ap] .cd { margin-top: 2px; }
+.apinfo { font-size: 14px; line-height: 1.45; margin: 8px 0; }
+.apsub { font-weight: 700; margin: 8px 0 4px; }
+.aphome, .aptaxi { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 8px; }
+.aphome .btn, .aptaxi .btn { display: inline-flex; align-items: center; gap: 8px; height: auto; min-height: 44px; text-align: left; }
+.aptaxi small { display: block; font-weight: 400; color: var(--muted); }
+.aphome .i, .aptaxi .i { width: 18px; height: 18px; flex: none; }
+.aptaxi a { text-decoration: none; }
+.clist + .evreg { margin-top: 12px; }
+#sheetBody .sm.lsub { font-size: 13px; margin: 2px 0 4px; }

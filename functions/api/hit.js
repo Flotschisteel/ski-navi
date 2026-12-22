@@ -22,9 +22,12 @@ export async function onRequestPost({ request, env }) {
   if (!list.length) return json({ error: 'empty' }, 400);
   if (!(await bump(d, `hit:${ipOf(request)}:${day()}`, list.length, 600))) return json({ error: 'limit' }, 429);
   const today = viennaDay(), min = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), ua = request.headers.get('User-Agent') || '';
-  const reg = region(request), add = {}, inc = k => { add[k] = (add[k] || 0) + 1; const r = 'ureg:' + reg + ':' + k.slice(4); add[r] = (add[r] || 0) + 1; };
+  const reg = region(request), add = {}, put = k => { add[k] = (add[k] || 0) + 1; };
+  let geb = ''; // Skigebiet des Ereignisses (z. B. arlberg, flachau) → zusätzlich unter ugeb:<gebiet>:…
+  const inc = (k, noGeb) => { put(k); put('ureg:' + reg + ':' + k.slice(4)); if (geb && !noGeb) put('ugeb:' + geb + ':' + k.slice(4)); };
   for (const h of list) {
     if (!h || !(EVS.includes(h.e) || h.e === 'x')) continue;
+    geb = typeof h.g === 'string' && /^[a-z0-9-]{2,20}$/.test(h.g) ? h.g : '';
     // nachgereichte Zählungen (offline auf der Piste) dürfen bis 3 Tage alt sein, sonst gilt heute
     const dd = typeof h.d === 'string' && /^\d{4}-\d\d-\d\d$/.test(h.d) && h.d >= min && h.d <= today ? h.d : today;
     if (h.e === 'x') { // benannter Zähler, z. B. beliebtes Ziel oder Suche ohne Treffer
@@ -35,8 +38,9 @@ export async function onRequestPost({ request, env }) {
     inc(`use:${h.e}:${dd}`);
     if (h.e === 'open' && Number.isInteger(h.h) && h.h >= 0 && h.h < 24) inc(`use:hour:${String(h.h).padStart(2, '0')}:${dd}`);
     if (h.e === 'open' && h.fd && h.r) inc(`use:ret:${dd}`);
+    if (h.e === 'open' && h.fg && geb) put(`ugeb:${geb}:u:${dd}`); // Nutzer pro Skigebiet und Tag
     if (h.fd) { // erster Start an diesem Tag → zählt als 1 Nutzer, dazu Sprache/Gerät/installiert
-      inc(`use:u:${dd}`);
+      inc(`use:u:${dd}`, true);
       inc(`use:lang:${LANGS.includes(h.l) ? h.l : 'x'}:${dd}`);
       inc(`use:os:${os(ua)}:${dd}`);
       inc(`use:inst:${h.i ? 1 : 0}:${dd}`);

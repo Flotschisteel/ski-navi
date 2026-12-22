@@ -27,7 +27,7 @@ export async function db(env) {
     const old = new Date(Date.now() - 90 * 864e5).toISOString();
     await d.batch([d.prepare('DELETE FROM rides WHERE at < ?').bind(old), d.prepare('DELETE FROM feedback WHERE at < ?').bind(old),
       d.prepare('DELETE FROM feedback_img WHERE fb NOT IN (SELECT id FROM feedback)'), d.prepare('DELETE FROM feedback_done WHERE fb NOT IN (SELECT id FROM feedback)'),
-      d.prepare("DELETE FROM counters WHERE k NOT LIKE 'tts:all:%' AND k NOT LIKE 'use:%' AND k NOT LIKE 'ureg:%' AND substr(k, -10) < ?").bind(old.slice(0, 10))]);
+      d.prepare("DELETE FROM counters WHERE k NOT LIKE 'tts:all:%' AND k NOT LIKE 'use:%' AND k NOT LIKE 'ureg:%' AND k NOT LIKE 'ugeb:%' AND substr(k, -10) < ?").bind(old.slice(0, 10))]);
   }
   return d;
 }

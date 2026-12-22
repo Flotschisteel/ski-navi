@@ -50,6 +50,7 @@
 <div class="login"><input id="k" type="password" placeholder="Admin-Passwort" autocomplete="current-password"><button id="go" class="pri">Öffnen</button></div>
 <div id="out"></div>
 <div id="big"><img alt=""></div>
+<script src="areas.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -119,7 +120,8 @@ const vday = (off = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/V
 const isoWeek = s => { const t = new Date(s + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 3 - (t.getUTCDay() + 6) % 7); const y = t.getUTCFullYear(), w = 1 + Math.floor((t - Date.UTC(y, 0, 1)) / 6048e5); return `${y}-W${String(w).padStart(2, '0')}`; };
 const OSN = { ios: '📱 iPhone/iPad', android: '🤖 Android', pc: '💻 PC/Mac' };
 // ---------- Herkunft (Bundesland/Land, von Cloudflare grob aus der IP; Zählungen unter ureg:<Region>:…) ----------
-let REG = '';
+let REG = '', GEB = ''; // Filter: Bundesland/Land (ureg) ODER Skigebiet (ugeb)
+const gebName = g => (typeof AREAS !== 'undefined' && AREAS[g] ? '⛷️ ' + AREAS[g].name : '⛷️ ' + g);
 const RN = { 'Tyrol': 'Tirol', 'Vorarlberg': 'Vorarlberg', 'Vienna': 'Wien', 'Lower Austria': 'Niederösterreich', 'Upper Austria': 'Oberösterreich', 'Styria': 'Steiermark', 'Carinthia': 'Kärnten', 'Salzburg': 'Salzburg', 'Burgenland': 'Burgenland',
   'Bavaria': 'Bayern', 'Baden-Wurttemberg': 'Baden-Württemberg', 'Baden-Württemberg': 'Baden-Württemberg', 'North Rhine-Westphalia': 'Nordrhein-Westfalen', 'Hesse': 'Hessen', 'Lower Saxony': 'Niedersachsen', 'Rhineland-Palatinate': 'Rheinland-Pfalz', 'Saxony': 'Sachsen', 'Saxony-Anhalt': 'Sachsen-Anhalt', 'Thuringia': 'Thüringen', 'Land Berlin': 'Berlin', 'Berlin': 'Berlin', 'Hamburg': 'Hamburg', 'Bremen': 'Bremen', 'Brandenburg': 'Brandenburg', 'Mecklenburg-Vorpommern': 'Mecklenburg-Vorpommern', 'Schleswig-Holstein': 'Schleswig-Holstein', 'Saarland': 'Saarland',
   'Zurich': 'Zürich', 'Grisons': 'Graubünden', 'Geneva': 'Genf', 'Lucerne': 'Luzern', 'Bern': 'Bern', 'Basel-City': 'Basel-Stadt', 'Saint Gallen': 'St. Gallen', 'Ticino': 'Tessin', 'Valais': 'Wallis', 'Vaud': 'Waadt', 'Aargau': 'Aargau', 'South Tyrol': 'Südtirol', 'Trentino-Alto Adige': 'Trentino-Südtirol', 'Lombardy': 'Lombardei' };
@@ -128,9 +130,19 @@ let CN; try { CN = new Intl.DisplayNames(['de'], { type: 'region' }); } catch (e
 function regName(r) { const c = r.slice(0, 2), rest = r.slice(3); let n; try { n = CN.of(c); } catch (e) { n = c; } return (FLAG[c] || '🌍') + ' ' + (rest ? (RN[rest] || rest) + (c === 'AT' ? '' : ' (' + n + ')') : n); }
 // Zeilen für die gewählte Region im selben Format wie use:… (alle Aufstellungen rechnen damit)
 function useRows() {
-  if (!REG) return USAGE.filter(r => r.k.startsWith('use:'));
-  const pre = 'ureg:' + REG + ':';
+  if (!REG && !GEB) return USAGE.filter(r => r.k.startsWith('use:'));
+  const pre = GEB ? 'ugeb:' + GEB + ':' : 'ureg:' + REG + ':';
   return USAGE.filter(r => r.k.startsWith(pre)).map(r => ({ k: 'use:' + r.k.slice(pre.length), n: r.n }));
+}
+function gebBar() {
+  const days = new Set([...Array(PER)].map((_, i) => vday(i))), m = {};
+  if (typeof AREAS !== 'undefined') Object.keys(AREAS).forEach(g => { m[g] = 0; });
+  USAGE.forEach(r => { if (!r.k.startsWith('ugeb:')) return; const p = r.k.split(':'); if (!(p[1] in m)) m[p[1]] = 0; if (p[2] === 'u' && days.has(p[3])) m[p[1]] += r.n; });
+  const e = Object.entries(m).sort((a, b) => b[1] - a[1]), all = e.reduce((a, x) => a + x[1], 0) || 1, top = Math.max(1, ...e.map(x => x[1]));
+  return `<div class="chart"><div class="muted" style="margin-bottom:4px">Welches Skigebiet nutzen sie? (Nutzer-Tage, ${PER === 1 ? 'heute' : PER + ' Tage'}) · antippen = alles nur für dieses Gebiet</div>
+    <div class="per" style="flex-wrap:wrap"><button data-geb="" class="${GEB ? '' : 'on'}">Alle Gebiete</button>${e.map(([g]) => `<button data-geb="${esc(g)}" class="${g === GEB ? 'on' : ''}">${esc(gebName(g))}</button>`).join('')}</div>
+    ${e.map(([g, n]) => `<div class="r" style="display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0"><span style="flex:1">${esc(gebName(g))}</span><b style="height:10px;background:#2e9e5b;border-radius:5px;display:inline-block;width:${Math.round(n / top * 120)}px"></b><em style="font-style:normal;color:var(--muted);width:70px;text-align:right">${n} · ${Math.round(n / all * 100)} %</em></div>`).join('')}
+    <div class="muted" style="font-size:12px">Erst ab diesem Update gezählt. Wer an einem Tag beide Gebiete öffnet, zählt in beiden.</div></div>`;
 }
 function regBar() {
   const days = new Set([...Array(PER)].map((_, i) => vday(i))), m = {};
@@ -142,8 +154,9 @@ function regBar() {
     ${e.filter(x => x[1]).map(([g, n]) => `<div class="r" style="display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0"><span style="flex:1">${esc(regName(g))}</span><b style="height:10px;background:var(--blue);border-radius:5px;display:inline-block;width:${Math.round(n / top * 120)}px"></b><em style="font-style:normal;color:var(--muted);width:70px;text-align:right">${n} · ${Math.round(n / all * 100)} %</em></div>`).join('') || '<span class="muted">Noch keine Herkunftsdaten (werden ab jetzt gezählt).</span>'}</div>`;
 }
 function renderUse() {
-  $('usebox').innerHTML = regBar() + usage(useRows());
-  $('usebox').querySelectorAll('[data-reg]').forEach(b => b.onclick = () => { REG = b.dataset.reg; renderUse(); });
+  $('usebox').innerHTML = gebBar() + regBar() + usage(useRows());
+  $('usebox').querySelectorAll('[data-reg]').forEach(b => b.onclick = () => { REG = b.dataset.reg; GEB = ''; renderUse(); });
+  $('usebox').querySelectorAll('[data-geb]').forEach(b => b.onclick = () => { GEB = b.dataset.geb; REG = ''; renderUse(); });
   renderDetails();
 }
 function usage(rows) {
@@ -158,7 +171,7 @@ function usage(rows) {
     const e = Object.entries(m).sort((a, b) => b[1] - a[1]), all = e.reduce((a, x) => a + x[1], 0) || 1, top = e.length ? e[0][1] : 1;
     return `<div class="chart"><div class="muted" style="margin-bottom:4px">${title}</div>${e.map(([k, n]) => `<div class="r"><span>${esc(names(k))}</span><b style="width:${Math.round(n / top * 120)}px"></b><em>${n} · ${Math.round(n / all * 100)} %</em></div>`).join('') || '<span class="muted">noch keine Daten</span>'}</div>`;
   };
-  return `${REG ? `<div class="err" style="background:#e8f0fe">Gefiltert: nur <b>${esc(regName(REG))}</b> – alle Zahlen unten gelten nur dafür.</div>` : ''}
+  return `${REG || GEB ? `<div class="err" style="background:#e8f0fe">Gefiltert: nur <b>${esc(GEB ? gebName(GEB) : regName(REG))}</b> – alle Zahlen unten gelten nur dafür.</div>` : ''}
     <p class="muted">Anonym gezählt, ohne Geräte-Kennung. „Nutzer“ = Handys, die die App an dem Tag mindestens einmal geöffnet haben. Zeiten in österreichischer Zeit.</p>
     <div class="use">${tile(g('u:' + t), 'Nutzer heute')}${tile(g('uw:' + isoWeek(t)), 'Nutzer diese Woche')}${tile(g('um:' + t.slice(0, 7)), 'Nutzer diesen Monat')}${tile(total, 'Nutzer gesamt')}
       ${tile(g('new:' + t), 'neu heute')}${tile(g('open:' + t), 'App-Starts heute')}${tile(g('route:' + t), 'Routen heute')}${tile(g('nav:' + t), 'Navigationen heute')}</div>

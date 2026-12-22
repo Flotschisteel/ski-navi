@@ -81,11 +81,12 @@ const USE = (() => {
   function hit(e) {
     if (off()) return;
     const d = vd(), w = week(d), last = localStorage.getItem(L) || '';
-    const h = { e, d };
+    const h = { e, d, g: typeof AREA_ID !== 'undefined' ? AREA_ID : '' }; // g = gewähltes Skigebiet
     if (e === 'open') {
       if (last !== d) Object.assign(h, { fd: 1, l: (typeof I18N !== 'undefined' && I18N.lang) || '', v: window.SKINAVI_VER || '', i: matchMedia('(display-mode: standalone)').matches || navigator.standalone ? 1 : 0 });
       if (week(last || '2000-01-01') !== w) h.fw = 1, h.w = w;
       if (last.slice(0, 7) !== d.slice(0, 7)) h.fm = 1;
+      const gk = L + '.' + h.g; if (localStorage.getItem(gk) !== d) { h.fg = 1; localStorage.setItem(gk, d); } // heute zum ersten Mal in diesem Skigebiet
       if (!last) h.n = 1;
       else if (last !== d) h.r = 1; // Wiederkehrer: schon früher mal benutzt, heute wieder da
       h.h = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Vienna', hour: 'numeric', hourCycle: 'h23' }).format(new Date()), 10);
@@ -120,7 +121,7 @@ const USE = (() => {
     s = String(s == null ? '' : s).replace(/[:\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
     const k = t + '|' + s; if ((seen[k] = (seen[k] || 0) + 1) > 3) return;
     let q; try { q = JSON.parse(localStorage.getItem(Q)) || []; } catch (y) { q = []; }
-    q.push({ e: 'x', d: vd(), t, s }); localStorage.setItem(Q, JSON.stringify(q.slice(-60)));
+    q.push({ e: 'x', d: vd(), t, s, g: typeof AREA_ID !== 'undefined' ? AREA_ID : '' }); localStorage.setItem(Q, JSON.stringify(q.slice(-60)));
     clearTimeout(x.tm); x.tm = setTimeout(flush, 4000);
   }
   // App-Fehler (nur die Meldung, gekürzt) – max. 5 pro Sitzung

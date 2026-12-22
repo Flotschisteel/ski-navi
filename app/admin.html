@@ -118,6 +118,34 @@ function dl(name, data) { const a = document.createElement('a'); a.href = URL.cr
 const vday = (off = 0) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format(new Date(Date.now() - off * 864e5));
 const isoWeek = s => { const t = new Date(s + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + 3 - (t.getUTCDay() + 6) % 7); const y = t.getUTCFullYear(), w = 1 + Math.floor((t - Date.UTC(y, 0, 1)) / 6048e5); return `${y}-W${String(w).padStart(2, '0')}`; };
 const OSN = { ios: '📱 iPhone/iPad', android: '🤖 Android', pc: '💻 PC/Mac' };
+// ---------- Herkunft (Bundesland/Land, von Cloudflare grob aus der IP; Zählungen unter ureg:<Region>:…) ----------
+let REG = '';
+const RN = { 'Tyrol': 'Tirol', 'Vorarlberg': 'Vorarlberg', 'Vienna': 'Wien', 'Lower Austria': 'Niederösterreich', 'Upper Austria': 'Oberösterreich', 'Styria': 'Steiermark', 'Carinthia': 'Kärnten', 'Salzburg': 'Salzburg', 'Burgenland': 'Burgenland',
+  'Bavaria': 'Bayern', 'Baden-Wurttemberg': 'Baden-Württemberg', 'Baden-Württemberg': 'Baden-Württemberg', 'North Rhine-Westphalia': 'Nordrhein-Westfalen', 'Hesse': 'Hessen', 'Lower Saxony': 'Niedersachsen', 'Rhineland-Palatinate': 'Rheinland-Pfalz', 'Saxony': 'Sachsen', 'Saxony-Anhalt': 'Sachsen-Anhalt', 'Thuringia': 'Thüringen', 'Land Berlin': 'Berlin', 'Berlin': 'Berlin', 'Hamburg': 'Hamburg', 'Bremen': 'Bremen', 'Brandenburg': 'Brandenburg', 'Mecklenburg-Vorpommern': 'Mecklenburg-Vorpommern', 'Schleswig-Holstein': 'Schleswig-Holstein', 'Saarland': 'Saarland',
+  'Zurich': 'Zürich', 'Grisons': 'Graubünden', 'Geneva': 'Genf', 'Lucerne': 'Luzern', 'Bern': 'Bern', 'Basel-City': 'Basel-Stadt', 'Saint Gallen': 'St. Gallen', 'Ticino': 'Tessin', 'Valais': 'Wallis', 'Vaud': 'Waadt', 'Aargau': 'Aargau', 'South Tyrol': 'Südtirol', 'Trentino-Alto Adige': 'Trentino-Südtirol', 'Lombardy': 'Lombardei' };
+const FLAG = { AT: '🇦🇹', DE: '🇩🇪', CH: '🇨🇭', IT: '🇮🇹', LI: '🇱🇮', NL: '🇳🇱', BE: '🇧🇪', GB: '🇬🇧', US: '🇺🇸', DK: '🇩🇰', SE: '🇸🇪', FR: '🇫🇷', ES: '🇪🇸', PL: '🇵🇱', CZ: '🇨🇿' };
+let CN; try { CN = new Intl.DisplayNames(['de'], { type: 'region' }); } catch (e) { CN = { of: c => c }; }
+function regName(r) { const c = r.slice(0, 2), rest = r.slice(3); let n; try { n = CN.of(c); } catch (e) { n = c; } return (FLAG[c] || '🌍') + ' ' + (rest ? (RN[rest] || rest) + (c === 'AT' ? '' : ' (' + n + ')') : n); }
+// Zeilen für die gewählte Region im selben Format wie use:… (alle Aufstellungen rechnen damit)
+function useRows() {
+  if (!REG) return USAGE.filter(r => r.k.startsWith('use:'));
+  const pre = 'ureg:' + REG + ':';
+  return USAGE.filter(r => r.k.startsWith(pre)).map(r => ({ k: 'use:' + r.k.slice(pre.length), n: r.n }));
+}
+function regBar() {
+  const days = new Set([...Array(PER)].map((_, i) => vday(i))), m = {};
+  USAGE.forEach(r => { if (!r.k.startsWith('ureg:')) return; const p = r.k.split(':'); if (p[2] === 'u' && days.has(p[3])) m[p[1]] = (m[p[1]] || 0) + r.n; });
+  USAGE.forEach(r => { if (r.k.startsWith('ureg:')) { const g = r.k.split(':')[1]; if (!(g in m)) m[g] = 0; } });
+  const e = Object.entries(m).sort((a, b) => b[1] - a[1]), all = e.reduce((a, x) => a + x[1], 0) || 1, top = e.length ? e[0][1] || 1 : 1;
+  return `<div class="chart"><div class="muted" style="margin-bottom:4px">Woher kommen die Nutzer? (Nutzer-Tage, ${PER === 1 ? 'heute' : PER + ' Tage'}) · antippen = alles nur für dieses Bundesland/Land</div>
+    <div class="per" style="flex-wrap:wrap"><button data-reg="" class="${REG ? '' : 'on'}">Alle</button>${e.map(([g]) => `<button data-reg="${esc(g)}" class="${g === REG ? 'on' : ''}">${esc(regName(g))}</button>`).join('')}</div>
+    ${e.filter(x => x[1]).map(([g, n]) => `<div class="r" style="display:flex;align-items:center;gap:8px;font-size:13px;margin:3px 0"><span style="flex:1">${esc(regName(g))}</span><b style="height:10px;background:var(--blue);border-radius:5px;display:inline-block;width:${Math.round(n / top * 120)}px"></b><em style="font-style:normal;color:var(--muted);width:70px;text-align:right">${n} · ${Math.round(n / all * 100)} %</em></div>`).join('') || '<span class="muted">Noch keine Herkunftsdaten (werden ab jetzt gezählt).</span>'}</div>`;
+}
+function renderUse() {
+  $('usebox').innerHTML = regBar() + usage(useRows());
+  $('usebox').querySelectorAll('[data-reg]').forEach(b => b.onclick = () => { REG = b.dataset.reg; renderUse(); });
+  renderDetails();
+}
 function usage(rows) {
   const C = {}; rows.forEach(r => C[r.k] = r.n);
   const g = k => C['use:' + k] || 0, t = vday(), days = [...Array(14)].map((_, i) => vday(13 - i));
@@ -130,7 +158,7 @@ function usage(rows) {
     const e = Object.entries(m).sort((a, b) => b[1] - a[1]), all = e.reduce((a, x) => a + x[1], 0) || 1, top = e.length ? e[0][1] : 1;
     return `<div class="chart"><div class="muted" style="margin-bottom:4px">${title}</div>${e.map(([k, n]) => `<div class="r"><span>${esc(names(k))}</span><b style="width:${Math.round(n / top * 120)}px"></b><em>${n} · ${Math.round(n / all * 100)} %</em></div>`).join('') || '<span class="muted">noch keine Daten</span>'}</div>`;
   };
-  return `<h2>Nutzung</h2>
+  return `${REG ? `<div class="err" style="background:#e8f0fe">Gefiltert: nur <b>${esc(regName(REG))}</b> – alle Zahlen unten gelten nur dafür.</div>` : ''}
     <p class="muted">Anonym gezählt, ohne Geräte-Kennung. „Nutzer“ = Handys, die die App an dem Tag mindestens einmal geöffnet haben. Zeiten in österreichischer Zeit.</p>
     <div class="use">${tile(g('u:' + t), 'Nutzer heute')}${tile(g('uw:' + isoWeek(t)), 'Nutzer diese Woche')}${tile(g('um:' + t.slice(0, 7)), 'Nutzer diesen Monat')}${tile(total, 'Nutzer gesamt')}
       ${tile(g('new:' + t), 'neu heute')}${tile(g('open:' + t), 'App-Starts heute')}${tile(g('route:' + t), 'Routen heute')}${tile(g('nav:' + t), 'Navigationen heute')}</div>
@@ -147,7 +175,7 @@ function details() {
   const days = new Set([...Array(PER)].map((_, i) => vday(i)));
   const X = {}; // typ → {name: anzahl}
   const H = Array(24).fill(0); let ret = 0, neu = 0;
-  USAGE.forEach(r => {
+  useRows().forEach(r => {
     const p = r.k.split(':'), d = p[p.length - 1];
     if (!days.has(d)) return;
     if (p[1] === 'x') { const t = p[2], n = p.slice(3, -1).join(':'); (X[t] = X[t] || {})[n] = (X[t][n] || 0) + r.n; }
@@ -184,7 +212,7 @@ function details() {
     <div class="chart"><div class="muted">Wiederkehrer</div><div style="font-size:14px">${ret} Mal kam jemand an einem weiteren Tag wieder · ${neu} neue Nutzer</div></div>
     <h2>Feedback</h2>`;
 }
-function renderDetails() { $('det').innerHTML = details(); $('det').querySelectorAll('[data-per]').forEach(b => b.onclick = () => { PER = +b.dataset.per; renderDetails(); }); }
+function renderDetails() { $('det').innerHTML = details(); $('det').querySelectorAll('[data-per]').forEach(b => b.onclick = () => { PER = +b.dataset.per; renderUse(); }); }
 async function load() {
   localStorage.setItem('a2b.ak', $('k').value);
   const out = $('out'); out.innerHTML = '<p class="muted">Lade …</p>';
@@ -192,7 +220,7 @@ async function load() {
     const [s, fb, us] = await Promise.all([api('?what=summary'), api('?what=feedback'), api('?what=usage').catch(() => null)]);
     FB = fb; USAGE = us;
     document.querySelector('.login').style.display = 'none';
-    out.innerHTML = (us ? usage(us) : '<div class="err">Nutzungszahlen gerade nicht verfügbar.</div>') + `<div class="stats">
+    out.innerHTML = (us ? '<h2>Nutzung</h2><div id="usebox"></div>' : '<div class="err">Nutzungszahlen gerade nicht verfügbar.</div>') + `<div class="stats">
         <div class="stat"><b>${FB.filter(f => !f.done).length}</b><span class="muted">offen</span></div>
         <div class="stat"><b>${FB.length}</b><span class="muted">Feedbacks gesamt</span></div>
         <div class="stat"><b>${s.rides.devs || 0}</b><span class="muted">Geräte mit Fahrten</span></div></div>
@@ -201,7 +229,7 @@ async function load() {
         Fahrten: ${s.rides.n || 0} Teile, ${s.rides.pts || 0} GPS-Punkte · KI-Stimme Zeichen/Tag: ${(s.tts || []).map(x => esc(x.k.slice(8)) + ': ' + x.n).join(' · ') || '–'}</p>
         <button id="dFb">Feedback herunterladen (.json)</button><button id="dR">Fahrten herunterladen (.json)</button><button id="out1">Abmelden</button>
         <p class="muted">Die Dateien kannst du einfach in den Chat mit Claude ziehen, dann werte ich sie aus.</p></div>`;
-    render(); if (USAGE) renderDetails();
+    render(); if (USAGE) renderUse();
     localStorage.setItem(SEEN, new Date().toISOString());
     $('dFb').onclick = () => dl('a2bski-feedback.json', FB);
     $('dR').onclick = async () => dl('a2bski-fahrten.json', await api('?what=rides'));

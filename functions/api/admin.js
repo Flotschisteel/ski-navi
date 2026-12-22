@@ -43,7 +43,7 @@ export async function onRequestGet({ request, env }) {
     return json({ rides: r, feedback: f, tts: tts.results });
   }
   if (what === 'usage') { // anonyme Tagessummen aus /api/hit (Schlüssel use:…)
-    const r = await d.prepare("SELECT k, n FROM counters WHERE k LIKE 'use:%'").all();
+    const r = await d.prepare("SELECT k, n FROM counters WHERE k LIKE 'use:%' OR k LIKE 'ureg:%'").all();
     return json(r.results);
   }
   if (what === 'feedback') {

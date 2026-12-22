@@ -485,3 +485,7 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .frnote { margin-top: 10px; color: #8a5a00; line-height: 1.4; }
 .frtog small { font-weight: 500; color: #8a5a00; }
 .gpsmore { margin: 10px 0; } .gpsmore summary { color: #1a73e8; font-weight: 600; }
+
+/* QR-Code im Über-Blatt (App weitergeben) */
+.qrbox { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 6px 0 10px; text-align: center; }
+.qrbox img { width: 180px; height: 180px; border-radius: 12px; background: #fff; padding: 6px; box-shadow: 0 1px 4px #0b2a5a22; }

@@ -13,7 +13,7 @@ async function run(hour, max, noUv) {
   daily.sunrise = daily.sunset = DAY.map(d => d + 'T08:00');
   if (!noUv) { hourly.uv_index = time.map(t => Math.max(0, max * (1 - Math.abs(+t.slice(11, 13) - 12) / 4))); daily.uv_index_max = DAY.map((d, i) => i === 4 ? 1.2 : max); }
   const d = { hourly, daily, current: { temperature_2m: 0, apparent_temperature: 0, weather_code: 0, wind_speed_10m: 0, wind_gusts_10m: 0, wind_direction_10m: 0, visibility: 20000, is_day: 1 } };
-  const c = vm.createContext({ Date: D, URLSearchParams, localStorage: { getItem: () => null, setItem() {} }, I18N: { lang: 'de' }, location: { search: '' }, navigator: {}, console, fetch: async () => ({ json: async () => [d, d, d, d] }) });
+  const c = vm.createContext({ document: {}, Date: D, URLSearchParams, localStorage: { getItem: () => null, setItem() {} }, I18N: { lang: 'de' }, location: { search: '' }, navigator: {}, console, fetch: async () => ({ json: async () => [d, d, d, d] }) });
   vm.runInContext(src + '\nglobalThis.W = SkiWeather;', c);
   await c.W.load();
   const m = c.W.html().match(/<div class="wuv">[\s\S]*?<\/div><\/div><\/div>/);

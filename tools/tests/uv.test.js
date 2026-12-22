@@ -21,11 +21,11 @@ async function run(hour, max, noUv) {
 }
 (async () => {
   const T = [
-    ['morgens', [9, 4.2], /^UV 4 · mäßig UV-Index Höchstwert 11–12 Uhr · jetzt 2 Sonnencreme/],
-    ['am Höchstwert', [11, 4.2], /^UV 4 · mäßig UV-Index jetzt am stärksten Sonnencreme/],
-    ['abends → morgen', [18, 4.2], /^UV 1 · niedrig UV-Index Höchstwert morgen Höhe/],
-    ['kurz vor Mitternacht', [23, 4.2], /^UV 1 · niedrig UV-Index Höchstwert morgen/],
-    ['nach Mitternacht', [0, 4.2], /^UV 4 · mäßig UV-Index Höchstwert 11–12 Uhr · jetzt 0/],
+    ['morgens', [9, 4.2], /^UV 4 · mäßig Höchstwert 11–12 Uhr · jetzt 2 Sonnencreme/],
+    ['am Höchstwert', [11, 4.2], /^UV 4 · mäßig jetzt am stärksten Sonnencreme/],
+    ['abends → morgen', [18, 4.2], /^UV 1 · niedrig Höchstwert morgen Höhe/],
+    ['kurz vor Mitternacht', [23, 4.2], /^UV 1 · niedrig Höchstwert morgen/],
+    ['nach Mitternacht', [0, 4.2], /^UV 4 · mäßig Höchstwert 11–12 Uhr · jetzt 0/],
     ['2,4 → 2 niedrig', [9, 2.4], /^UV 2 · niedrig .*Uhr · jetzt 1 Höhe/],
     ['hoch', [9, 6.6], /^UV 7 · hoch/], ['sehr hoch', [9, 8], /^UV 8 · sehr hoch/], ['extrem', [9, 11], /^UV 11 · extrem/],
     ['keine UV-Daten', [9, 4, true], /^$/]

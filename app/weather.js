@@ -110,7 +110,7 @@ const SkiWeather = (() => {
     else if (dm[di0 + 1] != null) { v = dm[di0 + 1]; when = 'Höchstwert morgen'; }
     else return '';
     const st = uvSt(v), now = uv[hi + 1];
-    return `<div class="wuv"><span class="uvp" style="background:${st[2]};color:${st[3]}">UV ${r(v)} · ${st[1]}</span><div><b>UV-Index</b> <span class="muted">${when}${pk > hi + 1 && uv[pk] >= 0.5 && now != null ? ` · jetzt ${r(now)}` : ''}</span>
+    return `<div class="wuv"><span class="uvp" style="background:${st[2]};color:${st[3]}">UV ${r(v)} · ${st[1]}</span><div><span>${when}${pk > hi + 1 && uv[pk] >= 0.5 && now != null ? ` · jetzt ${r(now)}` : ''}</span>
       <div class="muted small">${r(v) >= 3 ? 'Sonnencreme und Sonnenbrille nötig. ' : ''}Höhe und Schnee verstärken die Strahlung.</div></div></div>`;
   }
 

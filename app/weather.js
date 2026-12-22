@@ -21,7 +21,7 @@ const SkiWeather = (() => {
     95: ['⛈️', 'Gewitter'], 96: ['⛈️', 'Gewitter mit Hagel'], 99: ['⛈️', 'Gewitter mit Hagel'] };
   const wmo = (c, day = 1) => { const w = WMO[c] || ['🌡️', '–']; return !day && c <= 2 ? [c === 0 ? '🌙' : '☁️', w[1].replace('sonnig', 'klar')] : w; };
   const API = 'https://api.open-meteo.com/v1/forecast?';
-  const HOURLY = 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,snowfall,precipitation_probability,cloud_cover,visibility,freezing_level_height,snow_depth,is_day';
+  const HOURLY = 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,snowfall,precipitation_probability,cloud_cover,visibility,freezing_level_height,snow_depth,is_day,uv_index';
   let data = null, at = 0, mapData = null, mapAt = 0, sel = +(localStorage.getItem('skinavi.wxspot') || 0);
   const locale = () => (I18N.lang === 'de' ? 'de-AT' : I18N.lang);
 
@@ -31,7 +31,7 @@ const SkiWeather = (() => {
       latitude: SPOTS.map(s => s.lat).join(','), longitude: SPOTS.map(s => s.lon).join(','), elevation: SPOTS.map(s => s.ele).join(','),
       current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,cloud_cover,visibility,snowfall,is_day',
       hourly: HOURLY,
-      daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_gusts_10m_max,sunshine_duration,sunrise,sunset,precipitation_probability_max',
+      daily: 'weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_gusts_10m_max,sunshine_duration,sunrise,sunset,precipitation_probability_max,uv_index_max',
       past_days: '3', forecast_days: '7', timezone: 'Europe/Vienna'
     });
     const j = await (await fetch(API + p)).json();
@@ -95,6 +95,25 @@ const SkiWeather = (() => {
     return `<div class="wcl"><b>Temperatur</b> <span class="muted">& Neuschnee</span></div>${t1}<div class="wcl"><b>Wind</b> <span class="muted">km/h, gestrichelt = Böen</span></div>${t2}`;
   }
 
+  // UV-Index: Stufen und Farben nach WHO (Sonnenschutz ab 3). Stundenwert = Mittel der Stunde DAVOR (Open-Meteo)
+  const UV_ST = [[2, 'niedrig', '#2e9d5b', '#fff'], [5, 'mäßig', '#f7c600', '#202124'], [7, 'hoch', '#d95f00', '#fff'], [10, 'sehr hoch', '#d93025', '#fff'], [99, 'extrem', '#8e24aa', '#fff']];
+  const uvSt = v => UV_ST.find(x => r(v) <= x[0]);
+  function uvHtml(h, D, hi, di0) {
+    const uv = h.uv_index, dm = D.uv_index_max;
+    if (!uv || !dm || di0 < 0) return '';
+    const day = D.time[di0];
+    // Rest des Tages: Werte ab der laufenden Stunde (Eintrag hi + 1), 0 Uhr zählt noch zum Vortag
+    let pk = -1;
+    for (let i = hi + 1; i < h.time.length && h.time[i - 1].startsWith(day); i++) if (uv[i] != null && (pk < 0 || uv[i] > uv[pk])) pk = i;
+    let when, v;
+    if (pk >= 0 && uv[pk] >= 0.5) { v = uv[pk]; when = pk === hi + 1 ? 'jetzt am stärksten' : `Höchstwert ${+h.time[pk - 1].slice(11, 13)}–${+h.time[pk].slice(11, 13) || 24} Uhr`; }
+    else if (dm[di0 + 1] != null) { v = dm[di0 + 1]; when = 'Höchstwert morgen'; }
+    else return '';
+    const st = uvSt(v), now = uv[hi + 1];
+    return `<div class="wuv"><span class="uvp" style="background:${st[2]};color:${st[3]}">UV ${r(v)} · ${st[1]}</span><div><b>UV-Index</b> <span class="muted">${when}${pk > hi + 1 && uv[pk] >= 0.5 && now != null ? ` · jetzt ${r(now)}` : ''}</span>
+      <div class="muted small">${r(v) >= 3 ? 'Sonnencreme und Sonnenbrille nötig. ' : ''}Höhe und Schnee verstärken die Strahlung.</div></div></div>`;
+  }
+
   function html() {
     if (!data) return '<div class="sub">Wetter nicht erreichbar</div>';
     const d = data[sel] || data[0], s = SPOTS[sel] || SPOTS[0], h = d.hourly, c = d.current, w = wmo(c.weather_code, c.is_day);
@@ -122,7 +141,7 @@ const SkiWeather = (() => {
       const wd = i === di0 ? 'Heute' : i === di0 + 1 ? 'Morgen' : new Date(t).toLocaleDateString(locale(), { weekday: 'short' });
       const sn = D.snowfall_sum[i];
       return `<div class="day"><div class="dn">${wd}</div><div class="di">${wmo(D.weather_code[i])[0]}</div><div><b>${r(D.temperature_2m_max[i])}°</b> <span class="muted">${r(D.temperature_2m_min[i])}°</span></div>
-        <div class="small ${sn >= 1 ? 'snow' : 'muted'}">${sn >= 1 ? `❄ ${r(sn)} cm` : `☀ ${r(D.sunshine_duration[i] / 3600)} h`}</div><div class="small" style="color:${windCol(D.wind_gusts_10m_max[i])}">💨 ${r(D.wind_gusts_10m_max[i])}</div></div>`;
+        <div class="small ${sn >= 1 ? 'snow' : 'muted'}">${sn >= 1 ? `❄ ${r(sn)} cm` : `☀ ${r(D.sunshine_duration[i] / 3600)} h`}</div><div class="small" style="color:${windCol(D.wind_gusts_10m_max[i])}">💨 ${r(D.wind_gusts_10m_max[i])}</div>${D.uv_index_max && D.uv_index_max[i] != null ? `<div class="small muted notranslate">UV ${r(D.uv_index_max[i])}</div>` : ''}</div>`;
     }).join('');
     const sr = D.sunrise[di0] ? D.sunrise[di0].slice(11, 16) : '–', ss = D.sunset[di0] ? D.sunset[di0].slice(11, 16) : '–';
     return `<div class="wtabs">${tabs}</div>
@@ -132,6 +151,7 @@ const SkiWeather = (() => {
         <span><b>${r(snow24)} cm</b><br>Neuschnee 24 h</span><span><b>${r(snow72)} cm</b><br>Neuschnee 72 h</span><span><b>${r(next24)} cm</b><br>kommende 24 h</span>
         <span><b>${sd != null ? r(sd * 100) + ' cm' : '–'}</b><br>Schneehöhe*</span><span><b>${fl != null ? r(fl / 50) * 50 + ' m' : '–'}</b><br>Nullgradgrenze</span><span><b>${sr}–${ss}</b><br>Sonne</span>
       </div>
+      ${uvHtml(h, D, hi, di0)}
       <div id="wxVis">${visHtml()}</div>
       <div class="whours">${hours.join('')}</div>
       ${chart(h, hi, Math.min(48, h.time.length - hi))}

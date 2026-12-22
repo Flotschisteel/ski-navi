@@ -129,7 +129,6 @@ const USE = (() => {
   addEventListener('error', e => err((e.message || 'Fehler') + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
   addEventListener('unhandledrejection', e => err('promise: ' + (e.reason && (e.reason.message || e.reason))));
   // Gebiet grob aus einem Punkt (nächster Ort im Umkreis von 6 km), es wird nur der Ortsname gezählt
-  const AREAS = [['St. Anton', 10.264, 47.129], ['St. Christoph', 10.207, 47.131], ['Stuben', 10.159, 47.135], ['Zürs', 10.168, 47.170], ['Lech', 10.141, 47.208], ['Oberlech', 10.130, 47.215], ['Zug', 10.115, 47.222], ['Warth', 10.183, 47.256], ['Schröcken', 10.093, 47.257], ['Pettneu', 10.338, 47.146], ['Klösterle', 10.062, 47.130]];
-  function area(c) { if (!c) return 'unbekannt'; let best = null, bd = 6; for (const [n, lo, la] of AREAS) { const dk = Math.hypot((c[0] - lo) * 75.6, (c[1] - la) * 111.2); if (dk < bd) { bd = dk; best = n; } } return best || 'außerhalb'; }
+  function area(c) { if (!c) return 'unbekannt'; let best = null, bd = 6; for (const [n, lo, la] of AREA.stat) { const dk = Math.hypot((c[0] - lo) * 75.6, (c[1] - la) * 111.2); if (dk < bd) { bd = dk; best = n; } } return best || 'außerhalb'; }
   return { hit, x, area, get off() { return off(); }, set(v) { if (v) localStorage.removeItem(OFF); else { localStorage.setItem(OFF, '1'); localStorage.removeItem(Q); } } };
 })();

@@ -1,5 +1,5 @@
 'use strict';
-// A2B Ski Arlberg – Oberfläche im Stil einer Karten-App
+// A2B Ski – Oberfläche im Stil einer Karten-App
 const COLORS = ['#2ecc71', '#1e6ff0', '#e0281e', '#111111', '#f1c40f'];
 const DIFF_TXT = ['Anfänger', 'blau', 'rot', 'schwarz', 'Skiroute'];
 const NEAR_NET_M = 3000; // Standort zählt als „im Skigebiet“, wenn so nah am Netz
@@ -23,7 +23,7 @@ const state = {
 const map = new maplibregl.Map({
   container: 'map',
   style: BASEMAP_STYLE,
-  center: [10.2, 47.17], zoom: 11.3, pitch: 55, bearing: -15, maxPitch: 80,
+  center: AREA.center, zoom: 11.3, pitch: 55, bearing: -15, maxPitch: 80,
   attributionControl: { compact: true }
 });
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
@@ -57,7 +57,7 @@ map.on('error', e => {
 });
 
 async function loadData() {
-  const r = await fetch('data/arlberg.json');
+  const r = await fetch(AREA.files.ski);
   if (!r.ok) throw new Error('Daten ' + r.status);
   return r.json();
 }
@@ -65,7 +65,7 @@ async function loadData() {
 // (das kommt erst, wenn alle Kacheln der ersten Ansicht da sind: am Handy oft Sekunden später)
 const DATA_P = loadData().then(osm => { const segs = SkiGraph.extractSegments(osm); const g = SkiGraph.buildGraph(segs); g.LIFT_NAMES = SkiGraph.LIFT_NAMES; return { segs, g }; });
 DATA_P.catch(() => {});
-const POI_P = fetch('data/poi.json').then(r => r.json());
+const POI_P = Promise.all([fetch(AREA.files.poi).then(r => r.json()), Apres.load().catch(() => null)]).then(([list, ap]) => ap ? Apres.tag(list, ap) : list);
 POI_P.catch(() => {});
 BUS.load().catch(() => {});
 
@@ -298,7 +298,7 @@ const CableLayer = {
   rebuild() {
     if (!this.gl) return;
     const gl = this.gl, V = [];
-    const ref = this.ref = maplibregl.MercatorCoordinate.fromLngLat([10.2, 47.15]);
+    const ref = this.ref = maplibregl.MercatorCoordinate.fromLngLat(AREA.center);
     const dpr = devicePixelRatio || 1;
     Object.keys(CABLE).forEach(k => {
       const C = CABLE[k], si = +k, on = this.hl.has(si);
@@ -426,6 +426,7 @@ function onGps(p) {
   if (pendingSlope) { pendingSlope = false; pendingRoute = false; goToSlope(); return; }
   if (pendingWc) { pendingWc = false; pendingRoute = false; goToWc(); return; }
   if (pendingRoute) { pendingRoute = false; if (state.mode === 'dir' || state.mode === 'pick') { state.mode = 'dir'; computeRoute(); } return; }
+  if (first && offerArea(me)) return;
   if (follow || (first && wantCenter)) { wantCenter = false; centerOnMe(); }
 }
 // Standort verweigert: Schritt-für-Schritt-Hilfe. Homebildschirm-App hat auf dem iPhone eine EIGENE Erlaubnis,
@@ -739,7 +740,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v80';
+window.SKINAVI_VER = 'v82';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -756,6 +757,7 @@ function showWelcome() {
   sheet(`<h2>Willkommen bei A2B Ski</h2>
     <div class="beta welcome">
       ${langButtons()}
+      <div class="wq">Wo fährst du?</div>${areaButtons()}
       <div class="betabox"><b>Testversion.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
       <div class="sm wjoin">Hilf mit: Deine Fahrten zeigen uns anonym, wo die Navigation danebenliegt. So werden die Routen für alle besser. Jederzeit abschaltbar. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
       <button class="btn primary wide" id="wGo">Mitmachen und los</button>
@@ -763,10 +765,11 @@ function showWelcome() {
       <div class="sm muted">Danach fragt das Handy einmal nach Standort und Kompass: bitte „Erlauben“.</div>
     </div>`);
   $('sheet').classList.add('expanded'); // ganz offen: Knöpfe ohne Scrollen sichtbar
+  bindArea(); // anderes Gebiet: lädt neu, das Blatt kommt danach wieder
   bindLang(() => showWelcome()); // Sprache wechseln: Blatt bleibt offen, gleich übersetzt
   // Einwilligung nur durch eigenen Tipp (kein vorab gesetztes Häkchen, DSGVO/EuGH Planet49)
   const go = rec => () => {
-    localStorage.setItem('skinavi.lang', I18N.lang); localStorage.setItem(BETA_KEY, '1');
+    localStorage.setItem('skinavi.lang', I18N.lang); localStorage.setItem(BETA_KEY, '1'); localStorage.setItem(AREA_KEY, AREA_ID);
     REC.setConsent(rec); if (rec) { REC.set(true); toast('Danke fürs Mitmachen!'); }
     hideSheet(); $('btnLocate').classList.remove('pulse');
     // alles aus diesem einen Tipp heraus anfragen (iOS fragt nur nach einem Tippen)
@@ -787,13 +790,13 @@ function showAbout() {
       <button class="btn primary wide" id="abFb">${ico('chat')} Feedback direkt aus der App</button>
       <div class="sm muted">Dein Feedback geht direkt und nur an den Entwickler, es ist nirgends öffentlich sichtbar. Wenn du eine Antwort möchtest, schreib dort freiwillig deinen Namen oder Kontakt dazu.</div>
       <h3>Daten</h3>
-      <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. Weitere Orte: Overture Maps Foundation (CDLA-Permissive-2.0). A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg oder den Liftgesellschaften.</div>
+      <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. Weitere Orte: Overture Maps Foundation (CDLA-Permissive-2.0). A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg, Ski amadé oder den Liftgesellschaften.</div>
       <div class="sm muted">Fußwege: routing.openstreetmap.de (FOSSGIS). Ortssuche: Nominatim. Bus: Fahrplandaten der Mobilitätsverbünde Österreich (CC BY 4.0). Event-Fotos: Wikimedia Commons, Urheber und Lizenz beim Foto.</div>
       <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
     </div>`);
   $('abFb').onclick = () => showFeedback();
   $('abShare').onclick = async () => {
-    const url = 'https://a2bski.pages.dev', text = 'A2B Ski – Navi für Pisten und Lifte am Arlberg';
+    const url = 'https://a2bski.pages.dev', text = 'A2B Ski – Navi für Pisten und Lifte';
     USE.x('feat', 'App geteilt');
     if (navigator.share) { try { await navigator.share({ title: 'A2B Ski', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
     try { await navigator.clipboard.writeText(url); toast('Link kopiert'); } catch (e) { toast(url); }
@@ -904,9 +907,9 @@ $('toSlope').onclick = goToSlope;
 const CHIP_CATS = { eat: ['hut', 'restaurant', 'fast_food', 'cafe'], cafe: ['cafe'], toilets: ['toilets'], hut: ['hut'], food: ['restaurant', 'fast_food', 'cafe'], apres: ['bar', 'pub'], ski_school: ['ski_school'], sports: ['sports'], hotel: ['hotel', 'flat'], parking: ['parking'], health: ['health'], shop: ['shop'], bank: ['bank'], church: ['church'] };
 function setChip(el) { document.querySelectorAll('#chips .chip').forEach(c => c.classList.toggle('on', c === el)); if (el && !el.isConnected) el.classList.add('on'); // Kategorie aus der Suche (ohne Chip)
  if (el) el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }
-function poiFocus(cats) { // Karte: nur diese Kategorie zeigen, auch weiter herausgezoomt
+function poiFocus(cats, apres) { // Karte: nur diese Kategorie zeigen, auch weiter herausgezoomt (apres: dazu die geprüften Après-Ski-Lokale)
   if (!map.getLayer('poi')) return;
-  map.setFilter('poi', cats ? ['in', ['get', 'cat'], ['literal', cats]] : ['>=', ['zoom'], ['get', 'z']]);
+  map.setFilter('poi', cats ? apres ? ['any', ['==', ['get', 'ap'], 1], ['in', ['get', 'cat'], ['literal', cats]]] : ['in', ['get', 'cat'], ['literal', cats]] : ['>=', ['zoom'], ['get', 'z']]);
   map.setLayerZoomRange('poi', cats ? 10 : 11.5, 24);
 }
 const fmtDist = m => m < 950 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(m < 9500 ? 1 : 0).replace('.', ',') + ' km';
@@ -928,6 +931,7 @@ async function showCategory(ch, tries = 0) {
   if (ch.classList.contains('on') && !tries) { goBack(); return; }
   if (ch.dataset.cat !== 'bus' && !SkiPOI.all().length && tries < 10) { setChip(ch); setTimeout(() => showCategory(ch, tries + 1), 600); return; } // Ortsdaten laden noch
   const cat = ch.dataset.cat, label = ch.dataset.label;
+  if (cat === 'apres') { Apres.show(ch); return; }
   suggestOpen = false; $('suggest').classList.add('hidden'); q.blur();
   state.mode = 'list'; setChip(ch); $('btnBack').classList.remove('hidden');
   setMarker('goal', null); setMarker('start', null); clearRoute();
@@ -938,6 +942,7 @@ async function showCategory(ch, tries = 0) {
     const seen = new Set();
     items = INDEX.filter(it => it.kind === 'piste' && it.diff === 4 && !seen.has(it.name) && seen.add(it.name)).map(it => ({ ...it, d: SkiGraph.dist(ref, it.coord) }));
   } else if (cat === 'bus') {
+    if (!AREA.files.bus) { showSkibus(); return; }
     try { await BUS.load(); busLayer(); } catch (e) { toast('Busdaten nicht erreichbar'); }
     if (BUS.ready()) items = BUS.stopsGeo().features.map(f => ({ ...busPlace(f.properties.i), d: SkiGraph.dist(ref, f.geometry.coordinates) }));
   } else {
@@ -971,24 +976,58 @@ async function showCategory(ch, tries = 0) {
 document.querySelectorAll('.chip[data-cat]').forEach(ch => ch.onclick = () => showCategory(ch));
 
 
+// ---------- Skigebiet wechseln ----------
+function areaButtons() {
+  return `<div class="areas">${Object.entries(AREAS).map(([k, a]) => `<button class="areab ${k === AREA_ID ? 'on' : ''}" data-area="${k}"><b class="notranslate">${esc(a.name)}</b><span class="notranslate">${esc(a.sub)}</span></button>`).join('')}</div>`;
+}
+function bindArea(same) {
+  document.querySelectorAll('[data-area]').forEach(b => b.onclick = () => { if (b.dataset.area === AREA_ID) { setArea(AREA_ID); if (same) same(); } else { USE.x('feat', 'Gebiet: ' + b.dataset.area); setArea(b.dataset.area); } });
+}
+function showAreas() {
+  state.mode = 'place'; state.place = null; $('btnBack').classList.remove('hidden');
+  sheet(`<h2>${ico('layers')} Skigebiet wählen</h2>${areaButtons()}`);
+  bindArea(goBack);
+}
+$('areaChip').innerHTML = `${ico('layers')}<span class="notranslate">${esc(AREA.name)}</span> ▾`;
+$('areaChip').onclick = showAreas;
+// Standort liegt im anderen Gebiet: ohne eigene Wahl gleich wechseln, sonst fragen (nie während der Navigation)
+function offerArea(c) {
+  const k = areaAt(c); if (!k || k === AREA_ID || Nav.active) return false;
+  if (!areaChosen()) { setArea(k); return true; }
+  sheet(`<h2>Du bist im Gebiet <span class="notranslate">${esc(AREAS[k].name)}</span></h2><div class="sub">Karte, Routen und Wetter dafür laden?</div>
+    <div class="actions"><button class="btn primary" id="arYes">Ja, wechseln</button><button class="btn" id="arNo">Nein, hier bleiben</button></div>`);
+  $('arYes').onclick = () => setArea(k); $('arNo').onclick = hideSheet;
+  return true;
+}
+// Gebiet ohne Fahrplan in der App: offizielle Skibus-Pläne verlinken
+// Langer Fußweg (z. B. Altenmarkt → Flachau, keine Pistenverbindung) → auf den Skibus hinweisen
+function skibusHint(walkM) {
+  if (!AREA.skibus || walkM < 2000) return '';
+  return `<div class="lifthint warn">${ico('bus')}<span><span>Zu Fuß ist das weit. Hier fährt ein Skibus:</span> <a href="#" onclick="showSkibus();return false">Skibus-Fahrpläne</a></span></div>`;
+}
+function showSkibus() {
+  sheet(`<h2>${ico('bus')} Skibus</h2><div class="sub">${esc(AREA.skibus.note)}</div>
+    ${AREA.skibus.links.map(([t, d, u]) => `<a class="btn wide skib" href="${esc(u)}" target="_blank" rel="noopener"><b class="notranslate">${esc(t)}</b>${d ? `<span class="notranslate">${esc(d)}</span>` : ''}</a>`).join('')}`);
+}
+
 // ---------- Events (nur offizielle Quellen, mit Link) ----------
 let EVENTS = null;
 const loc = (o, k) => (I18N.lang !== 'de' && (o[k + '_' + I18N.lang] || (I18N.lang === 'es' && o[k + '_en']))) || o[k]; // Spanisch: sonst Englisch // übersetztes Feld, sonst Deutsch
-async function loadEvents() { if (!EVENTS) EVENTS = await (await fetch('data/events.json')).json(); return EVENTS; }
+async function loadEvents() { if (!EVENTS) EVENTS = await (await fetch(AREA.files.events)).json(); return EVENTS; }
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 function eventsOn(day) { // alle Termine an einem Tag (YYYY-MM-DD)
   const wd = new Date(day + 'T12:00').getDay();
   return EVENTS.events.filter(e => (e.d && e.d.includes(day)) || (e.frm && day >= e.frm && day <= e.to && (e.daily || e.weekly === wd || (e.wd && e.wd.includes(wd)))));
 }
 const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], MON = ['Jän', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-const EV_TOWNS = ['Alle', 'St. Anton', 'Lech', 'Zürs', 'Klostertal', 'Warth'];
+const EV_TOWNS = ['Alle', ...AREA.evTowns];
 const isRegular = e => !!(e.frm && e.to && (new Date(e.to) - new Date(e.frm)) / 864e5 >= 13 && (e.daily || e.wd || (e.weekly != null && !e.d))); // laufende Angebote (jede Woche gleich)
 function stillOn(e, now) { // heute schon vorbei? (Ende bekannt: Ende vorbei; nur Beginn: 3 h danach ausblenden)
   const hm = now.getHours() * 60 + now.getMinutes(), m = (e.time || '').match(/(\d\d):(\d\d)(?:–(\d\d):(\d\d))?/); if (!m) return true;
   return m[3] ? +m[3] * 60 + +m[4] > hm : +m[1] * 60 + +m[2] + 180 > hm;
 }
 function eventsToday() { if (!EVENTS) return []; const now = new Date(); return eventsOn(ymd(now)).filter(e => stillOn(e, now)); }
-const srcName = u => /instagram\.com/.test(u) ? 'Instagram' : /skiarlberg\.at/.test(u) ? 'Ski Arlberg' : /lechzuers\.com/.test(u) ? 'Lech Zürs Tourismus' : /stantonamarlberg\.com/.test(u) ? 'St. Anton Tourismus' : /alpenregion\.at/.test(u) ? 'Klostertal Tourismus' : /arlbergerbergbahnen/.test(u) ? 'Arlberger Bergbahnen' : 'Quelle';
+const srcName = u => /instagram\.com/.test(u) ? 'Instagram' : /skiarlberg\.at/.test(u) ? 'Ski Arlberg' : /lechzuers\.com/.test(u) ? 'Lech Zürs Tourismus' : /stantonamarlberg\.com/.test(u) ? 'St. Anton Tourismus' : /alpenregion\.at/.test(u) ? 'Klostertal Tourismus' : /arlbergerbergbahnen/.test(u) ? 'Arlberger Bergbahnen' : /snow-space\.com/.test(u) ? 'Snow Space Salzburg' : /radstadt\.com/.test(u) ? 'Radstadt Tourismus' : /montepopolo\.at/.test(u) ? 'monte popolo' : 'Quelle';
 let evTown = 'Alle', evShowRegular = false;
 async function showEvents(town) {
   try { await loadEvents(); } catch (e) { toast('Events nicht erreichbar (offline?)'); return; }
@@ -1022,7 +1061,7 @@ async function showEvents(town) {
   const when = e => e.daily ? 'täglich' : e.wd ? e.wd.length >= 5 ? 'täglich außer ' + [0, 1, 2, 3, 4, 5, 6].filter(x => !e.wd.includes(x)).map(x => WD[x]).join(' + ') : e.wd.map(x => WD[x]).join(', ') : 'jeden ' + ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'][e.weekly];
   const regHtml = reg.length ? `<button class="evreg" id="evReg">${ico('calendar')}<span><b>Jede Woche</b> · ${reg.length} regelmäßige Angebote</span><span class="gchev">${evShowRegular ? '▾' : '›'}</span></button>
     ${evShowRegular ? reg.map(e => card({ ...e, time: when(e) + (e.time ? ' · ' + e.time : '') })).join('') : ''}` : '';
-  sheet(`<h2>${ico('calendar')} Events am Arlberg</h2>
+  sheet(`<h2>${ico('calendar')} Events ${AREA.at}</h2>
     <div class="evtabs">${EV_TOWNS.map(x => `<button class="chip ${x === t ? 'on' : ''}" data-town="${x}">${x}</button>`).join('')}</div>
     ${regHtml}
     ${n ? html : '<div class="sm">In den nächsten 4 Wochen keine weiteren Termine in den offiziellen Kalendern gefunden.</div>'}
@@ -1033,7 +1072,7 @@ async function showEvents(town) {
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { const e = EVENTS.events[+b.dataset.go]; setChip(null); showPlace({ name: e.place, sub: e.t, coord: e.c, icon: '📅' }); });
   document.querySelectorAll('[data-find]').forEach(b => b.onclick = async () => {
     const e = EVENTS.events[+b.dataset.find]; toast('Suche ' + e.place + ' …');
-    const townQ = { 'St. Anton': 'St. Anton am Arlberg', Klostertal: 'Klösterle', Warth: 'Warth' }[e.town] || e.town;
+    const townQ = AREA.evQuery[e.town] || e.town;
     try { const r = (await SkiSearch.searchRemote(e.place + (e.place.includes(e.town) ? '' : ' ' + townQ)))[0] || (await SkiSearch.searchRemote(townQ))[0];
       if (r) { setChip(null); showPlace({ ...r, name: e.place, sub: e.t + (r.name !== e.place ? ' · ungefähr: ' + r.name : '') }); } else toast('Ort nicht gefunden');
     } catch (x) { toast('Suche nicht erreichbar (offline?)'); }
@@ -1045,6 +1084,7 @@ $('evChip').onclick = () => { if ($('evChip').classList.contains('on')) goBack()
 loadEvents().then(evBadge).catch(() => {});
 // ---------- Ort ----------
 function showPlace(p) {
+  p = Apres.enrich(p);
   setChip(null); poiFocus(null);
   state.mode = 'place'; state.place = p;
   q.value = p.name; $('btnClear').classList.remove('hidden'); $('btnBack').classList.remove('hidden');
@@ -1053,8 +1093,9 @@ function showPlace(p) {
   const pd = p.poi || (p.kind === 'poi-local' && p.poi);
   sheet(`<div class="ptitle"><span class="pic k-${EMO[p.icon] || 'pin'}">${ico(p.icon || '📍')}</span><div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div></div></div>
     <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}${p.seg && p.seg.kind === 'lift' ? `<a class="btn" href="${liftStatusUrl(p.coord)}" target="_blank" rel="noopener">Live-Status</a>` : ''}</div>
-    ${pd ? SkiPOI.detailsHtml(pd) : ''}${p.busStop != null ? '<div id="busDep" class="busdep"></div>' : ''}`);
+    ${Apres.placeHtml(p)}${pd ? SkiPOI.detailsHtml(pd) : ''}${p.busStop != null ? '<div id="busDep" class="busdep"></div>' : ''}`);
   if (p.busStop != null) busDepartures(p);
+  Apres.bindPlace(p);
   if (p.seg && p.seg.kind !== 'lift') slopeInfo(p);
   if (p.seg && p.seg.kind === 'lift') liftVis(p);
   if (p.lookup) reverseName(p);
@@ -1077,10 +1118,10 @@ function liftVis(p) {
 function refreshWx() { SkiWeather.load().then(() => { const c = $('wxChip'); c.textContent = SkiWeather.chip(); c.classList.remove('hidden'); }).catch(() => {}); }
 async function showWx() {
   state.mode = 'place'; state.place = null; $('btnBack').classList.remove('hidden'); setMarker('goal', null);
-  sheet('<h2>Wetter am Arlberg</h2><div class="sub">Lade …</div>');
+  sheet(`<h2>Wetter ${AREA.at}</h2><div class="sub">Lade …</div>`);
   try { await SkiWeather.load(); } catch (e) {}
   const draw = () => {
-    sheet('<h2>Wetter am Arlberg</h2>' + SkiWeather.html());
+    sheet(`<h2>Wetter ${AREA.at}</h2>` + SkiWeather.html());
     document.querySelectorAll('[data-wx]').forEach(b => b.onclick = () => { SkiWeather.select(+b.dataset.wx); const sc = $('sheetBody').scrollTop; draw(); $('sheetBody').scrollTop = sc; });
     if ($('wxMapBtn')) $('wxMapBtn').onclick = () => { hideSheet(); wxMapOn(); };
   };
@@ -1088,7 +1129,7 @@ async function showWx() {
   loadTopVis().then(() => { if ($('wxVis')) $('wxVis').innerHTML = SkiWeather.visHtml(); }).catch(() => {});
 }
 $('wxChip').onclick = showWx;
-// Bergstationen (Lift-Enden ab 1.900 m, nahe beieinander zusammengefasst) für die Sicht-Vorhersage
+// Bergstationen (Lift-Enden ab AREA.topMin, nahe beieinander zusammengefasst) für die Sicht-Vorhersage
 let TOPS = null;
 function topStations() {
   if (TOPS) return TOPS;
@@ -1096,7 +1137,7 @@ function topStations() {
   G.segs.forEach(s => {
     if (s.kind !== 'lift' || !s.eles || !s.eles.length) return;
     const e0 = s.eles[0], e1 = s.eles[s.eles.length - 1], up = e1 >= e0, ele = Math.max(e0, e1), at = up ? s.coords[s.coords.length - 1] : s.coords[0];
-    if (!(ele >= 1900)) return;
+    if (!(ele >= AREA.topMin)) return;
     const len = s.coords.reduce((x, p, i) => x + (i ? SkiGraph.dist(s.coords[i - 1], p) : 0), 0);
     const near = c.find(x => SkiGraph.dist(x.c, at) < 500);
     if (near) { if (len > near.len && s.name) { near.name = s.name; near.len = len; } near.ele = Math.max(near.ele, ele); return; }
@@ -1135,7 +1176,7 @@ async function wxMapOn() {
   $('wxBar').classList.remove('hidden'); document.body.classList.add('wxmap');
   $('legend').innerHTML = '<b>Wind km/h</b>' + [[0, '<15'], [20, '30'], [40, '45'], [50, '60'], [70, '80'], [90, '80+']].map(([v, t]) => `<span style="background:${SkiWeather.windCol(v)}"></span>${t}`).join('');
   $('legend').classList.remove('hidden');
-  map.easeTo({ center: [10.19, 47.19], zoom: 11.2, pitch: Math.min(map.getPitch(), 40), duration: 700 });
+  map.easeTo({ center: AREA.wxView, zoom: 11.2, pitch: Math.min(map.getPitch(), 40), duration: 700 });
 }
 function wxLabel() {
   const t = SkiWeather.mapData.times[wxIdx], d = new Date(t), now = SkiWeather.mapNowIdx();
@@ -1159,11 +1200,11 @@ $('wxPlay').onclick = () => {
 function updateAvBtn() {
   const b = $('btnAv');
   let lvl = 0;
-  for (const c of [[10.23, 47.14], [10.15, 47.19], [10.17, 47.26], [10.13, 47.12], [10.27, 47.11]]) { const d = SkiTerrain.dangerAt(c, 2300, 0); if (d) lvl = Math.max(lvl, d.level); }
+  for (const [, c] of AREA.av.spots) { const d = SkiTerrain.dangerAt(c, 2300, 0); if (d) lvl = Math.max(lvl, d.level); }
   if (!lvl) return;
   b.textContent = lvl; b.style.background = SkiTerrain.LEVEL_COL[lvl]; b.style.color = lvl >= 4 ? '#fff' : '#111'; b.classList.add('lvl');
 }
-const AV_SPOTS = [['St. Anton · St. Christoph', [10.24, 47.14]], ['Rendl', [10.27, 47.11]], ['Lech · Zürs', [10.15, 47.19]], ['Warth · Schröcken', [10.17, 47.26]], ['Stuben · Sonnenkopf', [10.13, 47.12]]];
+const AV_SPOTS = AREA.av.spots;
 const ASP_ORDER = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const aspTxt = l => l.length >= 8 ? 'alle Hangrichtungen' : ASP_ORDER.filter(x => l.includes(x)).map(x => I18N.lang === 'en' ? x : I18N.lang === 'es' ? x.replace('W', 'O') : x.replace('E', 'O')).join(', ');
 // Gefahr nach Höhe als kleiner Berg: oben/unten in der Farbe der Warnstufe, Grenze beschriftet
@@ -1207,11 +1248,11 @@ async function showAvSheet() {
   const until = b0 && b0.validTime ? new Date(b0.validTime.endTime) : null, pub = b0 && b0.publicationTime ? new Date(b0.publicationTime) : null;
   const fmtT = d => d.toLocaleString(I18N.lang === 'de' ? 'de-AT' : I18N.lang, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
   const sh = SkiTerrain.shown;
-  sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? 'Lawinenwarndienste Tirol & Vorarlberg' + (pub ? ` · ausgegeben ${fmtT(pub)}` : '') + (until ? ` · gültig bis ${fmtT(until)}` : '') + ' · neuer Bericht meist um 17 Uhr' : 'Lawinenbericht gerade nicht erreichbar'}</div>
+  sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? AREA.av.by + (pub ? ` · ausgegeben ${fmtT(pub)}` : '') + (until ? ` · gültig bis ${fmtT(until)}` : '') + ' · neuer Bericht meist um 17 Uhr' : 'Lawinenbericht gerade nicht erreichbar'}</div>
     <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button><button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button></div>
     ${rows ? `<ul class="avl">${rows}</ul>` : ''}
     <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Gefahr pro Hang = Warnstufe × Hangneigung × Ausrichtung/Höhe (vereinfachte Reduktionsmethode). Geöffnete Pisten und Skirouten sichert der Pistendienst; die Einstufung gilt fürs freie Gelände. Vor Ort zählen Sperren und Lawinenwarnlampen.
-    <br>Offizielle Berichte: <a href="https://lawinen.report" target="_blank" rel="noopener">Tirol (St. Anton, Rendl)</a> · <a href="https://lawinen.at" target="_blank" rel="noopener">Vorarlberg über lawinen.at (Lech, Zürs, Stuben, Warth)</a></div>`);
+    <br>Offizielle Berichte: ${AREA.av.links.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}</div>`);
   document.querySelectorAll('.segb').forEach(b => b.onclick = async () => {
     const m = b.dataset.m;
     localStorage.setItem('skinavi.ov', m || 'off'); USE.x('feat', 'Karte: ' + (m || 'aus'));
@@ -1300,10 +1341,12 @@ function mergeBus(altsNow, a, b, nb) {
   state.sel = selObj && selObj.closed ? 0 : Math.max(0, altsNow.indexOf(selObj));
   const fx = add.reduce((m, x) => x.route.time < m.route.time ? x : m);
   if (fx.route.time < bestOther - 60) { altsNow.forEach(o => { o.fastest = false; }); fx.fastest = true; }
+  const hs = Apres.homeSel(altsNow); if (hs >= 0) state.sel = hs;
   return add;
 }
 function computeRoute() {
   state.mode = 'dir';
+  Apres.takeHome();
   showDirUi();
   const a = endpoint(state.from), b = state.to && state.to.coord;
   if (!a) { if (!state.from) { needGps(); return; } openPick('from', 'Start wählen'); return; }
@@ -1320,12 +1363,16 @@ function computeRoute() {
   state.alts = nb && seeds.length ? SkiGraph.alternatives(G, toSeeds(seeds), nb[0], { freeride: FREERIDE() }) : [];
   if (!state.alts.length && nb) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0], { freeride: FREERIDE() }); }
   state.alts.forEach(x => addWalkLegs(x.route, a, b, x.route.start, nb[0]));
+  // Erst jetzt steckt der Fußweg zum Einstieg in der Zeit → neu sortieren und die Schnellste (ohne Skirouten) neu bestimmen
+  state.alts.sort((p, q) => p.route.time - q.route.time);
+  const quick = state.alts.find(x => x.hardest < 4);
+  state.alts.forEach(x => { x.fastest = x === quick; });
   if (seeds.length && seeds[0][2] > WALK_MAX_M) toast(`Du bist ${fmtLen(seeds[0][2])} vom Skigebiet entfernt. Die Anreise ist hier nur grob zu Fuß gerechnet.`);
   // Ziel zu Fuß schneller als über Lifte/Pisten (z. B. beide im Ort) → reiner Fußweg als Option
   const direct = SkiGraph.dist(a, b), walkT = direct * 1.3 / WALK_MS + climbSec(a, b);
   const noGraph = !state.alts.length && !state.to.station; // Pisten/Lifte fanden keinen Weg → nur Fußweg möglich
   if (state.to.station) state.alts = [];  // „Zur Piste“: nur der Fußweg zur Talstation
-  if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time)))) {
+  if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time))) || (state.to.home && direct < 3500)) {
     state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
     state.alts.sort((p, q) => p.route.time - q.route.time);
     if (state.alts.length > 5) state.alts.length = 5;
@@ -1358,7 +1405,8 @@ function computeRoute() {
   if (state.alts[0] && state.alts[0].id === 'walk' && state.alts[0].route.time <= state.alts[state.sel].route.time) state.sel = 0;
   // Lifte zu: Ski-Routen grau (bleiben antippbar), offene Variante (Fußweg) vorwählen
   markClosed(state.alts);
-  if (state.alts[state.sel] && state.alts[state.sel].closed) { const k = state.alts.findIndex(x => !x.closed); if (k >= 0) state.sel = k; }
+  if (state.alts[state.sel] && state.alts[state.sel].closed) { const k = state.alts.findIndex(x => !x.closed && (x.hardest !== 4 || FREERIDE())); if (k >= 0) state.sel = k; } // Skiroute nie ungefragt vorwählen
+  const hs = Apres.homeSel(state.alts); if (hs >= 0) state.sel = hs;
   const selA = state.alts[state.sel];
   state.footP = footPaths(selA ? [selA].concat(altsNow.filter(x => x !== selA)) : altsNow, a);
   state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
@@ -1504,10 +1552,7 @@ function routeFeatures(edges) {
     geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) };
 }
 // Live-Liftstatus gibt es nur auf der offiziellen Seite (kein offener Datenfeed) → verlinken
-function liftStatusUrl(c) {
-  const reg = c[1] > 47.235 ? 'warth-schroecken' : (c[0] < 10.205 && c[1] >= 47.15) ? 'lech-zuers' : 'st-anton';
-  return `https://www.skiarlberg.at/en/${reg}/live-info/cable-cars-lifts`;
-}
+const liftStatusUrl = c => AREA.liftStatus(c);
 // Lifte fahren grob 8:30–16:15 (kein offener Live-Feed). Route mit Lift, die nicht in die Betriebszeit passt = „Lifte zu“
 function liftsOpenAt(ms, sec) { const d = new Date(ms), h = d.getHours() + d.getMinutes() / 60; return isFinite(sec) && h >= 8.5 && h + sec / 3600 <= 16.25; }
 function liftsClosed(sec) { const n = new Date(), h = n.getHours() + n.getMinutes() / 60; return h < 8.5 || h + (sec || 0) / 3600 > 16.25; }
@@ -1518,7 +1563,7 @@ function liftHint(r) {
   const lift = r.edges.find(e => e.kind === 'lift'); if (!lift) return '';
   const h = new Date().getHours() + new Date().getMinutes() / 60, end = h + r.time / 3600;
   const off = h < 8.5 || end > 16.25;
-  return `<div class="lifthint ${off ? 'warn' : ''}">${ico('lift')}<span>${off ? 'Lifte fahren meist nur ca. 8:30 bis 16:00. Jetzt wohl geschlossen.' : 'Sind alle Lifte offen?'} <a href="${liftStatusUrl(G.nodes[lift.a] || G.nodes[lift.from] || [10.25, 47.13])}" target="_blank" rel="noopener">Live-Status ansehen</a></span></div>`;
+  return `<div class="lifthint ${off ? 'warn' : ''}">${ico('lift')}<span>${off ? 'Lifte fahren meist nur ca. 8:30 bis 16:00. Jetzt wohl geschlossen.' : 'Sind alle Lifte offen?'} <a href="${liftStatusUrl(G.nodes[lift.a] || G.nodes[lift.from] || AREA.center)}" target="_blank" rel="noopener">Live-Status ansehen</a></span></div>`;
 }
 function liftTxt(n) { return n === 0 ? 'ohne Lift' : n === 1 ? '1 Lift' : `${n} Lifte`; }
 function arrival(sec) { const d = new Date(Date.now() + sec * 1000); return d.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }); }
@@ -1593,7 +1638,7 @@ function renderRoute(fit) {
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
     ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
     ${cur.bus || cur.id === 'walk' ? '' : `<button class="frtog ${FREERIDE() ? 'on' : ''}" id="frTog"><span class="sw d4"></span><span>Ich will Skirouten fahren<br><small>Nur für Könner</small></span> <b>${FREERIDE() ? 'An' : 'Aus'}</b></button>`}
-    ${cur.bus ? busHint(cur) + busTicket(cur) + busTimes(cur) : liftHint(r)}
+    ${cur.bus ? busHint(cur) + busTicket(cur) + busTimes(cur) : liftHint(r) + skibusHint(walkLen)}${Apres.routeHtml()}
     <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`, !fit);
   // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
   // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
@@ -1878,6 +1923,7 @@ function goBack() {
   toBrowse();
 }
 function toBrowse() {
+  Apres.cancelPick();
   state.mode = 'browse'; state.place = null; state.from = state.to = null; state.pickOnMap = null;
   q.value = ''; q.placeholder = 'Wohin? Hütte, Lift, Piste, Ort …';
   $('btnBack').classList.add('hidden'); $('btnClear').classList.add('hidden');
@@ -2022,3 +2068,6 @@ if ('serviceWorker' in navigator) window.addEventListener('load', () => navigato
   const f = window[fn]; if (typeof f !== 'function') return;
   window[fn] = function () { USE.x('feat', label); return f.apply(this, arguments); };
 });
+
+// Nachmittags und abends steht Après-Ski vorne in der Auswahlleiste
+if (new Date().getHours() >= 14 || new Date().getHours() < 4) $('toSlope').before(document.querySelector('.chip[data-cat="apres"]'));

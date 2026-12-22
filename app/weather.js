@@ -1,18 +1,7 @@
 'use strict';
 // SkiNavi Wetter (Open-Meteo, frei, ohne Schlüssel): Stunden, Diagramme, 7 Tage, Neuschnee, Wetterkarte mit Zeitregler
 const SkiWeather = (() => {
-  const SPOTS = [
-    { name: 'St. Anton', sub: 'Tal 1.300 m', lat: 47.129, lon: 10.268, ele: 1300 },
-    { name: 'Lech', sub: 'Tal 1.450 m', lat: 47.208, lon: 10.142, ele: 1450 },
-    { name: 'Galzig', sub: 'Mitte 2.100 m', lat: 47.141, lon: 10.234, ele: 2100 },
-    { name: 'Valluga', sub: 'Gipfel 2.800 m', lat: 47.157, lon: 10.213, ele: 2800 }
-  ];
-  // Punkte der Wetterkarte (Höhe nimmt Open-Meteo aus dem eigenen Geländemodell)
-  const MAP_PTS = [
-    ['Valluga', 10.213, 47.157], ['Galzig', 10.234, 47.141], ['St. Anton', 10.268, 47.129], ['Rendl', 10.243, 47.112], ['Kapall', 10.292, 47.150],
-    ['St. Christoph', 10.193, 47.130], ['Stuben', 10.164, 47.129], ['Albona', 10.140, 47.118], ['Zürs', 10.168, 47.170], ['Trittkopf', 10.188, 47.164],
-    ['Rüfikopf', 10.150, 47.195], ['Lech', 10.142, 47.208], ['Kriegerhorn', 10.115, 47.212], ['Warth', 10.183, 47.257], ['Schröcken', 10.093, 47.258], ['Steffisalp', 10.200, 47.262]
-  ];
+  const SPOTS = AREA.spots, MAP_PTS = AREA.wxPts; // Orte und Punkte der Wetterkarte je Gebiet (areas.js)
   const WMO = { 0: ['☀️', 'sonnig'], 1: ['🌤️', 'meist sonnig'], 2: ['⛅', 'teils bewölkt'], 3: ['☁️', 'bedeckt'], 45: ['🌫️', 'Nebel'], 48: ['🌫️', 'Raureif-Nebel'],
     51: ['🌦️', 'leichter Niesel'], 53: ['🌦️', 'Niesel'], 55: ['🌧️', 'starker Niesel'], 56: ['🌧️', 'gefrierender Niesel'], 57: ['🌧️', 'gefrierender Niesel'],
     61: ['🌧️', 'leichter Regen'], 63: ['🌧️', 'Regen'], 65: ['🌧️', 'starker Regen'], 66: ['🌧️', 'gefrierender Regen'], 67: ['🌧️', 'gefrierender Regen'],

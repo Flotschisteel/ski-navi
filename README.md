@@ -1,4 +1,4 @@
-# SkiNavi Arlberg
+# A2B Ski
 
 Navigation für Skifahrer wie bei Google Maps, nur über Pisten und Lifte. Start und Ziel antippen, die App rechnet die schnellste Route mit Liften, Pisten und kurzen Gehstücken.
 
@@ -15,6 +15,7 @@ Navigation für Skifahrer wie bei Google Maps, nur über Pisten und Lifte. Start
   - `app.js` Oberfläche (MapLibre GL, in `vendor/` mitgeliefert)
   - `data/arlberg.json` Pisten und Lifte Arlberg (St. Anton, St. Christoph, Stuben, Zürs, Lech, Warth, Schröcken)
 - `tools/extract.py` schneidet die Arlberg-Daten aus den OpenSkiMap-GeoJSONs
+- `app/areas.js` alles, was je Skigebiet verschieden ist (Arlberg, Flachau · Zauchensee)
 - `test/route.test.js` Plausibilitätstests mit echten Strecken: `node test/route.test.js`
 
 ## Daten aktualisieren
@@ -23,6 +24,16 @@ curl -O https://tiles.openskimap.org/geojson/runs.geojson
 curl -O https://tiles.openskimap.org/geojson/lifts.geojson
 python3 tools/build_data.py runs.geojson lifts.geojson
 ```
+
+## Neues Gebiet
+1. Kasten (W, S, E, N) in `tools/areas.py` eintragen
+2. `python3 tools/build_data.py runs.geojson lifts.geojson <gebiet>` (Pisten, Lifte)
+3. `python3 tools/dem.py W S E N app/data/terrain-<gebiet>` (Hangneigung, Höhe; Kasten etwas größer)
+4. `python3 tools/overture.py <gebiet>` (Hütten, Orte, Parkplätze, WCs)
+5. `python3 tools/gtfs_bus.py <gtfs.zip> <gebiet>` (Fahrplan, Paket des jeweiligen Verkehrsverbunds), dann `files.bus` setzen
+6. Eintrag in `app/areas.js` (Orte, Wetterpunkte, Lawinenregionen, Links) und Datei in `app/sw.js` (Datencache)
+
+Direktlink in ein Gebiet: `…/?gebiet=flachau`
 
 ## Lokal starten
 ```

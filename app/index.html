@@ -9,7 +9,7 @@
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>A2B Ski · Arlberg</title>
+<title>A2B Ski</title>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -38,13 +38,14 @@
     </div>
   </div>
   <div id="chips">
+    <button class="chip" id="areaChip"></button>
     <button class="chip wx hidden" id="wxChip">…</button>
     <button class="chip go" id="toSlope">Zur Piste</button>
     <button class="chip wc" id="wcChip">WC</button>
     <button class="chip" id="evChip"><span>Events</span></button>
+    <button class="chip" data-cat="apres" data-q="Bar">🍸 Après-Ski</button>
     <button class="chip" data-cat="hut" data-q="Hütte">🛖 Hütten</button>
     <button class="chip" data-cat="food" data-q="Restaurant">🍽️ Essen</button>
-    <button class="chip" data-cat="apres" data-q="Bar">🍸 Après-Ski</button>
     <button class="chip" data-cat="bus" data-q="Bushaltestelle">🚌 Bus</button>
     <button class="chip" data-cat="ski_school" data-q="Skischule">🎿 Skischule</button>
     <button class="chip" data-cat="sports" data-q="Skiverleih">🛒 Skiverleih</button>
@@ -90,6 +91,7 @@
 
 <script src="vendor/maplibre-gl.js"></script>
 <script src="icons.js"></script>
+<script src="areas.js"></script>
 <script src="i18n.js"></script>
 <script src="rec.js"></script>
 <script src="basemap.js"></script>
@@ -99,6 +101,7 @@
 <script src="terrain.js"></script>
 <script src="weather.js"></script>
 <script src="bus.js"></script>
+<script src="apres.js"></script>
 <script src="app.js"></script>
 <script src="nav.js"></script>
 </body>

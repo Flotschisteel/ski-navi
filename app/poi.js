@@ -23,6 +23,7 @@ const SkiPOI = (() => {
   };
   const HUT_RE = /h[üu]tte|alm\b|alpe\b|alm$|alpe$|stub|berg|panorama|bodenalpe|sb[- ]|restaurant (galzig|gampen|rendl)|valluga|sonnenkopf|himmeleck/i;
   function catOf(o) {
+    if (o.ap && (o.k === 'bar' || o.k === 'pub')) return o.k; // geprüftes Après-Ski-Lokal bleibt Bar, auch am Berg
     if (o.k === 'alpine_hut' || o.h) return 'hut';
     if (o.k === 'guest_house' || o.k === 'hostel' || o.k === 'motel') return 'hotel';
     if ((o.k === 'restaurant' || o.k === 'fast_food' || o.k === 'cafe' || o.k === 'bar') && (HUT_RE.test(o.n) || (o.ele && +o.ele > 1450))) return 'hut';
@@ -34,7 +35,7 @@ const SkiPOI = (() => {
   let pois = [];
   function toGeo() {
     return { type: 'FeatureCollection', features: pois.map((o, i) => ({ type: 'Feature', id: i,
-      properties: { i, cat: o.cat, name: o.n, r: getRate(o), z: CAT[o.cat].z },
+      properties: { i, cat: o.cat, name: o.n, ap: o.ap || 0, r: getRate(o), z: o.ap ? Math.min(12.5, CAT[o.cat].z) : CAT[o.cat].z },
       geometry: { type: 'Point', coordinates: o.c } })) };
   }
 
@@ -109,7 +110,7 @@ const SkiPOI = (() => {
     if (o.s === 'o') rows.push(['ℹ️', '<span class="muted small">Daten: Overture Maps (CDLA 2.0)</span>']);
     if (o.website) rows.push(['🌐', `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>`]);
     const stars = [1, 2, 3, 4, 5].map(n => `<button class="star ${n <= r ? 'on' : ''}" data-n="${n}" aria-label="${n} Sterne">★</button>`).join('');
-    const gq = encodeURIComponent(o.n + ' ' + (o['addr:city'] || 'Arlberg'));
+    const gq = encodeURIComponent(o.n + ' ' + (o['addr:city'] || AREA.name));
     return `<a class="gbtn" href="https://www.google.com/maps/search/?api=1&query=${gq}" target="_blank" rel="noopener"><span class="gstar">${ico('star')}</span><span><b>Bewertungen auf Google</b><br><span class="muted small">Sterne, Fotos und Rezensionen öffnen</span></span><span class="gchev">›</span></a>
       ${rows.length ? `<ul class="info">${rows.map(([i, t]) => `<li><span class="li">${ico(i)}</span><span>${t}</span></li>`).join('')}</ul>` : ''}`;
   }

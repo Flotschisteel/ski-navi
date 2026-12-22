@@ -16,10 +16,11 @@ const { chromium } = require('playwright');
     const L = lifts[0], top = edgeCoords(L).slice(-1)[0];
     const outM = routeStops.find(m => m.getElement().classList.contains('out'));
     const res = { lifts: lifts.length, markers: els.length, outs: els.filter(e => e.classList.contains('out')).length, firstOutAtTop: SkiGraph.dist(outM.getLngLat().toArray(), top) < 1 };
+    res.abs = els.every(e => getComputedStyle(e).position === 'absolute'); // sonst rutscht jeder Marker unter den vorigen
     clearRoute(); res.afterClear = document.querySelectorAll('.rstop').length;
     return res;
   });
   console.log(JSON.stringify(r));
   await b.close();
-  process.exit(r.lifts > 0 && r.markers === 2 * r.lifts && r.outs === r.lifts && r.firstOutAtTop && r.afterClear === 0 ? 0 : 1);
+  process.exit(r.lifts > 0 && r.markers === 2 * r.lifts && r.outs === r.lifts && r.firstOutAtTop && r.abs && r.afterClear === 0 ? 0 : 1);
 })();

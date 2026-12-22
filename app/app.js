@@ -740,7 +740,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v80';
+window.SKINAVI_VER = 'v81';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -783,6 +783,9 @@ function showAbout() {
   sheet(`<h2>Über A2B Ski</h2>
     <div class="about">
       <div class="betabox"><b>Testversion ${esc(window.SKINAVI_VER)}.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
+      <h3>App weitergeben</h3>
+      <div class="qrbox"><img src="qr.svg" alt="QR-Code a2bski.pages.dev" width="180" height="180"><div class="sm muted">Freunde scannen den Code mit der Handykamera.</div><div class="notranslate"><b>a2bski.pages.dev</b></div></div>
+      <button class="btn wide" id="abShare">${ico('web')} Link teilen</button>
       <h3>Kontakt</h3>
       <button class="btn primary wide" id="abFb">${ico('chat')} Feedback direkt aus der App</button>
       <div class="sm muted">Dein Feedback geht direkt und nur an den Entwickler, es ist nirgends öffentlich sichtbar. Wenn du eine Antwort möchtest, schreib dort freiwillig deinen Namen oder Kontakt dazu.</div>
@@ -792,6 +795,12 @@ function showAbout() {
       <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
     </div>`);
   $('abFb').onclick = () => showFeedback();
+  $('abShare').onclick = async () => {
+    const url = 'https://a2bski.pages.dev', text = 'A2B Ski – Navi für Pisten und Lifte';
+    USE.x('feat', 'App geteilt');
+    if (navigator.share) { try { await navigator.share({ title: 'A2B Ski', text, url }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(url); toast('Link kopiert'); } catch (e) { toast(url); }
+  };
 }
 function showJoin() {
   sheet(`<h2>Hilf mit, A2B Ski besser zu machen</h2>

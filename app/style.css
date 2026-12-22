@@ -501,3 +501,7 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .welcome .areab b { font-size: 14px; }
 .skib { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; height: auto; padding: 10px 14px; text-align: left; align-items: flex-start; white-space: normal; }
 .skib span { font-size: 12px; font-weight: 400; color: #5f6368; }
+
+/* QR-Code im Über-Blatt (App weitergeben) */
+.qrbox { display: flex; flex-direction: column; align-items: center; gap: 6px; margin: 6px 0 10px; text-align: center; }
+.qrbox img { width: 180px; height: 180px; border-radius: 12px; background: #fff; padding: 6px; box-shadow: 0 1px 4px #0b2a5a22; }

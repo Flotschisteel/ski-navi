@@ -5,6 +5,13 @@ const XT = ['dest', 'area', 'noroute', 'opt', 'qweb', 'q0', 'feat', 'end', 'rero
 const EVS = ['open', 'route', 'nav', 'sim'], LANGS = ['de', 'en', 'nl', 'es'], OSS = ['ios', 'android', 'pc'];
 const viennaDay = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Vienna' }).format(new Date());
 function os(ua) { return /iPhone|iPad|iPod|Macintosh.*Mobile/.test(ua) ? 'ios' : /Android/.test(ua) ? 'android' : 'pc'; }
+// Herkunft grob: Bundesland/Kanton/Region, die Cloudflare aus der IP ableitet (IP selbst wird nicht gespeichert).
+// Jede Zählung wird zusätzlich unter ureg:<Region>:… abgelegt, damit die Admin-Seite alles nach Bundesland filtern kann.
+function region(request) {
+  const cf = request.cf || {}, c = String(cf.country || 'XX').slice(0, 2).toUpperCase();
+  const r = String(cf.region || '').replace(/[:\u0000-\u001f]+/g, ' ').trim().slice(0, 40);
+  return ['AT', 'DE', 'CH', 'IT', 'LI'].includes(c) && r ? `${c} ${r}` : c;
+}
 export async function onRequestPost({ request, env }) {
   if (badOrigin(request)) return json({ error: 'forbidden' }, 403);
   const d = await db(env); if (!d) return json({ error: 'not configured' }, 503);
@@ -15,7 +22,7 @@ export async function onRequestPost({ request, env }) {
   if (!list.length) return json({ error: 'empty' }, 400);
   if (!(await bump(d, `hit:${ipOf(request)}:${day()}`, list.length, 600))) return json({ error: 'limit' }, 429);
   const today = viennaDay(), min = new Date(Date.now() - 3 * 864e5).toISOString().slice(0, 10), ua = request.headers.get('User-Agent') || '';
-  const add = {}, inc = k => { add[k] = (add[k] || 0) + 1; };
+  const reg = region(request), add = {}, inc = k => { add[k] = (add[k] || 0) + 1; const r = 'ureg:' + reg + ':' + k.slice(4); add[r] = (add[r] || 0) + 1; };
   for (const h of list) {
     if (!h || !(EVS.includes(h.e) || h.e === 'x')) continue;
     // nachgereichte Zählungen (offline auf der Piste) dürfen bis 3 Tage alt sein, sonst gilt heute

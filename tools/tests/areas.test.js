@@ -21,7 +21,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     const r = await p.evaluate(async () => {
       await SkiTerrain.load();
       const at = n => { const h = SkiSearch.searchLocal(INDEX, n, 1)[0]; return h && { name: h.name, coord: h.coord, kind: h.kind }; };
-      const go = (a, z) => { state.from = at(a); state.to = at(z); computeRoute(); const r = state.alts[state.sel].route; return { min: Math.round(r.time / 60), lifts: r.edges.filter(e => e.kind === 'lift').length, steps: r.steps.map(s => s.label + ' ' + Math.round(s.len)).join(' | '), walk: Math.round(r.edges.filter(e => e.kind === 'walk').reduce((s, e) => s + e.len, 0)), hint: /Skibus-Fahrpläne/.test($('sheetBody').textContent) }; };
+      const go = (a, z) => { state.from = at(a); state.to = at(z); computeRoute(); const r = (state.alts.find(x => !x.bus && x.fastest) || state.alts.filter(x => !x.bus).sort((p, q) => p.route.time - q.route.time)[0]).route; return { min: Math.round(r.time / 60), lifts: r.edges.filter(e => e.kind === 'lift').length, steps: r.steps.map(s => s.label + ' ' + Math.round(s.len)).join(' | '), walk: Math.round(r.edges.filter(e => e.kind === 'walk').reduce((s, e) => s + e.len, 0)), hint: /Skibus-Fahrpläne/.test($('sheetBody').textContent) }; };
       const routes = {}; for (const [a, z] of [['Flachau', 'Wagrain'], ['Flachau', 'Alpendorf'], ['Flachauwinkl', 'Zauchensee'], ['Zauchensee', 'Flachauwinkl'], ['Flachau', 'Zauchensee'], ['Kleinarl', 'Flachau'], ['Hochbifangbahn I', 'Königslehenbahn I'], ['Altenmarkt', 'Flachau'], ['Eben', 'Popolo 2 Bergstation']]) routes[a + ' → ' + z] = go(a, z);
       const find = ['Flachauwinkel', 'zauchense', 'Rosskopf', 'Achterjet', 'Lisa Alm', 'Skischule', 'Altenmarkt'].map(q => q + ' → ' + SkiSearch.searchLocal(INDEX, q, 3).map(x => x.name + ' [' + x.kind + ']').join(' | '));
       const reg = [[13.392, 47.344], [13.457, 47.292], [13.2, 47.32], [13.41, 47.40]].map(c => SkiTerrain.regionOf(c));
@@ -34,7 +34,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     const quick = await p.evaluate(() => { const at = n => SkiSearch.searchLocal(INDEX, n, 1)[0]; state.from = at('Flachau'); state.to = at('Zauchensee'); computeRoute(); const ski = state.alts.filter(x => !x.bus && x.hardest < 4), m = Math.min(...ski.map(x => x.route.time)); return ski.length > 1 && ski.find(x => x.fastest).route.time === m; });
     ok(quick, '„Schnellste“ zählt den Fußweg zum Lift mit');
     const R = r.routes; ok(['Flachau → Wagrain', 'Flachauwinkl → Zauchensee', 'Zauchensee → Flachauwinkl', 'Flachau → Zauchensee', 'Flachau → Alpendorf', 'Kleinarl → Flachau', 'Hochbifangbahn I → Königslehenbahn I'].every(k => R[k].lifts > 0 && R[k].walk < 2600), 'Skirouten mit Lift, kurze Fußwege');
-    ok(R['Altenmarkt → Flachau'].hint, 'Skibus-Hinweis ohne Pistenverbindung'); ok(r.sk === 3 && r.ev.length > 0, 'Skibus-Links, Events');
+    ok(r.sk === 1 && r.ev.length > 0, 'Skibus-Links, Events');
     ok(/zauchensee/.test(r.status), 'Lift-Status-Link');
     // zurück zum Arlberg
     await p.evaluate(() => showAreas()); await Promise.all([p.waitForNavigation(), p.click('[data-area=arlberg]')]); await ready(p);

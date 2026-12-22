@@ -55,7 +55,7 @@ const AREAS = {
   flachau: {
     name: 'Flachau · Zauchensee', sub: 'Flachau · Wagrain · Alpendorf · Flachauwinkl · Kleinarl · Zauchensee · Altenmarkt · Radstadt · Eben', at: 'in Flachau · Zauchensee',
     box: [13.18, 47.255, 13.50, 47.41], center: [13.36, 47.33], wxView: [13.36, 47.33],
-    files: { ski: 'data/flachau.json', poi: 'data/poi-flachau.json', bus: null, terrain: 'data/terrain-flachau', events: 'data/events-flachau.json', apres: 'data/apres-flachau.json' },
+    files: { ski: 'data/flachau.json', poi: 'data/poi-flachau.json', bus: 'data/bus-flachau.json', terrain: 'data/terrain-flachau', events: 'data/events-flachau.json', apres: 'data/apres-flachau.json' },
     places: [
       ['Flachau', 13.3923, 47.3439], ['Reitdorf', 13.3859, 47.3724], ['Flachauwinkl', 13.3925, 47.2970, 'flachauwinkel'], ['Zauchensee', 13.4569, 47.2933],
       ['Altenmarkt im Pongau', 13.4234, 47.3784, 'altenmarkt-zauchensee'], ['Radstadt', 13.4628, 47.3847], ['Wagrain', 13.3032, 47.3336], ['Kleinarl', 13.3194, 47.2780],
@@ -131,15 +131,19 @@ const AREAS = {
     taxis: [['StarTaxi Flachau', '+43 664 99916555', 'Flachau', [13.3923, 47.3439]]], // Quelle: herold.at (24 h)
     evTowns: ['Flachau', 'Radstadt', 'Eben'],
     evQuery: { Radstadt: 'Radstadt', Eben: 'Eben im Pongau' },
-    // Solange kein Fahrplan (GTFS Salzburg) in der App ist: amtliche Skibus-Fahrpläne verlinken
+    // Im amtlichen Fahrplan (GTFS Salzburg) fehlen die Skibusse Monte Popolo und Snow Space St. Johann (Linie 1–6) → Link
     skibus: {
-      note: 'Der Busfahrplan für dieses Gebiet ist noch nicht in der App. Hier sind die offiziellen Skibus-Pläne (mit Skiausrüstung gratis):',
-      links: [
-        ['Flachauwinkl – Flachau – Altenmarkt – Radstadt', '19.12.2026–29.03.2027', 'https://www.shuttleberg.com/ic-orig/Ueiju9ydjNl/pdf/Skibus-Flachauwinkl-Altenmarkt-Radstadt-HS-19.12.2026-29.3.2027.pdf'],
-        ['Wagrain – Kleinarl', '19.12.2026–29.03.2027', 'https://www.shuttleberg.com/ic-orig/6NOfnxxmUXr/pdf/wagrain-kleinarl-HS-26-27.pdf'],
-        ['Alle Skibusse in Ski amadé (auch Zauchensee)', '', 'https://skiamade.com/en/Winter/Stay/Ski-bus']
-      ]
-    }
+      note: 'Diese Skibusse stehen nicht im Fahrplan der App. Hier sind die offiziellen Pläne:',
+      links: [['Alle Skibusse in Ski amadé (auch Eben und St. Johann)', '', 'https://skiamade.com/en/Winter/Stay/Ski-bus']]
+    },
+    // Tickets (Stand Winter 2026/27, Quellen: shuttleberg.com Skibus-Aushang, skiamade.com Ski-bus, salzburg-verkehr.at)
+    ticket: (l, from, to) => {
+      const info = 'https://skiamade.com/en/Winter/Stay/Ski-bus', in530 = n => /^(Wagrain|Kleinarl)/.test(n);
+      if (l === 'SAZ') return { free: true, txt: 'Skibus Zauchensee: mit Skipass gratis', url: info };
+      if (l === '522' || (l === '530' && in530(from) && in530(to))) return { free: true, txt: `Linie ${l}: in der Skisaison als Skibus gratis (mit Skiausrüstung)`, url: 'https://www.shuttleberg.com/en/info-service/free-ski-bus/' };
+      return { free: false, txt: `Linie ${l}: Ticket nötig (Salzburg Verkehr)`, url: 'https://salzburg-verkehr.at/en/timetables/salzburg-verkehr-app/' };
+    },
+    ticketApp: { name: 'Salzburg Verkehr', ios: 'https://apps.apple.com/at/app/salzburg-verkehr/id484532993', android: 'https://play.google.com/store/apps/details?id=de.hafas.android.svv', prices: null }
   }
 };
 const AREA_KEY = 'skinavi.area';

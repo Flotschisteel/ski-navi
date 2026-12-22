@@ -131,12 +131,15 @@ def main(src, dst):
             if k >= 0: rec(i, k); keep.append(k); rec(k, j)
         rec(0, len(c) - 1); keep.append(len(c) - 1)
         return [c[i] for i in sorted(set(keep))]
-    shapes, shidx = [], {}
+    shapes, shidx, same = [], {}, {}
     for sid_, v in pts.items():
         v.sort()
         c = [(round(x[1], 5), round(x[2], 5)) for x in v if BBOX[0] - 0.02 <= x[1] <= BBOX[2] + 0.02 and BBOX[1] - 0.02 <= x[2] <= BBOX[3] + 0.02]
         if len(c) >= 2:
-            shidx[sid_] = len(shapes); shapes.append([list(p) for p in simplify(c)])
+            k = tuple(c)  # gleiche Form (mehrere shape_ids) nur einmal speichern
+            if k not in same:
+                same[k] = len(shapes); shapes.append([list(p) for p in simplify(c)])
+            shidx[sid_] = same[k]
     for t in trips:
         t[4] = shidx.get(t[4], -1)
 

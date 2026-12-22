@@ -740,7 +740,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v82';
+window.SKINAVI_VER = 'v83';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1002,7 +1002,7 @@ function offerArea(c) {
 // Gebiet ohne Fahrplan in der App: offizielle Skibus-Pläne verlinken
 // Langer Fußweg (z. B. Altenmarkt → Flachau, keine Pistenverbindung) → auf den Skibus hinweisen
 function skibusHint(walkM) {
-  if (!AREA.skibus || walkM < 2000) return '';
+  if (!AREA.skibus || walkM < 2000 || (state.alts || []).some(x => x.bus)) return '';
   return `<div class="lifthint warn">${ico('bus')}<span><span>Zu Fuß ist das weit. Hier fährt ein Skibus:</span> <a href="#" onclick="showSkibus();return false">Skibus-Fahrpläne</a></span></div>`;
 }
 function showSkibus() {
@@ -1764,10 +1764,12 @@ function lineTicket(l) {
   return { free: false, txt: `Linie ${l}: Ticket nötig (VMOBIL), im Bus oder per FAIRTIQ-App`, url: 'https://www.vmobil.at/de/bus-bahn/tickets-und-tarife/fahrkartentypen2' };
 }
 function busTicket(cur) {
-  const lines = [...new Set(cur.bus.legs.filter(l => l.type === 'bus').map(l => l.line))], info = lines.map(lineTicket);
-  const paid = info.some(x => !x.free);
+  const legs = cur.bus.legs.filter(l => l.type === 'bus'), seen = new Set(), app = AREA.ticketApp;
+  const info = legs.map(l => AREA.ticket ? AREA.ticket(l.line, BUS.name(l.fromStop), BUS.name(l.toStop)) : lineTicket(l.line)).filter(x => !seen.has(x.txt) && seen.add(x.txt));
+  const paid = info.some(x => !x.free), ios = /iPhone|iPad|iPod|Mac/.test(navigator.userAgent);
+  const buy = app ? (ios ? app.ios : app.android) : FAIRTIQ_URL, prices = app ? app.prices : 'https://www.vmobil.at/de/arlberg';
   return `<div class="busticket">${info.map(x => `<div class="btl ${x.free ? 'free' : ''}">${x.free ? '✓' : '€'} <span>${esc(x.txt)}</span> <a href="${x.url}" target="_blank" rel="noopener">Info</a></div>`).join('')}
-    ${paid ? `<div class="btbtns"><a class="btn primary" href="${FAIRTIQ_URL}" target="_blank" rel="noopener">${ico('bus')} Ticket kaufen (FAIRTIQ)</a><a class="btn" href="https://www.vmobil.at/de/arlberg" target="_blank" rel="noopener">Preise</a></div>` : ''}</div>`;
+    ${paid ? `<div class="btbtns"><a class="btn primary" href="${buy}" target="_blank" rel="noopener">${ico('bus')} Ticket kaufen (${app ? app.name : 'FAIRTIQ'})</a>${prices ? `<a class="btn" href="${prices}" target="_blank" rel="noopener">Preise</a>` : ''}</div>` : ''}</div>`;
 }
 function busHint(alt) {
   const w = Math.round((alt.bus.dep - Date.now()) / 60000);

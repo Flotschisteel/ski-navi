@@ -1,7 +1,7 @@
 // SkiNavi Suche: lokale Lifte/Pisten/Stationen + Orte, Hütten, Restaurants usw. über Nominatim (OSM)
 (function (root) {
   'use strict';
-  const BBOX = [10.03, 47.08, 10.34, 47.28]; // W, S, E, N
+  const BBOX = AREA.box; // W, S, E, N
 
   const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss');
 
@@ -43,13 +43,7 @@
     return items;
   }
 
-  const PLACES = [ // Ortsmitte (ungefähr), [Name, Länge, Breite, Suchwörter]
-    ['St. Anton am Arlberg', 10.2645, 47.1290, 'sankt anton st anton'], ['Nasserein', 10.2780, 47.1315], ['St. Jakob am Arlberg', 10.2950, 47.1360, 'sankt jakob'],
-    ['Pettneu am Arlberg', 10.3420, 47.1465], ['St. Christoph am Arlberg', 10.2134, 47.1279, 'sankt christoph'], ['Stuben am Arlberg', 10.1583, 47.1395],
-    ['Alpe Rauz', 10.1860, 47.1410, 'rauz'], ['Zürs', 10.1640, 47.1705, 'zuers zurs'], ['Lech', 10.1420, 47.2095, 'lech am arlberg'], ['Oberlech', 10.1420, 47.2200],
-    ['Zug (Lech)', 10.1050, 47.2000], ['Warth', 10.1832, 47.2575], ['Schröcken', 10.0923, 47.2581, 'schroecken'], ['Hochkrumbach', 10.1340, 47.2706],
-    ['Klösterle', 10.0920, 47.1312, 'kloesterle'], ['Langen am Arlberg', 10.1210, 47.1318]
-  ];
+  const PLACES = AREA.places; // Ortsmitten je Gebiet (areas.js)
   // Tippfehler-tolerant: doppelte Buchstaben, ie/i, ph/f, ck/k, th/t, tz/z, y/i gleich behandeln; sonst 1 Fehler je Wort (ab 5 Zeichen)
   const loose = s => s.replace(/ph/g, 'f').replace(/ck/g, 'k').replace(/th/g, 't').replace(/tz/g, 'z').replace(/ie/g, 'i').replace(/y/g, 'i').replace(/(.)\1+/g, '$1');
   function lev1(a, b) { // höchstens 1 Einfügen/Löschen/Ersetzen/Vertauschen?

@@ -1,0 +1,176 @@
+{
+ "updated": "2026-12-22",
+ "note": "Nur offizielle Quellen (Tourismusbüros und Bergbahnen). Termine können sich ändern – im Zweifel beim Veranstalter prüfen.",
+ "note_en": "Official sources only (tourist offices and lift companies). Dates may change – check with the organiser if in doubt.",
+ "note_nl": "Alleen officiële bronnen (VVV’s en liftmaatschappijen). Data kunnen wijzigen – vraag bij twijfel de organisator.",
+ "links": [
+  {
+   "n": "Snow Space Salzburg – Events",
+   "u": "https://www.snow-space.com/en/winter/information-ski-resort/service/events/Audi-FIS-Ski-World-Cup-Flachau_e_1789"
+  },
+  {
+   "n": "Radstadt – Wochenprogramm",
+   "u": "https://www.radstadt.com/en/radstadt/weekly-programme-winter/",
+   "n_en": "Radstadt – weekly programme",
+   "n_nl": "Radstadt – weekprogramma"
+  },
+  {
+   "n": "monte popolo Eben",
+   "u": "https://montepopolo.at/"
+  }
+ ],
+ "images": {},
+ "events": [
+  {
+   "t": "Audi FIS Skiweltcup Damen: Nacht-Riesentorlauf",
+   "d": [
+    "2027-01-04"
+   ],
+   "town": "Flachau",
+   "place": "Hermann-Maier-Weltcupstrecke",
+   "info": "Flutlichtrennen am Abend, Startzeiten beim Veranstalter",
+   "src": "https://www.snow-space.com/en/winter/information-ski-resort/service/events/Audi-FIS-Ski-World-Cup-Flachau_e_1789",
+   "t_en": "Audi FIS Ski World Cup women: night giant slalom",
+   "t_nl": "Audi FIS wereldbeker dames: nacht-reuzenslalom",
+   "info_en": "Floodlit race in the evening, start times from the organiser",
+   "info_nl": "Race bij kunstlicht in de avond, starttijden bij de organisator"
+  },
+  {
+   "t": "Audi FIS Skiweltcup Damen: Nachtslalom",
+   "d": [
+    "2027-01-05"
+   ],
+   "town": "Flachau",
+   "place": "Hermann-Maier-Weltcupstrecke",
+   "info": "Flutlichtrennen am Abend, Startzeiten beim Veranstalter",
+   "src": "https://www.snow-space.com/en/winter/information-ski-resort/service/events/Audi-FIS-Ski-World-Cup-Flachau_e_1789",
+   "t_en": "Audi FIS Ski World Cup women: night slalom",
+   "t_nl": "Audi FIS wereldbeker dames: nachtslalom",
+   "info_en": "Floodlit race in the evening, start times from the organiser",
+   "info_nl": "Race bij kunstlicht in de avond, starttijden bij de organisator"
+  },
+  {
+   "t": "Familienspielefest",
+   "d": [
+    "2027-02-07"
+   ],
+   "town": "Eben",
+   "place": "monte popolo",
+   "info": "Kinderland, Montis Funpark, Zeitmessstrecke",
+   "src": "https://montepopolo.at/",
+   "t_en": "Family fun day",
+   "t_nl": "Familiespelendag",
+   "info_en": "Kids’ area, Monti’s fun park, timed run",
+   "info_nl": "Kinderland, Monti’s funpark, tijdmeting"
+  },
+  {
+   "t": "Atomic X-Perience Day",
+   "d": [
+    "2027-02-14"
+   ],
+   "town": "Flachau",
+   "place": "Flachau",
+   "info": "Renntag",
+   "src": "https://www.snow-space.com/en/winter/information-ski-resort/service/events/Audi-FIS-Ski-World-Cup-Flachau_e_1789",
+   "info_en": "Race day",
+   "info_nl": "Racedag"
+  },
+  {
+   "t": "Geführte Schneeschuhwanderung",
+   "frm": "2027-01-06",
+   "to": "2027-03-24",
+   "weekly": 3,
+   "time": "09:00",
+   "town": "Radstadt",
+   "place": "Postamt Radstadt",
+   "info": "ca. 3,5 h, 20 € (mit Gästekarte 10 €), Anmeldung bis Dienstag 17 Uhr",
+   "src": "https://www.radstadt.com/en/radstadt/weekly-programme-winter/",
+   "t_en": "Guided snowshoe tour",
+   "t_nl": "Begeleide sneeuwschoentocht",
+   "info_en": "approx. 3.5 h, €20 (€10 with guest card), register by Tuesday 5 pm",
+   "info_nl": "ca. 3,5 u, € 20 (€ 10 met gastenkaart), aanmelden tot dinsdag 17 uur"
+  },
+  {
+   "t": "Fackelwanderung",
+   "frm": "2027-01-03",
+   "to": "2027-01-31",
+   "weekly": 0,
+   "time": "17:00",
+   "town": "Radstadt",
+   "place": "Postamt Radstadt",
+   "info": "ca. 1,5 h, gratis, Anmeldung bis Sonntag 14 Uhr",
+   "src": "https://www.radstadt.com/en/radstadt/weekly-programme-winter/",
+   "t_en": "Torchlight hike",
+   "t_nl": "Fakkelwandeling",
+   "info_en": "approx. 1.5 h, free, register by Sunday 2 pm",
+   "info_nl": "ca. 1,5 u, gratis, aanmelden tot zondag 14 uur"
+  },
+  {
+   "t": "Fackelwanderung",
+   "frm": "2027-02-07",
+   "to": "2027-02-28",
+   "weekly": 0,
+   "time": "18:00",
+   "town": "Radstadt",
+   "place": "Postamt Radstadt",
+   "info": "ca. 1,5 h, gratis, Anmeldung bis Sonntag 14 Uhr",
+   "src": "https://www.radstadt.com/en/radstadt/weekly-programme-winter/",
+   "t_en": "Torchlight hike",
+   "t_nl": "Fakkelwandeling",
+   "info_en": "approx. 1.5 h, free, register by Sunday 2 pm",
+   "info_nl": "ca. 1,5 u, gratis, aanmelden tot zondag 14 uur"
+  },
+  {
+   "t": "Fackelwanderung",
+   "frm": "2027-03-07",
+   "to": "2027-03-28",
+   "weekly": 0,
+   "time": "19:00",
+   "town": "Radstadt",
+   "place": "Postamt Radstadt",
+   "info": "ca. 1,5 h, gratis, Anmeldung bis Sonntag 14 Uhr",
+   "src": "https://www.radstadt.com/en/radstadt/weekly-programme-winter/",
+   "t_en": "Torchlight hike",
+   "t_nl": "Fakkelwandeling",
+   "info_en": "approx. 1.5 h, free, register by Sunday 2 pm",
+   "info_nl": "ca. 1,5 u, gratis, aanmelden tot zondag 14 uur"
+  },
+  {
+   "t": "Nachtrodeln Königslehen",
+   "frm": "2026-12-22",
+   "to": "2027-03-28",
+   "wd": [
+    2,
+    5
+   ],
+   "time": "17:30–20:30",
+   "town": "Radstadt",
+   "place": "Talstation Königslehenbahn",
+   "c": [
+    13.466741,
+    47.372428
+   ],
+   "info": "Letzte Bergfahrt 20 Uhr. Betrieb je nach Schneelage, vorher prüfen",
+   "src": "https://www.radstadt.com/en/radstadt/weekly-programme-winter/",
+   "t_en": "Night sledging Königslehen",
+   "t_nl": "Nachtsleeën Königslehen",
+   "info_en": "Last ride up 8 pm. Depends on snow, check first",
+   "info_nl": "Laatste rit omhoog 20 uur. Afhankelijk van sneeuw, eerst checken"
+  },
+  {
+   "t": "Wochenmarkt",
+   "frm": "2027-01-15",
+   "to": "2027-03-26",
+   "weekly": 5,
+   "time": "07:00–12:00",
+   "town": "Radstadt",
+   "place": "Stadtplatz Radstadt",
+   "src": "https://www.radstadt.com/en/radstadt/weekly-programme-winter/",
+   "info": "Regionale Produkte",
+   "t_en": "Weekly market",
+   "t_nl": "Weekmarkt",
+   "info_en": "Regional products",
+   "info_nl": "Streekproducten"
+  }
+ ]
+}

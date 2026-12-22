@@ -100,6 +100,7 @@
       if (tags.aerialway) {
         const t = tags.aerialway;
         if (!LIFT_SPEED[t]) continue; // station, pylon, zip_line, goods …
+        if (tags.status === 'proposed') continue; // nur geplant, steht noch nicht
         segs.push({ kind: 'lift', id: w.id, liftType: t, name: nameOf(tags), coords, eles, nodes, tags });
         continue;
       }

@@ -9,8 +9,8 @@ const SkiTerrain = (() => {
   function load() {
     if (loading) return loading;
     loading = (async () => {
-      meta = await (await fetch('data/terrain.json')).json();
-      const img = new Image(); img.src = 'data/terrain.png'; await img.decode();
+      meta = await (await fetch(AREA.files.terrain + '.json')).json();
+      const img = new Image(); img.src = AREA.files.terrain + '.png'; await img.decode();
       const cv = document.createElement('canvas'); cv.width = meta.w; cv.height = meta.h;
       const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0);
       px = cx.getImageData(0, 0, meta.w, meta.h).data;
@@ -51,24 +51,19 @@ const SkiTerrain = (() => {
   const TEND_DE = { increasing: 'steigt', steady: 'bleibt gleich', decreasing: 'sinkt' };
   const PROB_DE = { new_snow: 'Neuschnee', wind_slab: 'Triebschnee', persistent_weak_layers: 'Altschnee', wet_snow: 'Nassschnee', gliding_snow: 'Gleitschnee', favourable_situation: 'günstige Situation' };
   let bulletins = null, avLoading = null;
-  // grobe Zuordnung Arlberg → Warnregion (Grenze Tirol/Vorarlberg am Arlbergpass)
-  function regionOf(c) {
-    if (c[0] < 10.205) return c[1] < 47.15 ? 'AT-08-04' : (c[1] > 47.235 ? 'AT-08-03-01' : 'AT-08-03-02');
-    return c[1] < 47.122 ? 'AT-07-10' : 'AT-07-07';
-  }
-  const REGION_DE = { 'AT-08-04': 'Verwall West (Stuben, Sonnenkopf)', 'AT-08-03-02': 'Lechquellengebirge (Lech, Zürs)', 'AT-08-03-01': 'Lechtaler Alpen Vbg. (Warth, Schröcken)', 'AT-07-10': 'Verwall Mitte (Rendl)', 'AT-07-07': 'Lechtaler Alpen West (St. Anton, St. Christoph)' };
+  const regionOf = AREA.av.region, REGION_DE = AREA.av.names; // Warnregionen je Gebiet (areas.js)
   function loadAvalanche() {
     if (avLoading) return avLoading;
     avLoading = (async () => {
       const day = o => { const t = new Date(Date.now() + o * 864e5); return t.toISOString().slice(0, 10); };
       const all = [];
-      // zuerst die deutschen Original-Berichte der Warndienste (Tirol über avalanche.report, Vorarlberg über lawinen-warnung.eu)
+      // zuerst die deutschen Original-Berichte der Warndienste (Tirol über avalanche.report, Vorarlberg/Salzburg über lawinen-warnung.eu)
       const lg = I18N.lang === 'de' ? 'de' : 'en'; // Originaltext gibt es auf Deutsch und Englisch
-      for (const u of [`https://static.avalanche.report/bulletins/latest/AT-07_${lg}_CAAMLv6.json`, `https://static.lawinen-warnung.eu/bulletins/latest/AT-08_${lg}_CAAMLv6.json`]) {
+      for (const u of AREA.av.urls(lg)) {
         try { const j = await (await fetch(u)).json(); all.push(...(j.bulletins || [])); } catch (e) {}
       }
       const covered = id => all.some(b => b.regions.some(r => r.regionID.startsWith(id)) && b.validTime && Date.parse(b.validTime.startTime) <= Date.now() && Date.now() < Date.parse(b.validTime.endTime));
-      if (!covered('AT-07') || !covered('AT-08')) for (const d of [day(0), day(1)]) for (const r of ['AT-07', 'AT-08']) {
+      if (AREA.av.states.some(r => !covered(r))) for (const d of [day(0), day(1)]) for (const r of AREA.av.states) {
         if (covered(r)) continue;
         try { const j = await (await fetch(`https://static.avalanche.report/eaws_bulletins/${d}/${d}-${r}.json`)).json(); all.push(...(j.bulletins || [])); } catch (e) {}
       }

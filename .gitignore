@@ -2,3 +2,4 @@ node_modules/
 *.geojson
 .DS_Store
 .wrangler/
+__pycache__/

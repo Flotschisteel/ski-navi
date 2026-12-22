@@ -1,5 +1,5 @@
-// Busse am Arlberg: amtliche Soll-Fahrplandaten (GTFS, Mobilitätsverbünde Österreich, CC BY 4.0),
-// offline aus data/bus.json. Keine Live-Verspätungen.
+// Busse: amtliche Soll-Fahrplandaten (GTFS, Mobilitätsverbünde Österreich, CC BY 4.0),
+// offline aus data/bus*.json. Keine Live-Verspätungen.
 // Abfahrten je Haltestelle + Verbindungssuche (Connection Scan) mit Fußwegen und Umstiegen.
 const BUS = (() => {
   const WALK = 1.1, DETOUR = 1.3;      // Gehtempo m/s, Umwegfaktor Luftlinie → Gehweg
@@ -16,7 +16,8 @@ const BUS = (() => {
   const coord = i => [D.stops[i][1], D.stops[i][2]];
   function load() {
     if (D) return Promise.resolve(D);
-    return P || (P = fetch('data/bus.json').then(r => { if (!r.ok) throw new Error('bus ' + r.status); return r.json(); }).then(d => {
+    if (!AREA.files.bus) return Promise.reject(new Error('kein Busfahrplan für dieses Gebiet'));
+    return P || (P = fetch(AREA.files.bus).then(r => { if (!r.ok) throw new Error('bus ' + r.status); return r.json(); }).then(d => {
       D = d;
       const s = d.day0; day0 = new Date(+s.slice(0, 4), +s.slice(4, 6) - 1, +s.slice(6)).getTime();
       foot = d.stops.map(() => []);

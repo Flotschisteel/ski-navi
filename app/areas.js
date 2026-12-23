@@ -153,7 +153,7 @@ const AREA_KEY = 'skinavi.area';
 const AREA_ID = (() => {
   try {
     const u = new URLSearchParams(location.search).get('gebiet'); // Link direkt ins Gebiet: …/?gebiet=flachau
-    if (u && AREAS[u]) { localStorage.setItem(AREA_KEY, u); return u; }
+    if (u && AREAS[u]) { localStorage.setItem(AREA_KEY, u); localStorage.setItem('skinavi.areaPin', String(Date.now())); return u; }
     const s = localStorage.getItem(AREA_KEY); if (s && AREAS[s]) return s;
   } catch (e) {}
   return 'arlberg';
@@ -161,8 +161,11 @@ const AREA_ID = (() => {
 const AREA = AREAS[AREA_ID];
 const areaChosen = () => !!localStorage.getItem(AREA_KEY);
 function areaAt(c) { return Object.keys(AREAS).find(k => { const b = AREAS[k].box; return c[0] > b[0] - 0.05 && c[0] < b[2] + 0.05 && c[1] > b[1] - 0.04 && c[1] < b[3] + 0.04; }) || null; }
-function setArea(id) {
+// Selbst gewähltes Gebiet (oben umgeschaltet oder per Link) gilt 12 Stunden, erst danach entscheidet wieder der Standort
+const areaPinned = () => Date.now() - (+localStorage.getItem('skinavi.areaPin') || 0) < 12 * 3600e3;
+function setArea(id, own) {
   if (!AREAS[id]) return;
+  if (own) localStorage.setItem('skinavi.areaPin', String(Date.now()));
   localStorage.setItem(AREA_KEY, id);
   if (id === AREA_ID) return;
   localStorage.removeItem('skinavi.wxspot');

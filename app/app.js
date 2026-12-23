@@ -175,7 +175,7 @@ onMapReady(async () => {
   // Beschriftungen (Orte, Gipfel) über Pisten und Lifte legen
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 2500); // nicht ewig auf die letzte Kachel warten
-  geoInit();
+  geoInit(); afterAreaSwitch();
   // Erster Start: Testversion-Hinweis sofort nach dem Startbild, Mitmach-Frage später; nicht über ein offenes Blatt legen
   // Erster Start: EIN Blatt (Sprache, Testversion, Mitmachen) und EIN Knopf, der Standort + Kompass gleich mit anfragt (Flo 21.12.: „alles mit einmal“)
   if (needWelcome()) { let n = 0; const first = () => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) showWelcome(); else if (++n < 40) setTimeout(first, 800); }; setTimeout(first, 400); }
@@ -414,7 +414,7 @@ function snapMe(c, acc) {
 }
 function onGps(p) {
   REC.gps(p);
-  const first = !me;
+  const first = !me; lastAcc = p.coords.accuracy;
   me = [p.coords.longitude, p.coords.latitude];
   moving = p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 1.5;
   if (moving) meHeading = p.coords.heading;
@@ -426,12 +426,16 @@ function onGps(p) {
   if (pendingSlope) { pendingSlope = false; pendingRoute = false; goToSlope(); return; }
   if (pendingWc) { pendingWc = false; pendingRoute = false; goToWc(); return; }
   if (pendingRoute) { pendingRoute = false; if (state.mode === 'dir' || state.mode === 'pick') { state.mode = 'dir'; computeRoute(); } return; }
+  if (pendingArea) { // erster Start: Standort bestimmt das Gebiet, sonst selbst wählen
+    pendingArea = false; if (!areaAt(me)) { wantCenter = false; chooseArea('Du bist gerade in keinem der Skigebiete.'); return; }
+    hideSheet(); if (offerArea(me)) return; setArea(AREA_ID); wantCenter = true;
+  }
   if (first && offerArea(me)) return;
-  if (follow || (first && wantCenter)) { wantCenter = false; centerOnMe(); }
+  if (follow || wantCenter) { wantCenter = false; centerOnMe(); }
 }
 // Standort verweigert: Schritt-für-Schritt-Hilfe. Homebildschirm-App hat auf dem iPhone eine EIGENE Erlaubnis,
 // die nach einem „Nicht erlauben“ hängen bleibt, auch wenn Safari den Standort darf → Symbol neu hinzufügen hilft.
-let gpsErrInfo = '';
+let gpsErrInfo = '', pendingArea = false;
 function showGpsHelp() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const ua = navigator.userAgent, chromeIos = ios && /CriOS/.test(ua), android = /Android/.test(ua);
@@ -471,18 +475,21 @@ function onGpsErr(err) {
   gpsErrInfo = 'Fehler ' + err.code + (err.message ? ' ' + String(err.message).slice(0, 60) : '');
   REC.ev('gpserr', err.code + ' ' + (err.message || '')); USE.x('gpserr', ['', 'GPS verweigert', 'GPS nicht verfügbar', 'GPS Zeitüberschreitung'][err.code] || 'GPS-Fehler');
   if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
+  if (err.code === 1) $('btnLocate').classList.add('pulse');
+  if (pendingArea) { pendingArea = false; wantCenter = false; chooseArea('Ich habe keinen Standort bekommen.'); return; }
   if (err.code === 1 && (wantCenter || pendingRoute || pendingSlope || pendingWc)) showGpsHelp();
   else if (wantCenter || pendingRoute) toast(GPS_ERR[err.code] || 'Standort nicht verfügbar');
   pendingSlope = false; pendingWc = false;
   if (pendingRoute) { pendingRoute = false; openPick('from', 'Standort nicht verfügbar: Start wählen'); }
   wantCenter = false;
 }
-let wantCenter = false;
+let wantCenter = false, lastAcc = 20;
 // Standort beim Öffnen nur automatisch holen, wenn er schon erlaubt ist. Sonst fragt das iPhone
 // (v. a. als App am Homebildschirm, die eine eigene Erlaubnis hat) ohne Tippen oft gar nicht
 // oder lehnt still ab → dann deutlich auf ◎ hinweisen; ein Tipp darauf fragt sauber nach.
 function geoInit() {
-  const hint = () => { $('btnLocate').classList.add('pulse'); if (!needWelcome()) toast('Tippe auf ◎ und erlaube den Standort.'); };
+  // Noch nicht erlaubt: beim Start gleich fragen (beim allerersten Start macht das der Knopf im Willkommen-Blatt)
+  const hint = () => { $('btnLocate').classList.add('pulse'); if (!needWelcome()) startGps(); };
   if (!navigator.permissions || !navigator.permissions.query) { startGps(); return; }
   navigator.permissions.query({ name: 'geolocation' }).then(st => {
     if (st.state === 'granted') startGps();
@@ -750,7 +757,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v84';
+window.SKINAVI_VER = 'v85';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -766,8 +773,9 @@ const needWelcome = () => !I18N.chosen || !localStorage.getItem(BETA_KEY) || !RE
 function showWelcome() {
   sheet(`<h2>Willkommen bei A2B Ski</h2>
     <div class="beta welcome">
-      <div class="wq">Wo fährst du?</div>${areaButtons()}
       ${langButtons()}
+      <div class="wq">Zuerst dein Standort</div>
+      <div class="sm">Dein Skigebiet öffnet sich dann von selbst. Oben kannst du jederzeit umschalten.</div>
       <div class="betabox"><b>Testversion.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
       <div class="sm wjoin">Hilf mit: Deine Fahrten zeigen uns anonym, wo die Navigation danebenliegt. So werden die Routen für alle besser. Jederzeit abschaltbar. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
       <button class="btn primary wide" id="wGo">Mitmachen und los</button>
@@ -775,16 +783,16 @@ function showWelcome() {
       <div class="sm muted">Danach fragt das Handy einmal nach Standort und Kompass: bitte „Erlauben“.</div>
     </div>`);
   $('sheet').classList.add('expanded'); // ganz offen: Knöpfe ohne Scrollen sichtbar
-  bindArea(); // anderes Gebiet: lädt neu, das Blatt kommt danach wieder
   bindLang(() => showWelcome()); // Sprache wechseln: Blatt bleibt offen, gleich übersetzt
   // Einwilligung nur durch eigenen Tipp (kein vorab gesetztes Häkchen, DSGVO/EuGH Planet49)
   const go = rec => () => {
-    localStorage.setItem('skinavi.lang', I18N.lang); localStorage.setItem(BETA_KEY, '1'); localStorage.setItem(AREA_KEY, AREA_ID);
+    localStorage.setItem('skinavi.lang', I18N.lang); localStorage.setItem(BETA_KEY, '1');
     REC.setConsent(rec); if (rec) { REC.set(true); toast('Danke fürs Mitmachen!'); }
     hideSheet(); $('btnLocate').classList.remove('pulse');
     // alles aus diesem einen Tipp heraus anfragen (iOS fragt nur nach einem Tippen)
     startCompass(); try { Nav.unlock(); } catch (e) {}
-    if (navigator.geolocation) { wantCenter = !me; navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); }
+    pendingArea = !areaPinned();
+    if (navigator.geolocation) { if (pendingArea) searchArea(); wantCenter = true; navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); } else if (pendingArea) { pendingArea = false; chooseArea('Ich habe keinen Standort bekommen.'); }
   };
   $('wGo').onclick = go(true); $('wNo').onclick = go(false);
 }
@@ -991,7 +999,7 @@ function areaButtons() {
   return `<div class="areas">${Object.entries(AREAS).map(([k, a]) => `<button class="areab ${k === AREA_ID ? 'on' : ''}" data-area="${k}"><b class="notranslate">${esc(a.name)}</b><span class="notranslate">${esc(a.sub)}</span></button>`).join('')}</div>`;
 }
 function bindArea(same) {
-  document.querySelectorAll('[data-area]').forEach(b => b.onclick = () => { if (b.dataset.area === AREA_ID) { setArea(AREA_ID); if (same) same(); } else { USE.x('feat', 'Gebiet: ' + b.dataset.area); setArea(b.dataset.area); } });
+  document.querySelectorAll('[data-area]').forEach(b => b.onclick = () => { if (b.dataset.area === AREA_ID) { setArea(AREA_ID, true); if (same) same(); } else { USE.x('feat', 'Gebiet: ' + b.dataset.area); setArea(b.dataset.area, true); } });
 }
 function showAreas() {
   state.mode = 'place'; state.place = null; $('btnBack').classList.remove('hidden');
@@ -1000,10 +1008,31 @@ function showAreas() {
 }
 $('areaChip').innerHTML = `${ico('layers')}<span class="notranslate">${esc(AREA.name)}</span> ▾`;
 $('areaChip').onclick = showAreas;
-// Standort liegt im anderen Gebiet: ohne eigene Wahl gleich wechseln, sonst fragen (nie während der Navigation)
+// Erster Start: warten auf den Standort, Gebiet jederzeit selbst wählbar
+function searchArea() {
+  sheet(`<h2>${ico('locate')} Suche deinen Standort …</h2><div class="sub">Bitte „Erlauben“ tippen. Dein Skigebiet öffnet sich dann von selbst.</div><button class="btn wide" id="arSelf">Skigebiet selbst wählen</button>`);
+  $('arSelf').onclick = () => { pendingArea = false; wantCenter = false; chooseArea(''); };
+}
+function chooseArea(why) {
+  sheet(`<h2>Wo fährst du?</h2>${why ? `<div class="sub">${esc(why)}</div>` : ''}${areaButtons()}<div class="sm muted">Oben kannst du jederzeit umschalten.</div>`);
+  bindArea(hideSheet);
+}
+// Nach dem automatischen Wechsel (Seite lädt neu): Standort gleich weiterverwenden und sagen, was passiert ist
+function afterAreaSwitch() {
+  let c = null; try { c = JSON.parse(sessionStorage.getItem('skinavi.areaPos')); sessionStorage.removeItem('skinavi.areaPos'); } catch (e) {}
+  if (!c || Date.now() - c.t > 60000) return;
+  wantCenter = true; onGps({ coords: { longitude: c.p[0], latitude: c.p[1], accuracy: c.a }, timestamp: c.t });
+  toast(`Standort erkannt: ${AREA.name}. Oben kannst du umschalten.`);
+  if (c.welcome) document.addEventListener('click', () => startCompass(), { once: true }); // iPhone: Kompass-Freigabe gilt erst nach einem Tippen auf der neuen Seite
+}
+// Standort liegt im anderen Gebiet: gleich wechseln. Selbst umgeschaltet → bleiben. Schon mitten in einer Route → fragen (nie während der Navigation)
 function offerArea(c) {
   const k = areaAt(c); if (!k || k === AREA_ID || Nav.active) return false;
-  if (!areaChosen()) { setArea(k); return true; }
+  if (areaPinned()) return false;
+  if (!areaChosen() || (!state.to && !state.place && state.mode !== 'dir' && state.mode !== 'pick' && $('sheet').classList.contains('hidden'))) {
+    try { sessionStorage.setItem('skinavi.areaPos', JSON.stringify({ p: c, a: lastAcc, t: Date.now(), welcome: !areaChosen() })); } catch (e) {}
+    setArea(k); return true;
+  }
   sheet(`<h2>Du bist im Gebiet <span class="notranslate">${esc(AREAS[k].name)}</span></h2><div class="sub">Karte, Routen und Wetter dafür laden?</div>
     <div class="actions"><button class="btn primary" id="arYes">Ja, wechseln</button><button class="btn" id="arNo">Nein, hier bleiben</button></div>`);
   $('arYes').onclick = () => setArea(k); $('arNo').onclick = hideSheet;

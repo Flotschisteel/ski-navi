@@ -6,12 +6,13 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errs = [], reqs = [];
-  const open = async (qs, set) => {
-    const cx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-AT', timezoneId: 'Europe/Vienna' });
+  const open = async (qs, set, geo) => {
+    const cx = await b.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-AT', timezoneId: 'Europe/Vienna', ...(geo ? { geolocation: geo, permissions: ['geolocation'] } : {}) });
     const p = await cx.newPage();
     p.on('pageerror', e => errs.push(e.message)); p.on('request', r => { if (/\/data\//.test(r.url())) reqs.push(r.url().split('/data/')[1]); });
     await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' }));
     await p.addInitScript(s => { if (!localStorage.getItem('t')) { localStorage.setItem('t', '1'); Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v)); } }, set || {});
+    if (geo !== undefined) await p.addInitScript(() => { navigator.permissions.query = () => Promise.resolve({ state: 'denied' }); }); // Erststart: die App fragt erst beim Tippen
     await p.goto('http://localhost:8765/index.html' + qs); await ready(p); return p;
   };
   const ready = async p => { await p.waitForTimeout(3000); await p.evaluate(() => { if (!G) map.fire('load'); }); await p.waitForFunction(() => typeof G !== 'undefined' && G && SkiPOI.all().length, null, { timeout: 40000 }); };
@@ -40,16 +41,30 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     await p.evaluate(() => showAreas()); await Promise.all([p.waitForNavigation(), p.click('[data-area=arlberg]')]); await ready(p);
     const a = await p.evaluate(() => ({ id: AREA_ID, url: location.href, lift: G.segs.some(s => s.name === 'Galzigbahn'), plan: G.segs.some(s => /Projekt/.test(s.name)) }));
     ok(a.id === 'arlberg' && a.lift && !/gebiet/.test(a.url) && !a.plan, 'Wechsel zurück zum Arlberg');
-    // Standort in Flachau, Gebiet selbst gewählt → fragen
-    const o = await p.evaluate(() => { onGps({ coords: { longitude: 13.392, latitude: 47.344, accuracy: 10 }, timestamp: Date.now() }); return $('sheetBody').textContent; });
-    ok(/Du bist im Gebiet Flachau/.test(o), 'Frage bei Standort im anderen Gebiet');
-  })(), (async () => { // 2) erster Start: Gebiet im Willkommen-Blatt wählen
-    const p = await open('', {});
+    // Selbst umgeschaltet → bleibt, obwohl der Standort in Flachau liegt; nach 12 h entscheidet wieder der Standort (mitten in einer Route: fragen)
+    const FL = "onGps({ coords: { longitude: 13.392, latitude: 47.344, accuracy: 10 }, timestamp: Date.now() })";
+    const o = await p.evaluate(f => { hideSheet(); state.mode = 'browse'; eval(f); return $('sheet').classList.contains('hidden') && AREA_ID; }, FL);
+    ok(o === 'arlberg', 'Selbst umgeschaltet: bleibt im gewählten Gebiet');
+    const q = await p.evaluate(f => { localStorage.setItem('skinavi.areaPin', String(Date.now() - 13 * 3600e3)); me = null; state.mode = 'dir'; eval(f); return $('sheetBody').textContent; }, FL);
+    ok(/Du bist im Gebiet Flachau/.test(q), 'Mitten in einer Route: erst fragen');
+    await Promise.all([p.waitForNavigation(), p.evaluate(f => { hideSheet(); state.mode = 'browse'; state.to = state.place = null; me = null; eval(f); }, FL)]); await ready(p);
+    ok(await p.evaluate(() => AREA_ID === 'flachau'), 'Nächster Tag: Standort öffnet das Gebiet von selbst');
+  })(), ...[['Flachau', { longitude: 13.392, latitude: 47.344 }], ['Arlberg', { longitude: 10.268, latitude: 47.129 }], ['zu Hause', { longitude: 16.37, latitude: 48.2 }], ['gesperrt', null]].map(([n, geo]) => (async () => { // 2) erster Start: zuerst Standort
+    const p = await open('', {}, geo);
     await p.waitForSelector('.welcome', { timeout: 20000 });
-    if (OUT) await p.screenshot({ path: OUT + '/willkommen.png' });
-    await Promise.all([p.waitForNavigation(), p.click('.welcome [data-area=flachau]')]); await ready(p); await p.waitForSelector('.welcome', { timeout: 20000 });
-    ok(await p.evaluate(() => AREA_ID === 'flachau' && !!document.querySelector('.areab.on[data-area=flachau]')), 'Erster Start: Flachau wählbar');
-  })(), (async () => { // 3) ohne Wahl, Standort Flachau → wechselt von selbst; Bestandsnutzer sonst Arlberg
+    ok(!(await p.$('.welcome [data-area]')) && /Zuerst dein Standort/.test(await p.textContent('.welcome')), `Erster Start (${n}): Standort zuerst, keine Gebietsauswahl`);
+    if (OUT && n === 'Flachau') await p.screenshot({ path: OUT + '/willkommen.png' });
+    if (n === 'Flachau') {
+      await Promise.all([p.waitForNavigation(), p.click('#wNo')]); await ready(p); await p.waitForTimeout(1500);
+      const r = await p.evaluate(() => ({ a: AREA_ID, sheet: $('sheet').classList.contains('hidden'), toast: $('toast').textContent, chip: $('areaChip').textContent, me, c: map.getCenter().toArray() }));
+      ok(r.a === 'flachau' && r.sheet && /Standort erkannt: Flachau/.test(r.toast) && /Flachau/.test(r.chip) && !!r.me, 'öffnet Flachau von selbst, Umschalter oben ' + JSON.stringify(r)); if (OUT) await p.screenshot({ path: OUT + '/nach-standort.png' });
+    } else {
+      await p.click('#wNo'); await p.waitForTimeout(2500);
+      const r = await p.evaluate(() => ({ a: AREA_ID, hid: $('sheet').classList.contains('hidden'), t: $('sheetBody').textContent, pins: document.querySelectorAll('#sheetBody [data-area]').length }));
+      if (n === 'Arlberg') ok(r.a === 'arlberg' && r.hid, 'bleibt am Arlberg'); else { ok(r.pins === 2 && /Wo fährst du/.test(r.t), n + ': Gebiet selbst wählen'); if (OUT) await p.screenshot({ path: `${OUT}/${n.replace(' ', '-')}.png` });
+        await Promise.all([p.waitForNavigation(), p.click('[data-area=flachau]')]); await ready(p); ok(await p.evaluate(() => AREA_ID === 'flachau' && !needWelcome()), n + ': gewähltes Gebiet lädt'); }
+    }
+  })()), (async () => { // 3) ohne Wahl, Standort Flachau → wechselt von selbst; Bestandsnutzer sonst Arlberg
     const p = await open('', DONE); ok(await p.evaluate(() => AREA_ID === 'arlberg'), 'Bestandsnutzer bleiben am Arlberg');
     await Promise.all([p.waitForNavigation(), p.evaluate(() => { onGps({ coords: { longitude: 13.457, latitude: 47.292, accuracy: 10 }, timestamp: Date.now() }); })]).catch(() => {});
     await ready(p); ok(await p.evaluate(() => AREA_ID === 'flachau'), 'Standort Zauchensee lädt das Gebiet von selbst');

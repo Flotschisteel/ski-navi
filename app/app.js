@@ -434,10 +434,19 @@ function onGps(p) {
 let gpsErrInfo = '';
 function showGpsHelp() {
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  const settings = ios ? [
+  const ua = navigator.userAgent, chromeIos = ios && /CriOS/.test(ua), android = /Android/.test(ua);
+  const settings = chromeIos ? [
+    'Einstellungen › Datenschutz & Sicherheit › Ortungsdienste: an.',
+    'Einstellungen › Apps › Chrome › Standort: „Beim Verwenden der App“ und „Genauer Standort“ an.',
+    'Seite neu laden und auf ◎ tippen.'
+  ] : ios ? [
     'Einstellungen › Datenschutz & Sicherheit › Ortungsdienste: an.',
     'Dort ganz unten „Safari-Websites“: „Beim Verwenden der App“ und „Genauer Standort“ an.',
     'Einstellungen › Apps › Safari › Standort: „Fragen“ oder „Erlauben“.'
+  ] : android ? [
+    'Standort am Handy einschalten.',
+    'Links neben der Adresse auf das Symbol tippen › Berechtigungen › Standort: erlauben.',
+    'Seite neu laden und auf ◎ tippen.'
   ] : ['In den Browser-Einstellungen für diese Seite den Standort erlauben.', 'Seite neu laden und auf ◎ tippen.'];
   // iOS 26: Home-Bildschirm-App bekommt oft keinen Standort, obwohl Safari darf → Symbol so anlegen, dass es in Safari öffnet
   const fix = ios && home ? [
@@ -450,8 +459,9 @@ function showGpsHelp() {
       <ol class="gpshelp">${fix.map(t => `<li>${esc(t)}</li>`).join('')}</ol>
       <button class="btn primary wide" id="gpsCopy">Link kopieren</button>
       <details class="gpsmore"><summary>Einstellungen prüfen</summary><ol class="gpshelp">${settings.map(t => `<li>${esc(t)}</li>`).join('')}</ol></details>`
-    : `<div class="sm muted">Das Handy gibt A2B Ski gerade keinen Standort. So schaltest du ihn frei:</div>
-      <ol class="gpshelp">${settings.concat(ios ? ['In Safari links in der Adressleiste auf „aA“ › Website-Einstellungen › Standort: „Erlauben“. Dann Seite neu laden.'] : []).map(t => `<li>${esc(t)}</li>`).join('')}</ol>`}
+    : `<div class="sm muted">${ios || android ? 'Das Handy' : 'Der Browser'} gibt A2B Ski gerade keinen Standort. So schaltest du ihn frei:</div>
+      <ol class="gpshelp">${settings.concat(ios && !chromeIos ? ['In Safari links in der Adressleiste auf „aA“ › Website-Einstellungen › Standort: „Erlauben“. Dann Seite neu laden.'] : []).map(t => `<li>${esc(t)}</li>`).join('')}</ol>`}
+    ${ios && home ? '' : `<div class="sm">Ohne Standort geht es auch: Ziel suchen und den Start selbst wählen.</div>`}
     <button class="btn wide" id="gpsRetry">Nochmal versuchen</button>
     <div class="sm muted notranslate">Info: ${esc(gpsErrInfo)} · ${home ? 'Home-Bildschirm' : 'Browser'} · ${esc((navigator.userAgent.match(/OS (\d+[_\d]*)/) || ['', '?'])[1].replace(/_/g, '.'))} · ${esc(window.SKINAVI_VER)}</div>`);
   if ($('gpsCopy')) $('gpsCopy').onclick = async () => { try { await navigator.clipboard.writeText('https://a2bski.pages.dev'); toast('Link kopiert. In Safari einfügen.'); } catch (e) { toast('a2bski.pages.dev in Safari eingeben'); } };

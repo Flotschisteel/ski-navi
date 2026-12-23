@@ -1,6 +1,6 @@
 // A2B Ski Service Worker: App + Pistendaten offline, angesehene Kartenkacheln zwischenspeichern
 const VERSION = 'v84';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'nav.js', 'areas.js', 'graph.js', 'search.js', 'poi.js', 'terrain.js', 'weather.js', 'basemap.js', 'icons.js', 'i18n.js', 'rec.js', 'bus.js', 'apres.js', 'datenschutz.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'qr.svg'];
+const SHELL = ['./', 'index.html', 'style.css', 'boot.js', 'app.js', 'nav.js', 'areas.js', 'graph.js', 'search.js', 'poi.js', 'terrain.js', 'weather.js', 'basemap.js', 'icons.js', 'i18n.js', 'rec.js', 'bus.js', 'apres.js', 'datenschutz.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'qr.svg'];
 const TILE_HOSTS = /(elevation-tiles-prod\/terrarium|tiles\.openfreemap\.org\/(planet\/\d|fonts))/;
 const MAX_TILES = 6000;
 
@@ -48,11 +48,13 @@ self.addEventListener('fetch', e => {
   e.respondWith((async () => {
     const cache = await caches.open('shell-' + VERSION);
     const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; });
-    const cached = () => caches.match(e.request, { ignoreSearch: true });
+    // Cloudflare leitet x.html auf /x um; eine umgeleitete Antwort lehnt der Browser beim Seitenaufruf ab → als normale Antwort ausgeben
+    const plain = r => (r && r.redirected ? new Response(r.body, { status: r.status, headers: r.headers }) : r);
+    const cached = async () => plain(await caches.match(e.request, { ignoreSearch: true }));
     const slow = new Promise(res => setTimeout(async () => res(await cached()), 3000));
     try {
       const r = await Promise.race([net, slow.then(c => c || net)]);
       return r;
-    } catch (err) { return (await cached()) || caches.match('index.html'); }
+    } catch (err) { return (await cached()) || plain(await caches.match('./')); }
   })());
 });

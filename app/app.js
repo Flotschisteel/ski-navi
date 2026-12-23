@@ -118,12 +118,12 @@ onMapReady(async () => {
     paint: { 'fill-color': pisteColor, 'fill-opacity': 0.18 } });
   map.addLayer({ id: 'pistes-case', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift']],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 5.2, 16, 10], 'line-opacity': 0.85 } });
+    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.3, 13, 4, 16, 7.6], 'line-opacity': 0.85 } });
   map.addLayer({ id: 'pistes', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift']],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.8, 13, 3.2, 16, 6.5], 'line-opacity': 0.95 } });
+    paint: { 'line-color': pisteColor, 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.3, 13, 2.4, 16, 4.9], 'line-opacity': 0.95 } });
   map.addLayer({ id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
-    paint: { 'line-color': '#111', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 1.6, 16, 3], 'line-dasharray': [2, 2] } });
+    paint: { 'line-color': '#111', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.75, 13, 1.2, 16, 2.3], 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'lifts-case', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
     paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.6, 13, 4.2, 16, 6], 'line-opacity': 0.9 } });
   map.addLayer({ id: 'lifts', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],

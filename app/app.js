@@ -153,9 +153,9 @@ onMapReady(async () => {
   map.addLayer({ id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
     paint: { 'line-color': '#111', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 0.75, 13, 1.2, 16, 2.3], 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'lifts-case', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
-    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.6, 13, 4.2, 16, 6], 'line-opacity': 0.9 } });
+    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 5.6, 16, 7.8], 'line-opacity': 0.9 } });
   map.addLayer({ id: 'lifts', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
-    paint: { 'line-color': '#5c6978', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 2.4, 16, 3.6], 'line-opacity': 1 } });
+    paint: { 'line-color': '#2e3640', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.4, 13, 2.4, 16, 3.6], 'line-opacity': 1 } });
   // Lifte schweben in 3D über dem Gelände: Seil + Stützen als dünne Extrusionen
   map.addSource('cables', { type: 'geojson', data: liftCables(segs) });
   buildCables3d(segs).catch(() => {});
@@ -335,8 +335,8 @@ const CableLayer = {
     // Erst alle weißen Ränder, dann alle Seile: so heben sich die Lifte von Pisten und Gelände ab (Flo 23.12.: „Lifte markanter“)
     [true, false].forEach(edge => Object.keys(CABLE).forEach(k => {
       const C = CABLE[k], si = +k, on = this.hl.has(si), faint = this.dim && !on;
-      const col = edge ? [1, 1, 1, faint ? 0.25 : 0.9] : on ? [0.04, 0.66, 0.28, 1] : [0.36, 0.41, 0.47, faint ? 0.45 : 1];
-      const w = ((on ? 4 : C.big ? 2.8 : 2.2) + (edge ? 1.8 : 0)) * dpr;
+      const col = edge ? [1, 1, 1, faint ? 0.25 : 1] : on ? [0.04, 0.66, 0.28, 1] : [0.18, 0.21, 0.25, faint ? 0.45 : 1];
+      const w = ((on ? 4 : C.big ? 3 : 2.4) + (edge ? 3.2 : 0)) * dpr;
       const P = C.pts.map((ll, i) => { const m = maplibregl.MercatorCoordinate.fromLngLat(ll); return [m.x - ref.x, m.y - ref.y, C.top[i]]; });
       for (let i = 1; i < P.length; i++) {
         const A = P[i - 1], B = P[i];

@@ -74,16 +74,17 @@ const BASEMAP_STYLE = {
     rock: { type: 'raster', tileSize: 256, minzoom: 10, maxzoom: 14, tiles: ['skirock://{z}/{x}/{y}'] }
   },
   layers: [
-    { id: 'bg', type: 'background', paint: { 'background-color': '#f7fafe' } },
+    { id: 'bg', type: 'background', paint: { 'background-color': '#fcfdff' } },
     { id: 'glacier', type: 'fill', source: 'osm', 'source-layer': 'landcover', filter: ['==', ['get', 'class'], 'ice'], paint: { 'fill-color': '#eaf4ff' } },
     { id: 'wood', type: 'fill', source: 'osm', 'source-layer': 'landcover', filter: ['==', ['get', 'class'], 'wood'],
-      paint: { 'fill-color': '#bfd3c8', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.45, 14, 0.7] } },
+      paint: { 'fill-color': '#d3e1da', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 9, 0.4, 14, 0.65] } },
     { id: 'residential', type: 'fill', source: 'osm', 'source-layer': 'landuse', filter: ['in', ['get', 'class'], ['literal', ['residential', 'commercial', 'industrial']]], minzoom: 11,
       paint: { 'fill-color': '#e9edf3', 'fill-opacity': 0.8 } },
     { id: 'water', type: 'fill', source: 'osm', 'source-layer': 'water', paint: { 'fill-color': '#a8cbea' } },
     { id: 'river', type: 'line', source: 'osm', 'source-layer': 'waterway', minzoom: 11, paint: { 'line-color': '#9cc3e6', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 0.6, 15, 2] } },
-    { id: 'relief', type: 'hillshade', source: 'hill', paint: { 'hillshade-shadow-color': '#4f6a90', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#90a8c6', 'hillshade-exaggeration': 0.5, 'hillshade-illumination-direction': 315 } },
-    { id: 'rock', type: 'raster', source: 'rock', paint: { 'raster-opacity': 1, 'raster-fade-duration': 150 } },
+    // Relief und Fels hell gehalten: weiß und winterlich, damit Lifte und Pisten herausstechen (Flo 23.12.)
+    { id: 'relief', type: 'hillshade', source: 'hill', paint: { 'hillshade-shadow-color': '#7f98bb', 'hillshade-highlight-color': '#ffffff', 'hillshade-accent-color': '#c0d0e3', 'hillshade-exaggeration': 0.42, 'hillshade-illumination-direction': 315 } },
+    { id: 'rock', type: 'raster', source: 'rock', paint: { 'raster-opacity': 0.55, 'raster-fade-duration': 150 } },
     { id: 'road-case', type: 'line', source: 'osm', 'source-layer': 'transportation', minzoom: 11,
       filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },

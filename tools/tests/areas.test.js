@@ -47,7 +47,9 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     ok(o === 'arlberg', 'Selbst umgeschaltet: bleibt im gewählten Gebiet');
     const q = await p.evaluate(f => { localStorage.setItem('skinavi.areaPin', String(Date.now() - 13 * 3600e3)); me = null; state.mode = 'dir'; eval(f); return $('sheetBody').textContent; }, FL);
     ok(/Du bist im Gebiet Flachau/.test(q), 'Mitten in einer Route: erst fragen');
-    await Promise.all([p.waitForNavigation(), p.evaluate(f => { hideSheet(); state.mode = 'browse'; state.to = state.place = null; me = null; eval(f); }, FL)]); await ready(p);
+    const sos = await p.evaluate(async f => { hideSheet(); state.mode = 'browse'; state.to = state.place = null; me = null; SOS.show(); eval(f); await new Promise(r => setTimeout(r, 800)); return SOS.open && AREA_ID === 'arlberg' && /Snow Space/.test($('sosBody').textContent); }, FL);
+    ok(sos, 'Notruf offen: Gebiet wechselt nicht, Rettung passt zum Standort'); await p.evaluate(() => SOS.hide());
+    await Promise.all([p.waitForNavigation(), p.evaluate(f => { hideSheet(); state.mode = 'browse'; state.to = state.place = null; eval(f); }, FL)]); await ready(p);
     ok(await p.evaluate(() => AREA_ID === 'flachau'), 'Nächster Tag: Standort öffnet das Gebiet von selbst');
   })(), ...[['Flachau', { longitude: 13.392, latitude: 47.344 }], ['Arlberg', { longitude: 10.268, latitude: 47.129 }], ['zu Hause', { longitude: 16.37, latitude: 48.2 }], ['gesperrt', null]].map(([n, geo]) => (async () => { // 2) erster Start: zuerst Standort
     const p = await open('', {}, geo);

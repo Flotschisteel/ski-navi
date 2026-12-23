@@ -31,7 +31,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     });
     console.log(JSON.stringify(r, null, 1));
     ok(r.reg.join() === 'AT-05-08,AT-05-08,AT-05-12,AT-05-12', 'Lawinenregionen'); ok(Math.abs(r.el - 1350) <= 40, 'Höhe Zauchensee ' + r.el); ok(!r.bad, 'geplante Lifte nicht im Netz');
-    const quick = await p.evaluate(() => { const at = n => SkiSearch.searchLocal(INDEX, n, 1)[0]; state.from = at('Flachau'); state.to = at('Zauchensee'); computeRoute(); const ski = state.alts.filter(x => !x.bus && x.hardest < 4), m = Math.min(...ski.map(x => x.route.time)); return ski.length > 1 && ski.find(x => x.fastest).route.time === m; });
+    const quick = await p.evaluate(() => { const at = n => SkiSearch.searchLocal(INDEX, n, 1)[0]; state.from = at('Flachau'); state.to = at('Zauchensee'); computeRoute(); const ski = state.alts.filter(x => !x.bus && x.hardest < 4), m = Math.min(...ski.map(x => x.route.time)); const f = state.alts.find(x => x.fastest); return ski.length > 1 && !!f && (f.bus ? f.route.time < m : f.route.time === m); }); // je nach Uhrzeit ist der Bus schneller
     ok(quick, '„Schnellste“ zählt den Fußweg zum Lift mit');
     const R = r.routes; ok(['Flachau → Wagrain', 'Flachauwinkl → Zauchensee', 'Zauchensee → Flachauwinkl', 'Flachau → Zauchensee', 'Flachau → Alpendorf', 'Kleinarl → Flachau', 'Hochbifangbahn I → Königslehenbahn I'].every(k => R[k].lifts > 0 && R[k].walk < 2600), 'Skirouten mit Lift, kurze Fußwege');
     ok(r.sk === 1 && r.ev.length > 0, 'Skibus-Links, Events');

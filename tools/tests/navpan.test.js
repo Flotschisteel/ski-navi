@@ -36,7 +36,9 @@ const { chromium } = require('playwright');
     await touch('touchStart', [[180, 450]]); await touch('touchEnd', []); await p.waitForTimeout(400);
     s = await st(); ok(n + ': bloßes Antippen löst nichts aus', !s.btn, JSON.stringify(s));
     await swipe([[180, 350]], [[180, 600]]); await p.waitForTimeout(1500);
-    const s1 = await st(); ok(n + ': Wischen verschiebt, Knopf da', s1.btn && s1.off > 100, JSON.stringify(s1));
+    // Verschiebung der Karte messen, nicht den Abstand zum Punkt: in der Vorschau fährt der Punkt der Ansicht nach
+    const s1 = await st(), shift = await p.evaluate(([a, b]) => Math.round(SkiGraph.dist(a, b)), [s.c, s1.c]);
+    ok(n + ': Wischen verschiebt, Knopf da', s1.btn && shift > 100, shift + ' m ' + JSON.stringify(s1));
     if (!sim) await p.evaluate(() => { const q = Nav._pos(); Nav.onPosition([q[0], q[1]], { acc: 10, speed: 3 }); });
     await p.waitForTimeout(1500);
     const s2 = await st(); ok(n + ': Ansicht bleibt stehen', s2.btn && s2.c[0] === s1.c[0] && s2.c[1] === s1.c[1], JSON.stringify(s2));

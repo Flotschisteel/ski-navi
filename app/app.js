@@ -22,16 +22,12 @@ const state = {
 };
 
 // ---------- Karte ----------
-// Ohne WebGL (z. B. Stromsparmodus, Blockierungsmodus, sehr alte Geräte, manche In-App-Browser) kann MapLibre keine Karte zeichnen.
-// Statt einer leeren Seite eine verständliche Erklärung zeigen (Fehler aus der Kontroll-App: „requestedAttributes …“ + „map is not defined“).
+// Ohne WebGL (z. B. Stromsparmodus, Blockierungsmodus, manche In-App-Browser) kann MapLibre keine Karte zeichnen.
+// Die Meldung dazu zeigt boot.js; hier nur einmal zählen statt lauter Folgefehler („map is not defined“).
 function noWebGl() {
-  window.A2B_NOGL = true; // Folgefehler nicht mehr als App-Fehler zählen
+  if (typeof maplibregl === 'undefined') return; // Kartenbibliothek nicht geladen = anderer Fehler
   USE.x('err', 'Kein WebGL – Karte kann nicht angezeigt werden');
-  const s = document.getElementById('splash'); if (s) s.classList.add('done');
-  document.body.insertAdjacentHTML('beforeend', `<div class="nogl"><h2>Die Karte kann hier nicht angezeigt werden</h2>
-    <p>Dein Browser erlaubt gerade keine 3D-Grafik (WebGL). Das hilft meistens:</p>
-    <ul><li>Link in <b>Safari</b> (iPhone) bzw. <b>Chrome</b> (Android) öffnen, nicht in WhatsApp/Instagram</li><li>Stromsparmodus ausschalten</li><li>Andere Apps schließen und neu laden</li><li>iPhone: Blockierungsmodus für diese Seite ausschalten</li></ul>
-    <button onclick="location.reload()">Neu laden</button></div>`);
+  window.A2B_NOGL = true;
 }
 const map = (() => {
   try {
@@ -58,20 +54,37 @@ map.on('sourcedata', e => { if (e.sourceId === 'dem' && e.tile) refreshMarkers()
 let is3d = true;
 function set3d(on) {
   is3d = on;
-  if (on) { map.setTerrain({ source: 'dem', exaggeration: 1.3 }); map.easeTo({ pitch: 55, duration: 600 }); }
-  else { map.setTerrain(null); map.easeTo({ pitch: 0, bearing: 0, duration: 600 }); }
+  const cam = !document.body.classList.contains('navigating'); // in der Navigation führt nav.js die Kamera
+  if (on) { map.setTerrain({ source: 'dem', exaggeration: 1.3 }); if (cam) map.easeTo({ pitch: 55, duration: 600 }); }
+  else { map.setTerrain(null); if (cam) map.easeTo({ pitch: 0, bearing: 0, duration: 600 }); }
   $('btn3d').textContent = on ? '2D' : '3D';
   liftGround();
-  localStorage.setItem('skinavi.3d', on ? '1' : '0');
 }
-$('btn3d').onclick = () => { set3d(!is3d); USE.x('feat', is3d ? '3D an' : '3D aus'); };
+// Nur der eigene Tipp auf 2D/3D wird gemerkt. Früher speicherte auch der Netz-Notbehelf unten „2D“ → Karte blieb nach einem
+// Funkloch bei jedem Start flach (Flo 23.12.). Neuer Schlüssel, damit so entstandene alte Werte nicht mehr gelten.
+const KEY3D = 'skinavi.3dwahl';
+$('btn3d').onclick = () => { demOff = false; set3d(!is3d); localStorage.setItem(KEY3D, is3d ? '1' : '0'); USE.x('feat', is3d ? '3D an' : '3D aus'); };
 // MapLibre 4: nach abgebrochenen Kamerafahrten bleibt die Geländehöhe manchmal eingefroren → Kamera im Berg, Karte weiß
 map.on('moveend', () => { setTimeout(() => { if (map._elevationFreeze && !map.isMoving()) { map._elevationFreeze = false; map.triggerRepaint(); } }, 50); });
-// Höhendaten nicht erreichbar (z. B. kein Netz): automatisch auf 2D, damit die Karte sichtbar bleibt
-let demErrors = 0;
+// Höhendaten gar nicht erreichbar (z. B. kein Netz): vorübergehend 2D, damit die Karte sichtbar bleibt, und von selbst zurück auf 3D,
+// sobald wieder eine Höhenkachel kommt. Einzelne Aussetzer (schwacher Empfang, abgebrochene Kacheln) schalten 3D nicht ab.
+let demErrors = 0, demOk = false, demOff = false, demT = 0;
+map.on('sourcedata', e => { if (e.sourceId === 'dem' && e.tile && e.tile.state === 'loaded') { demOk = true; demErrors = 0; } });
 map.on('error', e => {
-  if (e.sourceId === 'dem' && is3d && ++demErrors >= 3) { set3d(false); toast('3D-Gelände nicht verfügbar, zeige 2D'); }
+  if (e.sourceId === 'dem' && is3d && !demOk && ++demErrors >= 3) { demOff = true; set3d(false); toast('3D-Gelände lädt nicht, zeige kurz 2D'); demRetry(); }
 });
+function demRetry() {
+  clearTimeout(demT);
+  demT = setTimeout(async () => {
+    if (!demOff) return;
+    const n = 2 ** 10, la = AREA.center[1] * Math.PI / 180;
+    const x = Math.floor((AREA.center[0] + 180) / 360 * n), y = Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n);
+    const ok = await fetch(DEM_URL.replace('{z}', 10).replace('{x}', x).replace('{y}', y)).then(r => r.ok, () => false);
+    if (!demOff) return;
+    if (ok) { demOff = false; demErrors = 0; set3d(true); } else demRetry();
+  }, 5000);
+}
+addEventListener('online', () => { if (demOff) demRetry(); });
 
 async function loadData() {
   const r = await fetch(AREA.files.ski);
@@ -116,7 +129,7 @@ const EMPTY = { type: 'FeatureCollection', features: [] };
 let appInit = false;
 const onMapReady = fn => { const go = () => { if (appInit) return; appInit = true; fn(); }; map.once('style.load', go); map.once('load', go); if (map.isStyleLoaded && map.isStyleLoaded()) go(); };
 onMapReady(async () => {
-  set3d(localStorage.getItem('skinavi.3d') !== '0');
+  set3d(localStorage.getItem(KEY3D) !== '0');
   let segs;
   try { const d = await DATA_P; segs = d.segs; G = d.g; } catch (e) { $('splash').classList.add('done'); toast('Daten konnten nicht geladen werden: ' + e.message); return; }
   INDEX = SkiSearch.buildIndex(G);
@@ -786,7 +799,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v85';
+window.SKINAVI_VER = 'v86';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {

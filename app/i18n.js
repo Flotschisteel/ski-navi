@@ -315,7 +315,7 @@ const I18N = (() => {
     ['Standort braucht zu lange\\. Nochmal auf ◎ tippen\\.', 'Location is taking too long. Tap ◎ again.', 'Locatie duurt te lang. Tik nogmaals op ◎.'],
     ['Kein GPS-Signal\\. Kurz ins Freie gehen und nochmal tippen\\.', 'No GPS signal. Step outside and tap again.', 'Geen gps-signaal. Ga even naar buiten en tik opnieuw.'],
     ['Keine Talstation in 12 km Umkreis', 'No bottom station within 12 km', 'Geen dalstation binnen 12 km'],
-    ['3D-Gelände nicht verfügbar, zeige 2D', '3D terrain unavailable, showing 2D', '3D-terrein niet beschikbaar, toon 2D'],
+    ['3D-Gelände lädt nicht, zeige kurz 2D', '3D terrain not loading, showing 2D for now', '3D-terrein laadt niet, toon even 2D'],
     ['Suche nicht erreichbar \\(offline\\?\\)', 'Search unavailable (offline?)', 'Zoeken niet bereikbaar (offline?)'],
     ['Ort nicht gefunden', 'Place not found', 'Plaats niet gevonden'], ['Suche ', 'Searching ', 'Zoeken '],
     // ---------- Ort-Details ----------
@@ -758,7 +758,7 @@ const I18N = (() => {
     "^In Safari links in der Adressleiste auf „aA“ › Website-Einstellungen › Standort: „Erlauben“\\. Dann Seite neu laden\\.$": "En Safari toca «aA» en la barra de direcciones › Ajustes del sitio web › Ubicación: «Permitir». Después recarga la página.",
     "^In den Browser-Einstellungen für diese Seite den Standort erlauben\\.$": "Permite la ubicación para este sitio en los ajustes del navegador.", "^Seite neu laden und auf ◎ tippen\\.$": "Recarga la página y toca ◎.",
     "Keine Talstation in 12 km Umkreis": "No hay estación inferior a menos de 12 km",
-    "3D-Gelände nicht verfügbar, zeige 2D": "Relieve 3D no disponible, se muestra en 2D",
+    "3D-Gelände lädt nicht, zeige kurz 2D": "El relieve 3D no carga, se muestra en 2D por ahora",
     "Suche nicht erreichbar \\(offline\\?\\)": "Búsqueda no disponible (¿sin conexión?)",
     "Ort nicht gefunden": "Lugar no encontrado",
     "Suche ": "Buscando ",

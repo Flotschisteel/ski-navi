@@ -115,7 +115,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .navInfo { flex: 1; text-align: center; }
 #navEta { font-size: 26px; color: var(--navy); font-weight: 750; }
 #navRemain { font-size: 14px; color: var(--muted); }
-#navRecenter { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100px + var(--safe-b)); background: #fff; color: var(--blue); border-radius: 20px; padding: 10px 18px; box-shadow: 0 1px 6px #0004; font-weight: 500; }
+#navRecenter { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(100px + var(--safe-b)); background: #fff; color: var(--blue); border-radius: 26px; min-height: 52px; padding: 0 24px; box-shadow: 0 4px 16px #0b2a5a4d; font-size: 17px; font-weight: 700; white-space: nowrap; }
 body.navigating #top, body.navigating #fabs, body.navigating #sheet, body.navigating .maplibregl-ctrl-top-right { display: none !important; }
 
 #chips { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; }

@@ -268,7 +268,9 @@ const Nav = (() => {
 
   function start(route, simulate, quiet, here) {
     REC.ev('nav', { sim: !!simulate, time: Math.round(route.time), steps: route.steps.map(s => s.label) });
-    R = route; sim = !!simulate; active = true; tracking = true; camLock = 0; camLast = 0; $('nav').classList.toggle('sim', sim); announced = new Set(); offCount = 0; idx = 0; k = -1; d = 0; arrived = false;
+    // Neuberechnung unterwegs: hat man die Karte gerade verschoben, bleibt die Ansicht, wo sie ist
+    const free = active && !sim && !simulate && !tracking;
+    R = route; sim = !!simulate; active = true; tracking = !free; camLock = 0; camLast = 0; $('nav').classList.toggle('sim', sim); announced = new Set(); offCount = 0; idx = 0; k = -1; d = 0; arrived = false;
     line = []; cum = []; const edgeStart = [];
     route.edges.forEach(e => {
       const c = edgeCoords(e);
@@ -304,10 +306,10 @@ const Nav = (() => {
     events.sort((a, b) => a.dist - b.dist);
     events.push({ type: 'end', dist: total });
 
-    map.stop();
+    if (!free && !held) map.stop();
     dimOthers(true);
     document.body.classList.add('navigating'); buildings3d(false);
-    $('nav').classList.remove('hidden'); $('navRecenter').classList.add('hidden');
+    $('nav').classList.remove('hidden'); $('navRecenter').classList.toggle('hidden', !free);
     $('navMute').textContent = muted ? '🔇' : '🔊';
     map.getSource('alts').setData({ type: 'FeatureCollection', features: [] });
     if (!marker) marker = new maplibregl.Marker({ element: skierEl('nav-skier'), rotationAlignment: 'viewport', pitchAlignment: 'viewport' });
@@ -550,7 +552,7 @@ const Nav = (() => {
   // Glättung zeitbasiert (gleich weich bei 30 und 120 Bildern/s); in der Vorschau wird die Kamera im
   // selben Bild wie der Punkt bewegt → kein Zittern zwischen Punkt und Karte.
   function camApply(ts) {
-    if (!active || !tracking || !camTarget) return;
+    if (!active || !tracking || held || !camTarget) return;
     const dt = camLast ? Math.min(0.1, Math.max(0.001, (ts - camLast) / 1000)) : 0.016; camLast = ts;
     if (map._elevationFreeze) map._elevationFreeze = false;
     if (!safe || ts - safeT > 300) { safe = safeView(camTarget); safeT = ts; } else safe = Object.assign({}, safe, { center: camTarget.center, bearing: camTarget.bearing });
@@ -563,6 +565,9 @@ const Nav = (() => {
     const kb = Math.max(1 - Math.exp(-dt * 2.2), intro), kz = Math.max(1 - Math.exp(-dt * 1.2), intro);
     const nb = map.getBearing() + angDiff(map.getBearing(), t.bearing) * kb;
     map.jumpTo({ center: [c.lng + (t.center[0] - c.lng) * kc, c.lat + (t.center[1] - c.lat) * kc], bearing: nb, pitch: map.getPitch() + (t.pitch - map.getPitch()) * kz, zoom: map.getZoom() + (t.zoom - map.getZoom()) * kz });
+    turnMarker();
+  }
+  function turnMarker() {
     const cone = marker && marker.getElement().querySelector('.cone');
     if (cone) cone.style.transform = `rotate(${lastBearing - map.getBearing()}deg)`;
     airOffset();
@@ -688,8 +693,20 @@ const Nav = (() => {
   $('navSpeed').textContent = speedTxt();
   $('navSpeed').onclick = () => { setSimSpeed(SPEEDS[(SPEEDS.indexOf(simF) + 1) % SPEEDS.length]); toast(`Vorschau-Tempo ${speedTxt()}${simF > 1 ? ' (fährt ohne auf die Ansage zu warten)' : ''}`); };
   $('navMute').onclick = () => { muted = !muted; localStorage.setItem('skinavi.mute', muted ? '1' : '0'); $('navMute').textContent = muted ? '🔇' : '🔊'; if (muted) speechSynthesis.cancel(); };
-  $('navRecenter').onclick = () => { tracking = true; camLock = 0; $('navRecenter').classList.add('hidden'); if (lastPos) update(lastPos); startCam(); };
-  map.on('dragstart', () => { if (active) { tracking = false; $('navRecenter').classList.remove('hidden'); } });
+  // Karte frei verschieben, zoomen, drehen wie bei Google Maps; „Zentrieren“ holt die Ansicht zurück.
+  // jumpTo bricht in MapLibre laufende Fingergesten ab. Darum pausiert die Kamera schon beim Aufsetzen des Fingers
+  // (held) und nicht erst bei 'dragstart' – das käme sonst nie an.
+  let held = false, downAt = null;
+  function freeMap() { if (!active || !tracking) return; tracking = false; $('navRecenter').classList.remove('hidden'); }
+  { const box = map.getCanvasContainer(), o = { capture: true, passive: true }, pt = e => (e.touches ? e.touches[0] : e);
+    const down = e => { if (!active) return; held = true; if (e.touches && e.touches.length > 1) freeMap(); else downAt = [pt(e).clientX, pt(e).clientY]; };
+    const move = e => { if (held && downAt && Math.hypot(pt(e).clientX - downAt[0], pt(e).clientY - downAt[1]) > 6) freeMap(); };
+    const up = e => { if (!e.touches || !e.touches.length) { held = false; downAt = null; } };
+    box.addEventListener('touchstart', down, o); box.addEventListener('mousedown', down, o); box.addEventListener('wheel', freeMap, o);
+    ['touchmove', 'mousemove'].forEach(t => window.addEventListener(t, move, o));
+    ['touchend', 'touchcancel', 'mouseup', 'blur'].forEach(t => window.addEventListener(t, up, o)); }
+  $('navRecenter').onclick = () => { map.stop(); tracking = true; camLock = 0; $('navRecenter').classList.add('hidden'); startCam(); };
+  map.on('move', () => { if (active && !tracking) turnMarker(); });
   document.addEventListener('visibilitychange', () => { if (active && document.visibilityState === 'visible' && 'wakeLock' in navigator) navigator.wakeLock.request('screen').then(w => { wake = w; }).catch(() => {}); });
 
   // Für die Einstellungen: Stimmen-Liste, Probe, Ton an/aus
@@ -704,5 +721,5 @@ const Nav = (() => {
   function setVoice(uri) { if (uri) localStorage.setItem('skinavi.voice', uri); else localStorage.removeItem('skinavi.voice'); voiceCache = null; }
   function test() { USE.x('feat', 'Stimme getestet'); const was = muted; muted = false; say('In 200 m links abbiegen auf Piste 53 (blau).'); muted = was; }
   function setMuted(m) { muted = !!m; localStorage.setItem('skinavi.mute', muted ? '1' : '0'); if (muted && 'speechSynthesis' in window) speechSynthesis.cancel(); }
-  return { SPEEDS, get simSpeed() { return simF; }, setSimSpeed: f => { setSimSpeed(f); }, unlock, aiStatus: () => AI.ok, resetVoice: () => { voiceCache = null; AI.cache.clear(); }, _rv: () => { voiceCache = null; }, start: (r, sm) => { lastReroute = 0; liftCount = 0; start(r, sm); }, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, _pos: () => (sim ? pointAt(simD) : lastPos), voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
+  return { SPEEDS, get simSpeed() { return simF; }, setSimSpeed: f => { setSimSpeed(f); }, unlock, aiStatus: () => AI.ok, resetVoice: () => { voiceCache = null; AI.cache.clear(); }, _rv: () => { voiceCache = null; }, start: (r, sm) => { lastReroute = 0; liftCount = 0; start(r, sm); }, stop, onPosition, get active() { return active; }, get muted() { return muted; }, _events: () => events, _reroute: reroute, _pos: () => (sim ? pointAt(simD) : lastPos), voices, setVoice, test, setMuted, currentVoice: () => bestVoice() };
 })();

@@ -57,7 +57,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     ok(!(await p.$('.welcome [data-area]')) && /Zuerst dein Standort/.test(await p.textContent('.welcome')), `Erster Start (${n}): Standort zuerst, keine Gebietsauswahl`);
     if (OUT && n === 'Flachau') await p.screenshot({ path: OUT + '/willkommen.png' });
     if (n === 'Flachau') {
-      await Promise.all([p.waitForNavigation(), p.click('#wNo')]); await ready(p); await p.waitForTimeout(1500);
+      await Promise.all([p.waitForNavigation(), p.click('#wNo')]); await ready(p); await p.waitForFunction(() => me && $('toast').textContent, null, { timeout: 15000 }).catch(() => {});
       const r = await p.evaluate(() => ({ a: AREA_ID, sheet: $('sheet').classList.contains('hidden'), toast: $('toast').textContent, chip: $('areaChip').textContent, me, c: map.getCenter().toArray() }));
       ok(r.a === 'flachau' && r.sheet && /Standort erkannt: Flachau/.test(r.toast) && /Flachau/.test(r.chip) && !!r.me, 'öffnet Flachau von selbst, Umschalter oben ' + JSON.stringify(r)); if (OUT) await p.screenshot({ path: OUT + '/nach-standort.png' });
     } else {

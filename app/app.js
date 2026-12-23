@@ -1,5 +1,6 @@
 'use strict';
 // A2B Ski – Oberfläche im Stil einer Karten-App
+const ROUTE_COL = { line: '#19e65f', edge: '#05401b', walk: '#0a9a45' }; // Routenlinie, Rand, Fußweg-Punkte
 const COLORS = ['#2ecc71', '#1e6ff0', '#e0281e', '#111111', '#f1c40f'];
 const DIFF_TXT = ['Anfänger', 'blau', 'rot', 'schwarz', 'Skiroute'];
 const NEAR_NET_M = 3000; // Standort zählt als „im Skigebiet“, wenn so nah am Netz
@@ -155,10 +156,10 @@ onMapReady(async () => {
   map.addLayer({ id: 'alts-case', type: 'line', source: 'alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#5f6b7a', 'line-width': 8, 'line-opacity': 0.55 } });
   map.addLayer({ id: 'alts', type: 'line', source: 'alts', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#b8c4d2', 'line-width': 5, 'line-opacity': 0.95 } });
   map.addLayer({ id: 'alts-hit', type: 'line', source: 'alts', paint: { 'line-color': '#000', 'line-width': 26, 'line-opacity': 0.001 } });
-  // Route wie bei Google: kräftiger blauer Rand, innen Farbe der Piste (Lift weiß)
-  map.addLayer({ id: 'route-walk', type: 'line', source: 'route', filter: ['==', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8], 'line-dasharray': [0, 1.7] } });
-  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#1a56db', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 7, 16, 14], 'line-opacity': ['case', ['get', 'lift'], 0.22, 1] } });
-  map.addLayer({ id: 'route', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 3.5, 16, 7], 'line-opacity': ['case', ['get', 'lift'], 0, 1] } });
+  // Route durchgehend leuchtgrün mit dunklem Rand: hebt sich von blauen, roten und schwarzen Pisten und den lila Buslinien ab (Flo 23.12.). Schwierigkeit zeigen die Nummernschilder
+  map.addLayer({ id: 'route-walk', type: 'line', source: 'route', filter: ['==', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ROUTE_COL.walk, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 4, 16, 8], 'line-dasharray': [0, 1.7] } });
+  map.addLayer({ id: 'route-casing', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['case', ['get', 'bus'], ROUTE_COL.line, ROUTE_COL.edge], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 8, 16, 15], 'line-opacity': ['case', ['get', 'lift'], 0.22, 1] } });
+  map.addLayer({ id: 'route', type: 'line', source: 'route', filter: ['!=', ['get', 'walk'], true], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['interpolate', ['linear'], ['zoom'], 11, ['case', ['get', 'bus'], 3.5, 5], 16, ['case', ['get', 'bus'], 7, 10]], 'line-opacity': ['case', ['get', 'lift'], 0, 1] } });
   map.addLayer({ id: 'alts-lbl', type: 'symbol', source: 'alts', layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 't'], 'text-font': FONT.b, 'text-size': 13,
       'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport', 'icon-image': 'pb-alt', 'icon-text-fit': 'both', 'icon-text-fit-padding': [4, 8, 4, 8], 'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport' },
     paint: { 'text-color': '#3c4043' } });
@@ -303,7 +304,7 @@ const CableLayer = {
     const dpr = devicePixelRatio || 1;
     Object.keys(CABLE).forEach(k => {
       const C = CABLE[k], si = +k, on = this.hl.has(si);
-      const col = on ? [0.10, 0.34, 0.86, 1] : this.dim ? [0.15, 0.2, 0.23, 0.45] : [0.15, 0.2, 0.23, 0.92];
+      const col = on ? [0.04, 0.66, 0.28, 1] : this.dim ? [0.15, 0.2, 0.23, 0.45] : [0.15, 0.2, 0.23, 0.92];
       const w = (on ? 2.6 : C.big ? 1.6 : 1.1) * dpr;
       const P = C.pts.map((ll, i) => { const m = maplibregl.MercatorCoordinate.fromLngLat(ll); return [m.x - ref.x, m.y - ref.y, C.top[i]]; });
       for (let i = 1; i < P.length; i++) {
@@ -1605,7 +1606,7 @@ function setRouteGeo(edges) {
 }
 function routeFeatures(edges) {
   return { type: 'FeatureCollection', features: edges.map(e => ({ type: 'Feature',
-    properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', bus: e.kind === 'bus', ref: e.seg != null && e.kind !== 'lift' && G.segs[e.seg] ? (G.segs[e.seg].ref || '').split('/')[0] : '', diff: e.diff ?? 1, color: e.kind === 'lift' ? '#ffffff' : e.kind === 'bus' ? BUS_COL : (e.kind === 'connection' ? '#1e6ff0' : (e.diff === 1 ? '#6ea8ff' : COLORS[e.diff] || '#1e6ff0')) },
+    properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', bus: e.kind === 'bus', ref: e.seg != null && e.kind !== 'lift' && G.segs[e.seg] ? (G.segs[e.seg].ref || '').split('/')[0] : '', diff: e.diff ?? 1, color: e.kind === 'lift' ? '#ffffff' : e.kind === 'bus' ? BUS_COL : ROUTE_COL.line },
     geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) };
 }
 // Live-Liftstatus gibt es nur auf der offiziellen Seite (kein offener Datenfeed) → verlinken

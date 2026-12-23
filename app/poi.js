@@ -25,6 +25,8 @@ const SkiPOI = (() => {
   function catOf(o) {
     if (o.ap && (o.k === 'bar' || o.k === 'pub')) return o.k; // geprüftes Après-Ski-Lokal bleibt Bar, auch am Berg
     if (o.k === 'alpine_hut' || o.h) return 'hut';
+    // Gebiete mit Höhenangabe je Ort: „Hütte“ nur am Berg (h aus tools/overture.py), sonst wären Tal-Lokale mit „Alm“ im Namen Hütten
+    if (AREA.hutByHeight) return o.k === 'guest_house' || o.k === 'hostel' || o.k === 'motel' ? 'hotel' : CAT[o.k] ? o.k : null;
     if (o.k === 'guest_house' || o.k === 'hostel' || o.k === 'motel') return 'hotel';
     if ((o.k === 'restaurant' || o.k === 'fast_food' || o.k === 'cafe' || o.k === 'bar') && (HUT_RE.test(o.n) || (o.ele && +o.ele > 1450))) return 'hut';
     return CAT[o.k] ? o.k : null;

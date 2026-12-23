@@ -84,6 +84,9 @@ def tidy(out):
             o.setdefault('_c', core(o['n'])); b = best.get(o['_c'])
             if b is None or (o.get('h') and not b.get('h')): best[o['_c']] = o
     res = [o for o in out if o['k'] not in GASTRO or best[o['_c']] is o]
+    # reine Adressen ohne Namen („Radstadt, Tauernstr. 27“) sind keine Orte; Anhängsel hinter dem Namen weg
+    res = [o for o in res if not re.search(r',\s\S*(str\.|strasse|straße)\s\d+$', o['n'], re.I)]
+    for o in res: o['n'] = re.sub(r'\s\|\s.*$|\s*-\s*\(\s*AT-[\d-]+\s*\)|\s-\s(Günther Felber|Selma Klieber|Güllü Karaaslan|Helmut Pirnbacher|Urban Schneider)$|, Wagrain$', '', o['n'])
     for o in res: o['n'] = re.sub(r'\s+(GmbH|OG|KG|e\. ?U\.?)\b.*$', '', o['n'], flags=re.I).replace(' ́', '’')
     return res
 

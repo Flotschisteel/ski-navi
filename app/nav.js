@@ -614,7 +614,7 @@ const Nav = (() => {
     if (!sim) USE.x('reroute', 'anderer Lift als geplant');
     lastReroute = performance.now(); offCount = 0;
     const goal = (state.to && state.to.coord) || G.nodes[R.edges[R.edges.length - 1].to];
-    const nb = SkiGraph.nearestNode(G, goal, NEAR_NET_M) || SkiGraph.nearestAny(G, goal);
+    const nb = goalNode(goal, [[L.e.to, 0]]);
     if (!nb) return;
     const opt = (state.alts[state.sel] && !state.alts[state.sel].bus && state.alts[state.sel]) || { maxDiff: 3 };
     const r = L.e.to === nb[0] ? { time: 0, edges: [], steps: [], start: nb[0] } : SkiGraph.route(G, [[L.e.to, 0]], nb[0], opt.maxDiff, opt);
@@ -644,10 +644,10 @@ const Nav = (() => {
       footPaths([{ route: w, direct: goal }], p).then(ch => { if (ch && R === w && active) { setRouteGeo(w.edges); start(w, false); } });
       return;
     }
-    const nb = SkiGraph.nearestNode(G, goal, NEAR_NET_M) || SkiGraph.nearestAny(G, goal);
     let seeds = SkiGraph.entrySeeds(G, p, 400);
     if (!seeds.length) seeds = SkiGraph.entrySeeds(G, p, 4000);
     if (!seeds.length) seeds = SkiGraph.farSeeds(G, p, 6);
+    const nb = goalNode(goal, seeds.map(x => [x[0], x[1]]));
     if (!seeds.length || !nb) return;
     const opt = state.alts[state.sel] || { maxDiff: 3 };
     const r = SkiGraph.route(G, seeds.map(x => [x[0], x[1]]), nb[0], opt.maxDiff, opt);

@@ -740,7 +740,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v83';
+window.SKINAVI_VER = 'v84';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1344,6 +1344,17 @@ function mergeBus(altsNow, a, b, nb) {
   const hs = Apres.homeSel(altsNow); if (hs >= 0) state.sel = hs;
   return add;
 }
+// Netzpunkt am Ziel. Ist der nächste vom Start aus nicht erreichbar (z. B. Übungshang, von dem man nur wegfahren kann),
+// dann den besten erreichbaren im Umkreis von 400 m nehmen. seeds: [[Knoten, Kosten], …]
+function goalNode(b, seeds) {
+  const nb = SkiGraph.nearestNode(G, b, NEAR_NET_M) || SkiGraph.nearestAny(G, b);
+  if (!nb || !seeds.length) return nb;
+  const cost = SkiGraph.costsFrom(G, seeds, 4);
+  if (isFinite(cost[nb[0]])) return nb;
+  let best = null;
+  for (const [j, d] of G.near(b, 400)) { const t = cost[j] + d * 1.3 / WALK_MS + climbSec(G.nodes[j], b); if (isFinite(t) && (!best || t < best[0])) best = [t, j, d]; }
+  return best ? [best[1], best[2]] : nb;
+}
 function computeRoute() {
   state.mode = 'dir';
   Apres.takeHome();
@@ -1358,8 +1369,7 @@ function computeRoute() {
   if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, 4000);
   if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, WALK_MAX_M);
   if (!seeds.length) seeds = SkiGraph.farSeeds(G, a, 6);
-  const nb = SkiGraph.nearestNode(G, b, NEAR_NET_M) || SkiGraph.nearestAny(G, b);
-  const toSeeds = s => s.map(x => [x[0], x[1]]);
+  const toSeeds = s => s.map(x => [x[0], x[1]]), nb = goalNode(b, toSeeds(seeds));
   state.alts = nb && seeds.length ? SkiGraph.alternatives(G, toSeeds(seeds), nb[0], { freeride: FREERIDE() }) : [];
   if (!state.alts.length && nb) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0], { freeride: FREERIDE() }); }
   state.alts.forEach(x => addWalkLegs(x.route, a, b, x.route.start, nb[0]));
@@ -1553,16 +1563,17 @@ function routeFeatures(edges) {
 }
 // Live-Liftstatus gibt es nur auf der offiziellen Seite (kein offener Datenfeed) → verlinken
 const liftStatusUrl = c => AREA.liftStatus(c);
-// Lifte fahren grob 8:30–16:15 (kein offener Live-Feed). Route mit Lift, die nicht in die Betriebszeit passt = „Lifte zu“
-function liftsOpenAt(ms, sec) { const d = new Date(ms), h = d.getHours() + d.getMinutes() / 60; return isFinite(sec) && h >= 8.5 && h + sec / 3600 <= 16.25; }
-function liftsClosed(sec) { const n = new Date(), h = n.getHours() + n.getMinutes() / 60; return h < 8.5 || h + (sec || 0) / 3600 > 16.25; }
+// Lifte fahren grob 8:30–16:15, andere Gebiete über AREA.liftEnd (kein offener Live-Feed). Route mit Lift, die nicht in die Betriebszeit passt = „Lifte zu“
+const liftEnd = d => AREA.liftEnd ? AREA.liftEnd(d) : 16.25;
+function liftsOpenAt(ms, sec) { const d = new Date(ms), h = d.getHours() + d.getMinutes() / 60; return isFinite(sec) && h >= 8.5 && h + sec / 3600 <= liftEnd(d); }
+function liftsClosed(sec) { const n = new Date(), h = n.getHours() + n.getMinutes() / 60; return h < 8.5 || h + (sec || 0) / 3600 > liftEnd(n); }
 function markClosed(alts) { alts.forEach(a => { a.closed = a.lifts > 0 && liftsClosed(liftSecBefore(a.route)); }); }
 // Zeit bis zum letzten Lift der Route (danach nur noch Abfahrt/Fußweg/Bus)
 function liftSecBefore(r) { let t = 0, last = 0; r.edges.forEach(e => { t += e.cost; if (e.kind === 'lift') last = t; }); return last; }
 function liftHint(r) {
   const lift = r.edges.find(e => e.kind === 'lift'); if (!lift) return '';
   const h = new Date().getHours() + new Date().getMinutes() / 60, end = h + r.time / 3600;
-  const off = h < 8.5 || end > 16.25;
+  const off = h < 8.5 || end > liftEnd(new Date());
   return `<div class="lifthint ${off ? 'warn' : ''}">${ico('lift')}<span>${off ? 'Lifte fahren meist nur ca. 8:30 bis 16:00. Jetzt wohl geschlossen.' : 'Sind alle Lifte offen?'} <a href="${liftStatusUrl(G.nodes[lift.a] || G.nodes[lift.from] || AREA.center)}" target="_blank" rel="noopener">Live-Status ansehen</a></span></div>`;
 }
 function liftTxt(n) { return n === 0 ? 'ohne Lift' : n === 1 ? '1 Lift' : `${n} Lifte`; }

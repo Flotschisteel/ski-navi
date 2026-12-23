@@ -1,8 +1,9 @@
 # Filtert OpenSkiMap-GeoJSON auf ein Gebiet (tools/areas.py) und wandelt in Overpass-ähnliches JSON.
 # Aufruf: python3 tools/extract.py datei.geojson [gebiet]
 import json, sys
-from areas import AREAS, NAME_FIX, NOT_BUILT, STATUS_FIX
-W, S, E, N = AREAS[sys.argv[2] if len(sys.argv) > 2 else 'arlberg']['bbox']
+from areas import AREAS, NAME_FIX, NOT_BUILT, STATUS_FIX, clean_run
+AREA = sys.argv[2] if len(sys.argv) > 2 else 'arlberg'
+W, S, E, N = AREAS[AREA]['bbox']
 def inside(coords):
     def walk(c):
         if isinstance(c[0], (int, float)):
@@ -53,6 +54,7 @@ for ft in feats(sys.argv[1]):
             if p.get('grooming'): tags['piste:grooming'] = p['grooming']
             if area: tags['area'] = 'yes'
             if p.get('oneway') is False: tags['piste:oneway'] = 'no'
+            if AREA != 'arlberg' and not clean_run(tags): continue
         out.append({'type': 'way', 'id': n, 'tags': {k: v for k, v in tags.items() if v != ''},
                     'geometry': [{'lon': round(c[0], 6), 'lat': round(c[1], 6), 'ele': round(c[2]) if len(c) > 2 and c[2] is not None else None} for c in coords]})
 json.dump({'elements': out}, sys.stdout, separators=(',', ':'))

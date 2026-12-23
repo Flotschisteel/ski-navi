@@ -560,3 +560,8 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .sossrc { margin-top: 14px; }
 /* kleine Handys: im Routenblatt würden die Zoom-Knöpfe hinter SOS liegen (Zoomen geht mit zwei Fingern) */
 @media (max-height: 740px) { body.mode-dir .maplibregl-ctrl-top-right { display: none; } }
+
+/* Hinweis, wenn der Browser keine Karte (WebGL) zeichnen kann */
+.nogl { position: fixed; inset: 0; z-index: 99; background: #f4f7fb; color: #1f2a33; padding: 40px 22px; font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; overflow: auto; }
+.nogl h2 { font-size: 21px; margin: 0 0 10px; } .nogl li { margin: 6px 0; }
+.nogl button { margin-top: 14px; padding: 12px 18px; border: 0; border-radius: 12px; background: #1a56db; color: #fff; font: inherit; font-weight: 600; }

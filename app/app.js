@@ -125,9 +125,9 @@ onMapReady(async () => {
   map.addLayer({ id: 'skiroutes', type: 'line', source: 'ski', filter: ['all', ['==', ['geometry-type'], 'LineString'], ['!=', ['get', 'kind'], 'lift'], ['==', ['get', 'diff'], 4]],
     paint: { 'line-color': '#111', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 13, 1.6, 16, 3], 'line-dasharray': [2, 2] } });
   map.addLayer({ id: 'lifts-case', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
-    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 3, 13, 4.5, 16, 7], 'line-opacity': 0.8 } });
+    paint: { 'line-color': '#fff', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 4.4, 13, 7.4, 16, 11], 'line-opacity': 0.9 } });
   map.addLayer({ id: 'lifts', type: 'line', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'],
-    paint: { 'line-color': '#1f2a33', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1.2, 13, 2, 16, 3], 'line-opacity': 0.85 } });
+    paint: { 'line-color': '#1f2a33', 'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.4, 13, 4.6, 16, 7], 'line-opacity': 1 } });
   // Lifte schweben in 3D über dem Gelände: Seil + Stützen als dünne Extrusionen
   map.addSource('cables', { type: 'geojson', data: liftCables(segs) });
   buildCables3d(segs).catch(() => {});
@@ -136,7 +136,7 @@ onMapReady(async () => {
   map.addLayer({ id: 'lift-pylons', type: 'fill-extrusion', source: 'cables', minzoom: 12.5, filter: ['==', ['get', 't'], 'p'],
     paint: { 'fill-extrusion-color': '#78909c', 'fill-extrusion-base': 0, 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } });
   map.addLayer({ id: 'stations', type: 'circle', source: 'ski', filter: ['==', ['get', 'kind'], 'station'], minzoom: 12,
-    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 2.5, 16, 5], 'circle-color': '#fff', 'circle-stroke-color': '#3c4043', 'circle-stroke-width': 2 } });
+    paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3.2, 16, 6], 'circle-color': '#fff', 'circle-stroke-color': '#3c4043', 'circle-stroke-width': 2 } });
   map.addLayer({ id: 'lift-names', type: 'symbol', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'], minzoom: 12.5,
     layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 11, 16, 13.5], 'text-font': FONT.b, 'text-letter-spacing': 0.02 },
     paint: { 'text-color': '#1f2a33', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
@@ -284,17 +284,17 @@ const CableLayer = {
   onAdd(m, gl) {
     this.gl = gl;
     const vs = `attribute vec3 a_pos; attribute vec3 a_oth; attribute float a_side; attribute vec4 a_col; attribute float a_w;
-      uniform mat4 u_m; uniform vec2 u_res; varying vec4 v_col;
+      uniform float u_k; uniform mat4 u_m; uniform vec2 u_res; varying vec4 v_col;
       void main() { vec4 p = u_m * vec4(a_pos, 1.0), o = u_m * vec4(a_oth, 1.0);
         vec2 a = p.xy / p.w, b = o.xy / o.w, d = (b - a) * u_res; float L = length(d);
         vec2 n = L > 0.0 ? vec2(-d.y, d.x) / L : vec2(0.0, 1.0);
-        p.xy += n * a_side * a_w / u_res * p.w; p.z -= 0.0004 * p.w; gl_Position = p; v_col = a_col; }`;
+        p.xy += n * a_side * a_w * u_k / u_res * p.w; p.z -= 0.0004 * p.w; gl_Position = p; v_col = a_col; }`;
     const fs = `precision mediump float; varying vec4 v_col; void main() { gl_FragColor = vec4(v_col.rgb * v_col.a, v_col.a); }`;
     const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; };
     const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
     this.pr = pr; this.buf = gl.createBuffer(); this.loc = {};
     ['a_pos', 'a_oth', 'a_side', 'a_col', 'a_w'].forEach(k => this.loc[k] = gl.getAttribLocation(pr, k));
-    this.u = { m: gl.getUniformLocation(pr, 'u_m'), res: gl.getUniformLocation(pr, 'u_res') };
+    this.u = { m: gl.getUniformLocation(pr, 'u_m'), res: gl.getUniformLocation(pr, 'u_res'), k: gl.getUniformLocation(pr, 'u_k') };
     this.rebuild();
   },
   rebuild() {
@@ -302,10 +302,11 @@ const CableLayer = {
     const gl = this.gl, V = [];
     const ref = this.ref = maplibregl.MercatorCoordinate.fromLngLat(AREA.center);
     const dpr = devicePixelRatio || 1;
-    Object.keys(CABLE).forEach(k => {
-      const C = CABLE[k], si = +k, on = this.hl.has(si);
-      const col = on ? [0.04, 0.66, 0.28, 1] : this.dim ? [0.15, 0.2, 0.23, 0.45] : [0.15, 0.2, 0.23, 0.92];
-      const w = (on ? 2.6 : C.big ? 1.6 : 1.1) * dpr;
+    // Erst alle weißen Ränder, dann alle Seile: so heben sich die Lifte von Pisten und Gelände ab (Flo 23.12.: „Lifte markanter“)
+    [true, false].forEach(edge => Object.keys(CABLE).forEach(k => {
+      const C = CABLE[k], si = +k, on = this.hl.has(si), faint = this.dim && !on;
+      const col = edge ? [1, 1, 1, faint ? 0.25 : 0.9] : on ? [0.04, 0.66, 0.28, 1] : [0.09, 0.13, 0.16, faint ? 0.45 : 1];
+      const w = ((on ? 5.4 : C.big ? 4.6 : 3.6) + (edge ? 2.6 : 0)) * dpr;
       const P = C.pts.map((ll, i) => { const m = maplibregl.MercatorCoordinate.fromLngLat(ll); return [m.x - ref.x, m.y - ref.y, C.top[i]]; });
       for (let i = 1; i < P.length; i++) {
         const A = P[i - 1], B = P[i];
@@ -314,19 +315,20 @@ const CableLayer = {
         q(A, B, 1); q(A, B, -1); q(B, [2 * B[0] - A[0], 2 * B[1] - A[1], 2 * B[2] - A[2]], 1);
         q(A, B, -1); q(B, [2 * B[0] - A[0], 2 * B[1] - A[1], 2 * B[2] - A[2]], -1); q(B, [2 * B[0] - A[0], 2 * B[1] - A[1], 2 * B[2] - A[2]], 1);
       }
-    });
+    }));
     this.n = V.length / 12;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.STATIC_DRAW);
     map.triggerRepaint();
   },
   render(gl) {
-    if (!this.n || map.getZoom() < 11) return;
+    if (!this.n || map.getZoom() < 9.5) return;
     const t = map.transform, ws = t.worldSize, M = t.modelViewProjectionMatrix, flat = !map.getTerrain();
     // u_m = MVP · Translate(ref·ws) · Scale(ws, ws, flat ? 0 : 1)
     const S = [ws, 0, 0, 0, 0, ws, 0, 0, 0, 0, flat ? 0 : 1, 0, this.ref.x * ws, this.ref.y * ws, 0, 1], R = new Float32Array(16);
     for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let v = 0; for (let k = 0; k < 4; k++) v += M[k * 4 + r] * S[c * 4 + k]; R[c * 4 + r] = v; }
     gl.useProgram(this.pr);
     gl.uniformMatrix4fv(this.u.m, false, R); gl.uniform2f(this.u.res, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.uniform1f(this.u.k, Math.max(0.5, Math.min(1.3, 0.65 + (map.getZoom() - 11) * 0.16))); // weit weg schmaler, nah breiter
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     const st = 48, L = this.loc;
     gl.enableVertexAttribArray(L.a_pos); gl.vertexAttribPointer(L.a_pos, 3, gl.FLOAT, false, st, 0);
@@ -1728,8 +1730,8 @@ function renderRoute(fit) {
 function liftGround() {
   if (!map.getLayer('lifts')) return;
   const dim = CableLayer.dim;
-  map.setPaintProperty('lifts', 'line-opacity', is3d ? (dim ? 0.12 : 0.28) : (dim ? 0.3 : 0.85));
-  map.setPaintProperty('lifts-case', 'line-opacity', is3d ? 0.25 : 0.8);
+  map.setPaintProperty('lifts', 'line-opacity', is3d ? (dim ? 0.12 : 0.28) : (dim ? 0.4 : 1));
+  map.setPaintProperty('lifts-case', 'line-opacity', is3d ? 0.25 : 0.9);
 }
 function highlightLifts(r) {
   CableLayer.hl = new Set(r ? r.edges.filter(e => e.kind === 'lift').map(e => e.seg) : []);
@@ -1746,14 +1748,15 @@ function busLayer() {
   if (map.getSource('busstops')) return;
   map.addImage('bus-stop', mapIcon('bus', BUS_COL, 24), { pixelRatio: 2 });
   map.addSource('busstops', { type: 'geojson', data: BUS.stopsGeo() });
-  // Buslinien dauerhaft dezent auf der Karte (unter den Routen), Liniennummer entlang der Linie
+  // Buslinien dauerhaft blass auf der Karte, unter Pisten und Liften (Flo 23.12.: „übersichtlicher“); Liniennummer entlang der Linie.
+  // Der Bus der gewählten Route bleibt kräftig (Ebene „route“)
   map.addSource('buslines', { type: 'geojson', data: BUS.linesGeo() });
   const below = map.getLayer('alts-case') ? 'alts-case' : undefined;
   map.addLayer({ id: 'bus-lines', type: 'line', source: 'buslines', minzoom: 10.5, layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': BUS_COL, 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 16, 4], 'line-opacity': 0.55 } }, below);
+    paint: { 'line-color': '#b98acb', 'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.2, 16, 3.2], 'line-opacity': 0.5 } }, map.getLayer('piste-areas') ? 'piste-areas' : below);
   map.addLayer({ id: 'bus-lines-lbl', type: 'symbol', source: 'buslines', minzoom: 13,
     layout: { 'symbol-placement': 'line', 'symbol-spacing': 600, 'text-field': ['get', 'ref'], 'text-size': 11, 'text-font': FONT.b, 'text-optional': true },
-    paint: { 'text-color': BUS_COL, 'text-halo-color': '#fff', 'text-halo-width': 1.6 } }, below);
+    paint: { 'text-color': BUS_COL, 'text-halo-color': '#fff', 'text-halo-width': 1.6, 'text-opacity': 0.6 } }, below);
   map.addLayer({ id: 'bus-stops', type: 'symbol', source: 'busstops', minzoom: 13,
     layout: { 'icon-image': 'bus-stop', 'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.75, 16, 1.15], 'icon-allow-overlap': true, 'icon-ignore-placement': true } });
   // Name + alle Linien an der Haltestelle (wie Google Maps), Liniennummern schon ab Zoom 14,5

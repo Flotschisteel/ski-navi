@@ -58,6 +58,7 @@
 
 <!-- Knöpfe rechts -->
 <div id="fabs">
+  <button id="btnSos" class="fab sosfab notranslate" aria-label="Notruf">SOS</button>
   <button id="btnAv" class="fab av" aria-label="Lawinenlage und Hangneigung">⚠</button>
   <button id="btn3d" class="fab" aria-label="2D/3D">2D</button>
   <button id="btnLocate" class="fab" aria-label="Mein Standort">◎</button>
@@ -80,9 +81,16 @@
   <div id="navBottom">
     <button id="navExit" class="icon" aria-label="Navigation beenden">✕</button>
     <div class="navInfo"><div id="navEta"></div><div id="navRemain"></div></div>
+    <button id="navSos" class="icon sosfab notranslate" aria-label="Notruf">SOS</button>
     <button id="navSpeed" class="icon notranslate" aria-label="Vorschau-Tempo">1×</button>
     <button id="navMute" class="icon" aria-label="Ton an/aus">🔊</button>
   </div>
+</div>
+
+<!-- Notruf (über allem, auch in der Navigation) -->
+<div id="sos" class="hidden" role="dialog" aria-label="Notruf" tabindex="-1">
+  <div id="sosHead"><h2>Notruf</h2><button id="sosClose" class="icon" aria-label="Schließen">✕</button></div>
+  <div id="sosBody"></div>
 </div>
 
 <div id="legend" class="hidden"></div>
@@ -105,5 +113,6 @@
 <script src="apres.js"></script>
 <script src="app.js"></script>
 <script src="nav.js"></script>
+<script src="sos.js"></script>
 </body>
 </html>

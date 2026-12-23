@@ -31,7 +31,7 @@ python3 tools/build_data.py runs.geojson lifts.geojson
 3. `python3 tools/dem.py W S E N app/data/terrain-<gebiet>` (Hangneigung, Höhe; Kasten etwas größer)
 4. `python3 tools/overture.py <gebiet>` (Hütten, Orte, Parkplätze, WCs)
 5. `python3 tools/gtfs_bus.py <gtfs.zip> <gebiet>` (Fahrplan, Paket des jeweiligen Verkehrsverbunds), dann `files.bus` setzen
-6. Eintrag in `app/areas.js` (Orte, Wetterpunkte, Lawinenregionen, Links) und Datei in `app/sw.js` (Datencache)
+6. Eintrag in `app/areas.js` (Orte, Wetterpunkte, Lawinenregionen, Pistenrettung, Links) und Datei in `app/sw.js` (Datencache)
 
 Direktlink in ein Gebiet: `…/?gebiet=flachau`
 

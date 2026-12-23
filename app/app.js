@@ -8,6 +8,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 let G = null, INDEX = [];
 let me = null;            // [lon, lat] aktueller Standort
+let meFix = { acc: null, t: 0 }; // Genauigkeit (m) und Zeitpunkt dazu
 let follow = false;
 const state = {
   mode: 'browse',         // browse | place | dir | pick
@@ -416,6 +417,8 @@ function onGps(p) {
   REC.gps(p);
   const first = !me;
   me = [p.coords.longitude, p.coords.latitude];
+  meFix = { acc: p.coords.accuracy, t: p.timestamp || Date.now() };
+  if (typeof SOS !== 'undefined') SOS.moved();
   moving = p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 1.5;
   if (moving) meHeading = p.coords.heading;
   const shown = snapMe(me, p.coords.accuracy); // Anzeige: auf die Piste einrasten, wenn ganz nah (GPS streut 5–20 m)
@@ -581,13 +584,14 @@ const CAT_WORDS = [ // [Kategorie, Icon, Titel, Online-Suchwort, Begriffe (norma
   ['ski_school', '🎿', 'Skischule', 'Skischule', 'skischule|skischulen|skilehrer|ski school|ski schools|ski instructor|ski lessons|skischool|skiles|skilessen|escuela de esqui|escuela esqui|clases de esqui|profesor de esqui'],
   ['sports', '🛒', 'Skiverleih', 'Skiverleih', 'skiverleih|verleih|skiservice|skidepot|sportgeschaft|sportshop|sport|sports|ski rental|ski hire|rental|hire|ski shop|skiverhuur|verhuur|alquiler|alquiler de esquis|tienda de esqui'],
   ['hotel', '🏨', 'Hotels', 'Hotel', 'hotel|hotels|unterkunft|unterkunfte|pension|gasthof|ubernachtung|accommodation|hostel|lodging|guesthouse|overnachten|accommodatie|alojamiento|hostal'],
-  ['health', '⚕️', 'Arzt · Apotheke', 'Apotheke', 'arzt|arzte|doktor|doctor|doctors|apotheke|apotheken|pharmacy|chemist|apotheek|huisarts|dokter|farmacia|medico|medicos|zahnarzt|dentist|tandarts|dentista|physio|physiotherapie|krankenhaus|hospital|ziekenhuis|notarzt|unfall|clinic|klinik'],
+  ['health', '⚕️', 'Arzt · Apotheke', 'Apotheke', 'arzt|arzte|doktor|doctor|doctors|apotheke|apotheken|pharmacy|chemist|apotheek|huisarts|dokter|farmacia|medico|medicos|zahnarzt|dentist|tandarts|dentista|physio|physiotherapie|krankenhaus|hospital|ziekenhuis|clinic|klinik'],
   ['shop', '🛍️', 'Geschäfte', 'Geschäft', 'geschaft|geschafte|shop|shops|shopping|einkaufen|supermarkt|supermarket|lebensmittel|spar|billa|adeg|boutique|winkel|winkels|supermarkt|tienda|tiendas|supermercado|souvenir|drogerie|bipa'],
   ['bank', '🏦', 'Banken', 'Bank', 'bank|banken|bankomat|geldautomat|atm|cash|geld|money|pinautomaat|geldautomaat|banco|cajero|cajero automatico'],
   ['church', '⛪', 'Kirchen', 'Kirche', 'kirche|kirchen|kapelle|church|chapel|kerk|kapel|iglesia|capilla|messe'],
   ['parking', '🅿️', 'Parken', 'Parkplatz', 'parkplatz|parkplatze|parken|parkhaus|garage|parking|car park|parkeren|parkeerplaats|aparcamiento'],
   ['bus', '🚌', 'Bus', 'Bushaltestelle', 'bus|busse|haltestelle|bushaltestelle|skibus|ortsbus|bus stop|bus stops|bushalte|halte|parada|parada de bus|autobus'],
   ['skiroute', '⛷️', 'Skirouten', '', 'skiroute|skirouten|ski route|ski routes|skiroutes|freeride|freeriden|freeride routen|routen fahren|skirouten fahren|ich will routen fahren|ich will skirouten fahren|off piste|offpiste|tiefschnee|powder|ruta de esqui|rutas de esqui|fuera pista|freeride routes'],
+  ['sos', '🆘', 'Notruf und Pistenrettung', '', 'sos|notruf|notfall|notarzt|unfall|skiunfall|pistenrettung|bergrettung|rettung|erste hilfe|hilfe|140|144|112|emergency|accident|ski patrol|piste rescue|mountain rescue|rescue|first aid|help|ambulance|noodgeval|ongeval|pistehulp|bergredding|eerste hulp|ambulance|emergencia|accidente|rescate|socorro|primeros auxilios|ambulancia'],
   ['toilets', '🚻', 'WC', '', 'wc|toilette|toiletten|klo|toilet|toilets|restroom|restrooms|bathroom|wcs|aseo|aseos|bano|banos|servicios']
 ];
 const CAT_FILL = /\b(in (der|meiner) nahe|in der umgebung|in de buurt|in der nahe|near (me|here|by)|cerca de (mi|aqui)|mas cercan[oa]s?|nahe|nachste[nrs]?|naheste[nrs]?|umgebung|hier|nearby|nearest|near|close by|closest|around me|dichtbij|dichtstbijzijnde|cerca|aqui|el|la|los|las|die|der|das|den|ein|eine|einen|the|a|an|de|het|een|un|una)\b/g;
@@ -597,6 +601,7 @@ function catFromQuery(v) {
   return n ? CAT_WORDS.find(c => c[4].split('|').some(w => catNorm(w) === n)) || null : null;
 }
 function showCatQuery(c) {
+  if (c[0] === 'sos') { suggestOpen = false; renderSuggest(); q.blur(); SOS.show(); return; }
   const chip = document.querySelector(`#chips .chip[data-cat="${c[0]}"]`);
   if (chip) { chip.classList.remove('on'); showCategory(chip); return; }
   const el = document.createElement('button'); // Kategorie ohne eigenen Chip (Restaurants inkl. Hütten, WC, Café)
@@ -624,7 +629,7 @@ function renderSuggest() {
     shown.push(...loc, ...rem.slice(0, 10));
   }
   const cq = v && state.mode !== 'pick' ? catFromQuery(v) : null;
-  if (cq) html += `<li data-cat="1" class="catq"><span class="ic k-${EMO[cq[1]] || 'pin'}">${ico(cq[1])}</span><span><div class="t"><span>${esc(cq[2])}</span> <span>in der Nähe</span></div><div class="s">Alle auf der Karte zeigen</div></span></li>`;
+  if (cq) html += `<li data-cat="1" class="catq"><span class="ic k-${EMO[cq[1]] || 'pin'}">${ico(cq[1])}</span><span><div class="t"><span>${esc(cq[2])}</span>${cq[0] === 'sos' ? '' : ' <span>in der Nähe</span>'}</div><div class="s">${cq[0] === 'sos' ? 'Nummern und dein Standort' : 'Alle auf der Karte zeigen'}</div></span></li>`;
   shown.forEach((it, i) => {
     html += `<li data-i="${i}"><span class="ic k-${EMO[it.icon] || 'pin'}">${ico(it.icon)}</span><span><div class="t">${esc(it.name)}</div><div class="s">${esc(it.sub || '')}</div></span></li>`;
   });
@@ -712,6 +717,7 @@ function showSettings() {
       <label class="setl">${ico('info')}<span>Anonyme Nutzungszahlen<br><span class="sm muted">Zählt nur, wie oft die App benutzt wird. Ohne Kennung, ohne Standort.</span></span><input type="checkbox" id="setUse" ${USE.off ? '' : 'checked'} class="sw-in"></label>
       <div class="actions"><button class="btn primary" id="recShare">Aufzeichnung teilen</button><button class="btn" id="recClear">Löschen</button></div>
       <button class="btn primary wide" id="setFb">${ico('chat')} Feedback senden</button>
+      <button class="btn wide" id="setSos">${ico('phone')} Notruf und Pistenrettung</button>
       <button class="btn wide" id="setAbout">${ico('info')} Über A2B Ski · Kontakt</button>
       <label class="setl">${ico('speaker')}<span>Ansagen</span><input type="checkbox" id="setOn" ${Nav.muted ? '' : 'checked'} class="sw-in"></label>
       <label class="setl">${ico('speaker')}<span>KI-Stimme (natürlich, braucht Netz)<br><span class="sm muted">${Nav.aiStatus() === false ? 'Noch nicht eingerichtet, es spricht die iPhone-Stimme.' : Nav.aiStatus() ? 'Aktiv. Ohne Netz spricht die iPhone-Stimme.' : 'Wird beim ersten Sprechen geprüft.'}</span></span><input type="checkbox" id="setAi" ${localStorage.getItem('skinavi.ai') === '0' ? '' : 'checked'} class="sw-in"></label>
@@ -736,6 +742,7 @@ function showSettings() {
   $('setUse').onchange = e => USE.set(e.target.checked);
   $('setFb').onclick = () => showFeedback();
   $('setAbout').onclick = () => showAbout();
+  $('setSos').onclick = () => SOS.show();
   $('setForget').onclick = async () => {
     if (!confirm('Alle von diesem Handy gesendeten Fahrten und Feedbacks auf dem Server löschen?')) return;
     try { const r = await REC.forget(); REC.setConsent(false); toast(`Gelöscht: ${r.rides} Fahrt-Teile, ${r.feedback} Feedbacks.`); showSettings(); } catch (e) { toast('Löschen gerade nicht möglich (offline?)'); }
@@ -750,7 +757,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v84';
+window.SKINAVI_VER = 'v85';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {

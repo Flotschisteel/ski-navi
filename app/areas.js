@@ -48,6 +48,17 @@ const AREAS = {
     },
     // Taxi: [Name, Nummer, Ort, Standort] – Quelle: arlberg.com (Anreise je Ort)
     taxis: [['Taxi Harry', '+43 5446 2368', 'St. Anton', [10.2645, 47.1290]], ['Taxi Isepponi', '+43 5446 2275', 'St. Anton', [10.2645, 47.1290]], ['Der Lecher', '+43 5583 2501', 'Lech', [10.1420, 47.2095]], ['Taxi Zürs', '+43 5583 3110', 'Zürs', [10.1640, 47.1705]]],
+    // Pistenrettung je Teilgebiet, at = Punkte zum Finden der nächsten. Quelle: skiarlberg.at/en/services (gleich im Ski Guide 2024/25)
+    rescue: [
+      { n: 'St. Anton · St. Christoph', tel: '+43 5446 2352 223', at: [[10.264, 47.129], [10.234, 47.141], [10.292, 47.150], [10.213, 47.157], [10.262, 47.100], [10.278, 47.098], [10.214, 47.128], [10.195, 47.139]] },
+      { n: 'Stuben', tel: '+43 5582 550', at: [[10.159, 47.138], [10.178, 47.114], [10.170, 47.127]] },
+      { n: 'Lech · Oberlech · Zürs', tel: '+43 5583 2855', at: [[10.142, 47.208], [10.168, 47.170], [10.180, 47.158], [10.150, 47.195], [10.115, 47.217], [10.138, 47.174], [10.164, 47.187], [10.111, 47.200], [10.127, 47.228]] },
+      { n: 'Warth', tel: '+43 5583 3601 32', at: [[10.183, 47.258], [10.161, 47.259], [10.200, 47.262], [10.144, 47.259]] },
+      { n: 'Schröcken', tel: '+43 664 5400028', at: [[10.130, 47.265], [10.109, 47.255], [10.093, 47.258], [10.124, 47.246]] },
+      { n: 'Sonnenkopf', tel: '+43 5582 292', at: [[10.056, 47.129], [10.056, 47.110], [10.076, 47.107], [10.092, 47.131]] }
+    ],
+    rescueNote: 'Der Einsatz der Pistenrettung kostet Geld.',
+    rescueSrc: 'https://www.skiarlberg.at/en/services',
     evTowns: ['St. Anton', 'Lech', 'Zürs', 'Klostertal', 'Warth'],
     evQuery: { 'St. Anton': 'St. Anton am Arlberg', Klostertal: 'Klösterle' },
     skibus: null
@@ -132,6 +143,16 @@ const AREAS = {
       return `https://www.skiamade.com/en/ski-areas/12-peaks-ski-region/${near}`;
     },
     taxis: [['StarTaxi Flachau', '+43 664 99916555', 'Flachau', [13.3923, 47.3439]]], // Quelle: herold.at (24 h)
+    // Snow Space nennt offiziell 144 (Rotes Kreuz funkt die Pistenrettung an). Für die übrigen Teilgebiete keine eigene Nummer gefunden → auch 144
+    rescue: [
+      { n: 'Snow Space: Flachau · Wagrain · Alpendorf', at: [[13.392, 47.344], [13.345, 47.324], [13.303, 47.334], [13.274, 47.310], [13.230, 47.306], [13.195, 47.322], [13.344, 47.356], [13.371, 47.345]] },
+      { n: 'Zauchensee · Flachauwinkl', at: [[13.457, 47.292], [13.433, 47.300], [13.437, 47.273], [13.399, 47.296]] },
+      { n: 'Shuttleberg: Flachauwinkl · Kleinarl', at: [[13.319, 47.280], [13.357, 47.301], [13.385, 47.302], [13.332, 47.287]] },
+      { n: 'Radstadt · Altenmarkt', at: [[13.427, 47.362], [13.445, 47.352], [13.467, 47.372], [13.455, 47.364]] },
+      { n: 'Monte Popolo Eben', at: [[13.400, 47.402], [13.413, 47.401]] }
+    ],
+    rescueNote: 'In Flachau, Wagrain und Alpendorf läuft die Pistenrettung offiziell über 144. Für die anderen Skigebiete hier haben wir keine eigene Nummer gefunden, auch dort hilft 144.',
+    rescueSrc: 'https://www.snow-space.com/de/winter/service/presse/pressetexte/Innovatives-Pistenrettungssystem-erreicht-verunglueckte-Skifahrer-in-drei-Minuten_pt_2058',
     evTowns: ['Flachau', 'Radstadt', 'Eben'],
     evQuery: { Radstadt: 'Radstadt', Eben: 'Eben im Pongau' },
     // Im amtlichen Fahrplan (GTFS Salzburg) fehlen die Skibusse Monte Popolo und Snow Space St. Johann (Linie 1–6) → Link

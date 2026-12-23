@@ -45,7 +45,7 @@ const ICONS = {
 // Emoji (aus Daten/Suche) → Symbol
 const EMO = { '📅': 'calendar', '🛖': 'hut', '🍽️': 'food', '🍔': 'food', '☕': 'cafe', '🍸': 'bar', '🍺': 'beer', '🎿': 'school', '⛷️': 'ski', '🅿️': 'parking', '🚻': 'wc',
   '🚡': 'lift', '🚶': 'walk', '📍': 'pin', '⛰️': 'peak', '🏘️': 'village', '🚌': 'bus', '◎': 'locate', '🛒': 'shop', '🏨': 'bed', '🏠': 'village', 'ℹ️': 'info',
-  '💊': 'med', '⚕️': 'med', '🏦': 'bank', '⛪': 'church', '🛍️': 'shop', '🏫': 'school', '🕑': 'clock', '📞': 'phone', '🌐': 'web', '☀️': 'terrace', '🍴': 'cuisine', '📐': 'slope', '🏔️': 'mountain', '⭐': 'star' };
+  '🆘': 'phone', '💊': 'med', '⚕️': 'med', '🏦': 'bank', '⛪': 'church', '🛍️': 'shop', '🏫': 'school', '🕑': 'clock', '📞': 'phone', '🌐': 'web', '☀️': 'terrace', '🍴': 'cuisine', '📐': 'slope', '🏔️': 'mountain', '⭐': 'star' };
 function ico(name, cls) {
   const d = ICONS[EMO[name] || name] || ICONS.pin;
   return `<svg class="i ${cls || ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;

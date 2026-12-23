@@ -126,7 +126,8 @@ const USE = (() => {
   }
   // App-Fehler (nur die Meldung, gekürzt) – max. 5 pro Sitzung
   let errs = 0;
-  const err = m => { if (++errs <= 5) x('err', m); };
+  // „Script error.“ = Fehler in fremdem Skript (Browser-Erweiterung, Cloudflare-Statistik) ohne Details → nicht behebbar, nicht zählen
+  const err = m => { if (window.A2B_NOGL) return; if (/^Script error\.?\s*(@\s*:?0?)?$/i.test(String(m).trim())) return; if (++errs <= 5) x('err', m); };
   addEventListener('error', e => err((e.message || 'Fehler') + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
   addEventListener('unhandledrejection', e => err('promise: ' + (e.reason && (e.reason.message || e.reason))));
   // Gebiet grob aus einem Punkt (nächster Ort im Umkreis von 6 km), es wird nur der Ortsname gezählt

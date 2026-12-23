@@ -22,12 +22,27 @@ const state = {
 };
 
 // ---------- Karte ----------
-const map = new maplibregl.Map({
-  container: 'map',
-  style: BASEMAP_STYLE,
-  center: AREA.center, zoom: 11.3, pitch: 55, bearing: -15, maxPitch: 80,
-  attributionControl: { compact: true }
-});
+// Ohne WebGL (z. B. Stromsparmodus, Blockierungsmodus, sehr alte Geräte, manche In-App-Browser) kann MapLibre keine Karte zeichnen.
+// Statt einer leeren Seite eine verständliche Erklärung zeigen (Fehler aus der Kontroll-App: „requestedAttributes …“ + „map is not defined“).
+function noWebGl() {
+  window.A2B_NOGL = true; // Folgefehler nicht mehr als App-Fehler zählen
+  USE.x('err', 'Kein WebGL – Karte kann nicht angezeigt werden');
+  const s = document.getElementById('splash'); if (s) s.classList.add('done');
+  document.body.insertAdjacentHTML('beforeend', `<div class="nogl"><h2>Die Karte kann hier nicht angezeigt werden</h2>
+    <p>Dein Browser erlaubt gerade keine 3D-Grafik (WebGL). Das hilft meistens:</p>
+    <ul><li>Link in <b>Safari</b> (iPhone) bzw. <b>Chrome</b> (Android) öffnen, nicht in WhatsApp/Instagram</li><li>Stromsparmodus ausschalten</li><li>Andere Apps schließen und neu laden</li><li>iPhone: Blockierungsmodus für diese Seite ausschalten</li></ul>
+    <button onclick="location.reload()">Neu laden</button></div>`);
+}
+const map = (() => {
+  try {
+    return new maplibregl.Map({
+      container: 'map',
+      style: BASEMAP_STYLE,
+      center: AREA.center, zoom: 11.3, pitch: 55, bearing: -15, maxPitch: 80,
+      attributionControl: { compact: true }
+    });
+  } catch (e) { noWebGl(); throw e; }
+})();
 map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
 map.on('styleimagemissing', e => { if (e.id === 'peak' && !map.hasImage('peak')) addPeakIcon(map); });
 // Marker kleben sonst an alter Geländehöhe, wenn DEM-Kacheln nach der Bewegung nachladen
@@ -170,6 +185,7 @@ onMapReady(async () => {
 
   const bb = new maplibregl.LngLatBounds();
   segs.forEach(s => { if (s.kind === 'lift') s.coords.forEach(c => bb.extend(c)); });
+  if (bb.isEmpty()) bb.extend(AREA.box.slice(0, 2)).extend(AREA.box.slice(2)); // nie leer einpassen (Safari-Fehler „this._sw.lng“)
   // Erst von oben einpassen, dann kippen (gekippt eingepasst wäre zu weit weg)
   map.jumpTo({ pitch: 0, bearing: 0 });
   map.fitBounds(bb, { padding: 20, duration: 0 });
@@ -478,7 +494,8 @@ function showGpsHelp() {
 }
 function onGpsErr(err) {
   gpsErrInfo = 'Fehler ' + err.code + (err.message ? ' ' + String(err.message).slice(0, 60) : '');
-  REC.ev('gpserr', err.code + ' ' + (err.message || '')); USE.x('gpserr', ['', 'GPS verweigert', 'GPS nicht verfügbar', 'GPS Zeitüberschreitung'][err.code] || 'GPS-Fehler');
+  REC.ev('gpserr', err.code + ' ' + (err.message || '')); // Statistik: automatische Abfrage beim Start (iPhone lehnt ohne Tippen oft still ab) getrennt von echten Ablehnungen nach Tippen zählen
+  USE.x('gpserr', (['', 'GPS verweigert', 'GPS nicht verfügbar', 'GPS Zeitüberschreitung'][err.code] || 'GPS-Fehler') + (wantCenter || pendingRoute || pendingSlope || pendingWc || pendingArea ? ' (nach Tippen)' : ' (beim Start)'));
   if (gpsWatch != null) { navigator.geolocation.clearWatch(gpsWatch); gpsWatch = null; }
   if (err.code === 1) $('btnLocate').classList.add('pulse');
   if (pendingArea) { pendingArea = false; wantCenter = false; chooseArea('Ich habe keinen Standort bekommen.'); return; }
@@ -1717,6 +1734,7 @@ function renderRoute(fit) {
   });
   if (fit) {
     const bb = new maplibregl.LngLatBounds(); routeLine(r).forEach(c => bb.extend(c));
+    if (bb.isEmpty()) return; // Route ohne Linie → nicht einpassen (sonst Safari-Fehler „this._sw.lng“)
     const sh = $('sheet').offsetHeight || 300;
     // Kamera wie von oben berechnen (mit Neigung + Gelände rechnet MapLibre falsch), dann leicht gekippt zeigen
     const pad = { top: 140, bottom: Math.min(sh + 20, innerHeight * 0.5), left: 40, right: 60 };

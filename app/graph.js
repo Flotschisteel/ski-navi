@@ -303,7 +303,8 @@
     for (let v = to; v !== -1; v = prev[v]) { path.push(v); if (prevE[v]) es.push(prevE[v]); }
     path.reverse(); es.reverse();
     const time = es.reduce((a, e) => a + e.cost, 0);
-    return { time, path, edges: es, steps: summarize(g, es), start: path[0] };
+    // lead: Startkosten (Fußweg bis zum Einstieg), stecken nicht in time
+    return { time, path, edges: es, steps: summarize(g, es), start: path[0], lead: distA[path[0]] };
   }
 
   // Fahrzeit von den Startknoten zu allen Knoten (für „nächstes WC“ u. ä.)
@@ -374,6 +375,84 @@
     }
     return out.filter(st => !(st.kind === 'walk' && st.len < 25));
   }
+
+  // ---------- Lifterkennung ----------
+  // Sitzt man gerade in einem Lift? tr = letzte GPS-Punkte [{c, t (ms), acc, hd, sp}], neuester zuletzt.
+  // Beweis ist die Bewegung: mehrere Punkte nahe am Seil, die mit Liftgeschwindigkeit bergauf wandern (Pisten gehen nie bergauf).
+  // Fehlt die Spur noch, zählt der GPS-Kurs. Ohne beides (erster Punkt, Lift steht) kommt sure:false zurück = „vielleicht“.
+  // Kabinenbahnen auch talwärts, aber nur mit langer Spur dicht am Seil (sonst fährt man bloß die Piste darunter).
+  const RIDE_MIN = 1.3, RIDE_MAX = 14, TRACK_MS = 120000;
+  function projectLift(l, p) {
+    const M = 111320, kx = Math.cos(p[1] * Math.PI / 180) * M, cs = l.cs;
+    let best = null;
+    for (let i = 1; i < cs.length; i++) {
+      const ax = (cs[i - 1][0] - p[0]) * kx, ay = (cs[i - 1][1] - p[1]) * M, dx = (cs[i][0] - p[0]) * kx - ax, dy = (cs[i][1] - p[1]) * M - ay;
+      const L2 = dx * dx + dy * dy || 1e-9, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L2)), off = Math.hypot(ax + t * dx, ay + t * dy);
+      if (!best || off < best.off) best = { off, i, t, at: l.cum[i - 1] + t * (l.cum[i] - l.cum[i - 1]), brg: (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360 };
+    }
+    return best;
+  }
+  function liftList(g) {
+    if (g._lifts) return g._lifts;
+    const out = [];
+    g.edges.forEach(es => es.forEach(e => {
+      if (e.kind !== 'lift' || e.seg == null) return;
+      const cs = e.down ? g.segs[e.seg].coords.slice().reverse() : g.segs[e.seg].coords, cum = [0];
+      for (let i = 1; i < cs.length; i++) cum.push(cum[i - 1] + dist(cs[i - 1], cs[i]));
+      const xs = cs.map(c => c[0]), ys = cs.map(c => c[1]);
+      out.push({ e, cs, cum, total: cum[cum.length - 1], box: [Math.min(...xs) - 0.001, Math.min(...ys) - 0.0007, Math.max(...xs) + 0.001, Math.max(...ys) + 0.0007] });
+    }));
+    return (g._lifts = out);
+  }
+  function liftAt(g, tr) {
+    const now = tr[tr.length - 1]; if (!now) return null;
+    const tolOf = f => Math.min(60, Math.max(30, f.acc || 30)), p = now.c;
+    // Spur bis zum letzten Aussetzer (GPS-Sprung oder lange Pause)
+    let from = tr.length - 1;
+    while (from > 0) { const a = tr[from - 1], b = tr[from], d = dist(a.c, b.c); if (now.t - a.t > TRACK_MS || (d > 60 && d / Math.max(0.3, (b.t - a.t) / 1000) > 20)) break; from--; }
+    const run0 = tr.slice(from);
+    let best = null;
+    for (const l of liftList(g)) {
+      const b = l.box; if (p[0] < b[0] || p[1] < b[1] || p[0] > b[2] || p[1] > b[3]) continue;
+      const q = projectLift(l, p), down = !!l.e.down;
+      if (q.off > tolOf(now) || q.at < 40 || l.total - q.at < 60) continue; // an Tal-/Bergstation: normale Logik
+      // zusammenhängendes Stück der Spur, das am Seil entlang vorwärts geht (12 m GPS-Zittern erlaubt)
+      let i = run0.length - 1, prev = q, sum = q.off, n = 1, against = false;
+      for (; i > 0; i--) {
+        const f = run0[i - 1], x = projectLift(l, f.c);
+        if (x.off > tolOf(f) || x.at > prev.at + 12) break;
+        sum += x.off; n++; prev = x;
+      }
+      // davor in den letzten 30 s woanders gewesen = man bewegt sich, aber nicht mit dem Lift
+      for (let j = i - 1; j >= 0 && now.t - run0[j].t < 30000; j--) if (dist(run0[j].c, p) > 30) { against = true; break; }
+      const dt = (now.t - run0[i].t) / 1000, prog = q.at - prev.at, v = prog / Math.max(1, dt), mean = sum / n;
+      let sure = false, trk = false;
+      if (down) trk = sure = prog >= 120 && dt >= 40 && n >= 3 && mean < 15 && v >= 2 && v <= 1.3 * LIFT_SPEED[g.segs[l.e.seg].liftType];
+      else {
+        trk = sure = prog >= 35 && v >= RIDE_MIN && v <= RIDE_MAX;
+        const hd = now.hd != null && !isNaN(now.hd) && now.sp > 1.5 && now.sp < RIDE_MAX ? Math.abs(((now.hd - q.brg + 540) % 360) - 180) : null;
+        if (!sure && !against && hd != null) { if (hd > 45) continue; sure = dt < 8; }
+      }
+      if (!sure && (down || against || q.off > 20)) continue;
+      const cand = { e: l.e, key: l.e.seg + (down ? 'd' : ''), sure, track: trk, off: q.off, mean, at: q.at, rem: l.total - q.at, total: l.total };
+      if (best && (best.track - cand.track || best.sure - cand.sure || cand.mean - best.mean) >= 0) continue;
+      const a = l.cs[q.i - 1], c = l.cs[q.i];
+      cand.coords = [[a[0] + (c[0] - a[0]) * q.t, a[1] + (c[1] - a[1]) * q.t]].concat(l.cs.slice(q.i));
+      best = cand;
+    }
+    return best;
+  }
+  // Restfahrt im Lift vorne an eine Route hängen, die an dessen Ausstieg beginnt
+  function prependRide(g, r, L) {
+    const s = g.segs[L.e.seg], cost = rideSec(L);
+    r.edges.unshift({ kind: 'lift', seg: L.e.seg, coords: L.coords, len: L.rem, cost, down: !!L.e.down, from: -1, to: L.e.to, riding: true, at0: L.at });
+    r.time += cost;
+    r.steps.forEach(st => { st.e0 += 1; });
+    const label = (LIFT_NAMES[s.liftType] || 'Lift') + (s.name ? ' ' + s.name : '') + (L.e.down ? ' (Talfahrt)' : '');
+    r.steps.unshift({ key: 'lift:' + (s.name || s.id) + (L.e.down ? ':down' : ''), kind: 'lift', label, name: s.name || '', liftType: s.liftType, down: !!L.e.down, riding: true, len: L.rem, time: cost, segId: s.id, e0: 0 });
+    return r;
+  }
+  function rideSec(L) { return Math.max(20, (L.e.cost - LIFT_WAIT - (L.e.down ? 60 : 0)) * L.rem / Math.max(1, L.total)); } // Fahrt ohne Anstehen
 
   // Schwach zusammenhängende Komponenten, damit Klicks nicht auf isolierten Pistenschnipseln landen
   function components(g) {
@@ -453,6 +532,7 @@
   ];
   // aopts.freeride: „Ich will Skirouten fahren“ → zusätzliche Variante, die Skirouten bevorzugt (Kosten ×0,4) und immer angezeigt wird
   function alternatives(g, from, to, aopts) {
+    const full = x => x.route.time + (x.route.lead || 0); // samt Fußweg zum Einstieg, sonst gewinnt eine weit entfernte Piste
     const out = [], fr = aopts && aopts.freeride;
     const meta = (r, o, id, label) => ({ id, key: r.path.join(','), labels: [label], maxDiff: o.maxDiff, hardest: Math.max(-1, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff)), lifts: r.steps.filter(s => s.kind === 'lift').length, route: r });
     for (const o of OPTIONS) {
@@ -474,7 +554,7 @@
         const L = segLen(r), tot = [...L.values()].reduce((a, b) => a + b, 0) || 1;
         let shared = 0; for (const [sg, l] of L) if (segLen(base.route).has(sg)) shared += l;
         const key = r.path.join(',');
-        if (shared / tot < 0.7 && r.time <= base.route.time * 1.5 + 300 && !out.some(x => x.key === key)) out.push(meta(r, base, 'other' + k, 'Andere Strecke'));
+        if (shared / tot < 0.7 && r.time + r.lead <= full(base) * 1.5 + 300 && !out.some(x => x.key === key)) out.push(meta(r, base, 'other' + k, 'Andere Strecke'));
         L.forEach((_, sg) => pen.add(sg));
       }
     }
@@ -484,8 +564,8 @@
     for (const x of out) { const k = liftKey(x); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
     const res = [];
     for (const gr of groups.values()) {
-      const tmin = Math.min(...gr.map(x => x.route.time));
-      const pick = gr.filter(x => x.route.time <= tmin * 1.1 + 60).sort((a, b) => a.hardest - b.hardest || a.route.time - b.route.time)[0];
+      const tmin = Math.min(...gr.map(full));
+      const pick = gr.filter(x => full(x) <= tmin * 1.1 + 60).sort((a, b) => a.hardest - b.hardest || full(a) - full(b))[0];
       const DL = ['Leicht', 'Nur blau', 'Bis rot', 'Mit schwarz', 'Mit Skirouten'];
       if (gr.some(x => x.freeride)) pick.freeride = true;
       pick.labels = [pick.freeride ? 'Skirouten · nur für Könner' : DL[Math.max(0, pick.hardest)] || 'Zu Fuß'].concat(gr.some(x => /^other/.test(x.id)) && gr.every(x => /^other/.test(x.id)) ? ['Andere Strecke'] : []);
@@ -493,15 +573,15 @@
       res.push(pick);
     }
     // Skirouten-Variante nur, wenn sie spürbar schneller ist
-    const nosk = res.filter(x => x.hardest < 4), bestNo = nosk.length ? Math.min(...nosk.map(x => x.route.time)) : Infinity;
-    const fin = res.filter(x => x.hardest < 4 || x.freeride || x.route.time < bestNo * 0.9 - 60);
+    const nosk = res.filter(x => x.hardest < 4), bestNo = nosk.length ? Math.min(...nosk.map(full)) : Infinity;
+    const fin = res.filter(x => x.hardest < 4 || x.freeride || full(x) < bestNo * 0.9 - 60);
     // Schnellste (ohne Skirouten) markieren
-    let fast = null; fin.forEach(x => { if (x.hardest < 4 && (!fast || x.route.time < fast.route.time)) fast = x; }); if (fast) fast.fastest = true;
-    fin.sort((a, b) => a.route.time - b.route.time);
+    let fast = null; fin.forEach(x => { if (x.hardest < 4 && (!fast || full(x) < full(fast))) fast = x; }); if (fast) fast.fastest = true;
+    fin.sort((a, b) => full(a) - full(b));
     if (fr) { const k = fin.findIndex(x => x.freeride); if (k > 4) fin.splice(4, 0, fin.splice(k, 1)[0]); } // Skirouten-Variante nie abschneiden
     return fin.slice(0, 5); // bis zu 5 Vorschläge, schnellste zuerst
   }
 
-  const api = { costsFrom, costsTo, pisteTitle, pisteSub, extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };
+  const api = { liftAt, prependRide, rideSec, costsFrom, costsTo, pisteTitle, pisteSub, extractSegments, buildGraph, route, alternatives, nearestNode, entrySeeds, farSeeds, nearestAny, dist, DIFF, LIFT_NAMES };
   if (typeof module !== 'undefined') module.exports = api; else root.SkiGraph = api;
 })(this);

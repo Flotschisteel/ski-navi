@@ -429,7 +429,7 @@ const GPS_ERR = {
 // Pisten-Raster für snapMe: Zelle ≈ 150 m → Liste [Segment, Punkt-Index]
 const FREERIDE = () => localStorage.getItem('skinavi.freeride') === '1'; // „Ich will Skirouten fahren“
 let snapGrid = null;
-function snapMe(c, acc) {
+function snapMe(c, acc, noRoutes) { // noRoutes: Skirouten nicht mitzählen
   if (!G || !G.segs || (acc && acc > 35)) return c;
   const CX = 0.002, CY = 0.0013, key = (x, y) => Math.floor(x / CX) + ':' + Math.floor(y / CY);
   if (!snapGrid) {
@@ -439,12 +439,69 @@ function snapMe(c, acc) {
   const R = 20, kx = Math.cos(c[1] * Math.PI / 180) * 111320, ky = 110540, gx = Math.floor(c[0] / CX), gy = Math.floor(c[1] / CY);
   let best = null, bd = R;
   for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (const v of snapGrid.get((gx + dx) + ':' + (gy + dy)) || []) {
-    const sg = G.segs[Math.floor(v / 1e5)], i = v % 1e5, a = sg.coords[i - 1], b = sg.coords[i];
+    const sg = G.segs[Math.floor(v / 1e5)]; if (noRoutes && sg.diff === 4) continue;
+    const i = v % 1e5, a = sg.coords[i - 1], b = sg.coords[i];
     const ax = (a[0] - c[0]) * kx, ay = (a[1] - c[1]) * ky, bx = (b[0] - c[0]) * kx, by = (b[1] - c[1]) * ky, vx = bx - ax, vy = by - ay, L = vx * vx + vy * vy || 1;
     const t = Math.max(0, Math.min(1, -(ax * vx + ay * vy) / L)), px = ax + t * vx, py = ay + t * vy, d = Math.hypot(px, py);
     if (d < bd) { bd = d; best = [c[0] + px / kx, c[1] + py / ky]; }
   }
   return best || c;
+}
+// ---------- Im Lift? ----------
+// Letzte GPS-Punkte merken; daraus erkennt SkiGraph.liftAt, ob man gerade in einem Lift sitzt.
+const TRACK = [];
+let liftSeen = null, liftSay = null; // zuletzt sicher erkannter Lift / Antwort des Nutzers („Ja“/„Nein“)
+function trackAdd(c, fx, ts) {
+  const last = TRACK[TRACK.length - 1], now = Date.now(), t = ts && Math.abs(ts - now) < 600000 ? ts : now;
+  if (last && ((last.c[0] === c[0] && last.c[1] === c[1] && Math.abs(t - last.t) < 1500) || t < last.t)) return;
+  if (fx && fx.acc > 120) return;
+  TRACK.push({ c, t, acc: fx && fx.acc, hd: fx && fx.heading, sp: fx && fx.speed });
+  while (TRACK.length > 90 || t - TRACK[0].t > 180000) TRACK.shift();
+}
+// ride:true = damit rechnen; ride:false = nur nachfragen (man könnte auch auf der Piste unter dem Seil stehen)
+function myLift(pos = me) {
+  if (!G || !TRACK.length) return null;
+  const p = TRACK[TRACK.length - 1].c; if (!pos || SkiGraph.dist(p, pos) > 50) return null; // Spur gehört nicht zu diesem Standort
+  const L = SkiGraph.liftAt(G, TRACK); if (!L) return null;
+  const now = Date.now(), fresh = x => x && x.key === L.key && now - x.t < 600000;
+  if (fresh(liftSay) && !(L.track && !liftSay.yes && now - liftSay.t > 60000)) { L.ride = liftSay.yes; if (!L.ride) L.denied = true; }
+  else if (L.sure || (fresh(liftSeen) && L.at > liftSeen.at - 25)) L.ride = true; // Lift steht kurz: bleibt erkannt
+  else { // nur ein Punkt genau unter dem Seil: am Berg ohne Piste darunter sitzt man wohl drin, im Ort oder auf der Piste lieber fragen
+    const town = L.at < 250 || (BUS.ready() && BUS.nearStops(p, 500).length > 0) || SkiPOI.all().some(o => Math.abs(o.c[1] - p[1]) < 0.0008 && Math.abs(o.c[0] - p[0]) < 0.0012);
+    L.guess = L.ride = !town && snapMe(p, 0, true) === p;
+  }
+  if (L.sure || fresh(liftSeen)) liftSeen = { key: L.key, t: now, at: L.at };
+  return L;
+}
+// Route offen, Start = Standort: sobald sich „im Lift“ ändert, automatisch neu rechnen
+let liftFlip = 0, liftCalc = 0;
+function recheckLift() {
+  if (state.mode !== 'dir' || state.from || !state.to || !state.alts.length || (state.to && state.to.station)) return;
+  const L = myLift(), k = L && L.ride ? L.key : null;
+  if (k === (state.lift ? state.lift.key : null)) { liftFlip = 0; return; }
+  if (++liftFlip < 2 && !(L && L.track)) return;
+  if (performance.now() - liftCalc < 8000) return;
+  computeRoute();
+}
+const liftName = L => { const s = G.segs[L.e.seg]; return s.name || SkiGraph.LIFT_NAMES[s.liftType] || 'Lift'; };
+function rideHtml() {
+  const L = state.lift || state.liftAsk; if (!L || state.from) return '';
+  const nm = `<b class="notranslate">${esc(liftName(L))}</b>`;
+  return state.lift ? `<div class="lifthint ride">${ico('lift')}<span><span>Du sitzt im Lift:</span> ${nm}. <span>Die Route beginnt beim Ausstieg.</span></span><button id="rideNo">Stimmt nicht</button></div>`
+    : `<div class="lifthint ride">${ico('lift')}<span><span>Sitzt du gerade im Lift?</span> ${nm}</span><button id="rideYes">Ja</button></div>`;
+}
+function rideBind() {
+  const say = yes => () => { const L = state.lift || state.liftAsk; liftSay = { key: L.key, yes, t: Date.now() }; computeRoute(); };
+  if ($('rideNo')) $('rideNo').onclick = say(false);
+  if ($('rideYes')) $('rideYes').onclick = say(true);
+}
+// Einstiege rund um einen Standort. Höhe zählt mit: bergauf stapfen und quer durchs Gelände zu einer tief
+// gelegenen Talstation absteigen dauert viel länger als die Luftlinie sagt
+function startSeeds(c, radii) {
+  let s = [];
+  for (const r of radii) { s = SkiGraph.entrySeeds(G, c, r); if (s.length) break; }
+  const e0 = typeof SkiTerrain !== 'undefined' && SkiTerrain.at(c); if (!e0) return s;
+  return s.map(([j, t, d]) => { const e = SkiTerrain.at(G.nodes[j]); if (!e || d < 60) return [j, t, d]; const h = e.ele - e0.ele; return [j, t + Math.max(0, h) * 6 + Math.max(0, -h - 80) * 4, d]; });
 }
 function onGps(p) {
   REC.gps(p);
@@ -454,7 +511,8 @@ function onGps(p) {
   if (typeof SOS !== 'undefined') SOS.moved();
   moving = p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 1.5;
   if (moving) meHeading = p.coords.heading;
-  const shown = snapMe(me, p.coords.accuracy); // Anzeige: auf die Piste einrasten, wenn ganz nah (GPS streut 5–20 m)
+  trackAdd(me, { acc: p.coords.accuracy, heading: p.coords.heading, speed: p.coords.speed }, p.timestamp);
+  const onLift = myLift(), shown = onLift && onLift.ride ? onLift.coords[0] : snapMe(me, p.coords.accuracy); // Anzeige: auf die Piste einrasten, wenn ganz nah (GPS streut 5–20 m)
   if (!meMarker) { meMarker = new maplibregl.Marker({ element: skierEl('me-skier'), rotationAlignment: 'viewport' }).setLngLat(shown).addTo(map); }
   else meMarker.setLngLat(shown);
   updateMeHeading();
@@ -462,6 +520,7 @@ function onGps(p) {
   if (pendingSlope) { pendingSlope = false; pendingRoute = false; goToSlope(); return; }
   if (pendingWc) { pendingWc = false; pendingRoute = false; goToWc(); return; }
   if (pendingRoute) { pendingRoute = false; if (state.mode === 'dir' || state.mode === 'pick') { state.mode = 'dir'; computeRoute(); } return; }
+  recheckLift();
   if (typeof SOS !== 'undefined' && SOS.open) { areaLater = areaLater || first; return; } // Notruf offen: nie das Gebiet wechseln (Seite lädt neu), erst danach
   if (pendingArea) { // erster Start: Standort bestimmt das Gebiet, sonst selbst wählen
     pendingArea = false; if (!areaAt(me)) { wantCenter = false; chooseArea('Du bist gerade in keinem der Skigebiete.'); return; }
@@ -725,12 +784,12 @@ function goToWc(tries = 0) {
   const cand = all.map((o, i) => ({ o, i })).filter(x => x.o.cat === 'toilets' || ((x.o.cat === 'hut' || x.o.cat === 'restaurant' || x.o.cat === 'cafe' || x.o.cat === 'bar') && x.o.n));
   if (!cand.length) { toast('Kein WC in den Kartendaten'); return; }
   const opt = state.alts[state.sel] || null, maxDiff = opt ? opt.maxDiff : 2;
-  let seeds = SkiGraph.entrySeeds(G, me, 1500); if (!seeds.length) seeds = SkiGraph.entrySeeds(G, me, 4000);
+  const L = myLift(), seeds = L && L.ride ? [[L.e.to, SkiGraph.rideSec(L)]] : startSeeds(me, [1500, 4000]);
   const dist = seeds.length ? SkiGraph.costsFrom(G, seeds.map(x => [x[0], x[1]]), Math.max(2, maxDiff)) : null;
   let best = null;
   for (const x of cand) {
     const air = SkiGraph.dist(me, x.o.c);
-    let t = air < 900 ? air * 1.3 / WALK_MS : Infinity; // nah: einfach hingehen
+    let t = air < 900 && !(L && L.ride) ? air * 1.3 / WALK_MS : Infinity; // nah: einfach hingehen
     if (dist) { const nb = SkiGraph.nearestNode(G, x.o.c, 250); if (nb && isFinite(dist[nb[0]])) t = Math.min(t, dist[nb[0]] + nb[1] * 1.3 / WALK_MS); }
     if (x.o.cat !== 'toilets') t += 240; // Gasthaus-WC nur, wenn deutlich näher
     if (!best || t < best.t) best = { ...x, t };
@@ -799,7 +858,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v87';
+window.SKINAVI_VER = 'v88';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1440,20 +1499,22 @@ function computeRoute() {
   state.mode = 'dir';
   Apres.takeHome();
   showDirUi();
-  const a = endpoint(state.from), b = state.to && state.to.coord;
+  let a = endpoint(state.from); const b = state.to && state.to.coord;
   if (!a) { if (!state.from) { needGps(); return; } openPick('from', 'Start wählen'); return; }
   if (!b) { openPick('to'); return; }
   setMarker('start', a); setMarker('goal', b);
   // Start: alle zu Fuß erreichbaren Einstiege (Talstationen, nahe Pisten) – Dijkstra wählt den schnellsten
   // Es gibt immer eine Route: notfalls die nächsten Talstationen ohne Umkreis-Grenze, sonst reiner Fußweg
-  let seeds = SkiGraph.entrySeeds(G, a, 1500);
-  if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, 4000);
-  if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, WALK_MAX_M);
+  // Sitzt man im Lift, beginnt die Route beim Ausstieg (die Restfahrt wird unten vorne angehängt)
+  const L = state.from || state.to.station ? null : myLift(), ride = L && L.ride ? L : null;
+  state.lift = ride; state.liftAsk = L && !ride && !L.denied ? L : null; liftFlip = 0; liftCalc = performance.now();
+  if (ride) a = G.nodes[ride.e.to];
+  let seeds = ride ? [[ride.e.to, 0, 0]] : startSeeds(a, [1500, 4000, WALK_MAX_M]);
   if (!seeds.length) seeds = SkiGraph.farSeeds(G, a, 6);
   const toSeeds = s => s.map(x => [x[0], x[1]]), nb = goalNode(b, toSeeds(seeds));
   state.alts = nb && seeds.length ? SkiGraph.alternatives(G, toSeeds(seeds), nb[0], { freeride: FREERIDE() }) : [];
-  if (!state.alts.length && nb) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0], { freeride: FREERIDE() }); }
-  state.alts.forEach(x => addWalkLegs(x.route, a, b, x.route.start, nb[0]));
+  if (!state.alts.length && nb && !ride) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0], { freeride: FREERIDE() }); }
+  state.alts.forEach(x => { addWalkLegs(x.route, a, b, x.route.start, nb[0], !!ride); if (ride) { SkiGraph.prependRide(G, x.route, ride); x.lifts += 1; } });
   // Erst jetzt steckt der Fußweg zum Einstieg in der Zeit → neu sortieren und die Schnellste (ohne Skirouten) neu bestimmen
   state.alts.sort((p, q) => p.route.time - q.route.time);
   const quick = state.alts.find(x => x.hardest < 4);
@@ -1463,8 +1524,9 @@ function computeRoute() {
   const direct = SkiGraph.dist(a, b), walkT = direct * 1.3 / WALK_MS + climbSec(a, b);
   const noGraph = !state.alts.length && !state.to.station; // Pisten/Lifte fanden keinen Weg → nur Fußweg möglich
   if (state.to.station) state.alts = [];  // „Zur Piste“: nur der Fußweg zur Talstation
-  if (!state.alts.length || (direct < 2500 && walkT < Math.min(...state.alts.map(x => x.route.time))) || (state.to.home && direct < 3500)) {
-    state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: 0, route: walkRoute(a, b), direct: b });
+  if (!state.alts.length || (direct < 2500 && walkT + (ride ? SkiGraph.rideSec(ride) : 0) < Math.min(...state.alts.map(x => x.route.time))) || (state.to.home && direct < 3500)) {
+    const w = walkRoute(a, b); if (ride) SkiGraph.prependRide(G, w, ride);
+    state.alts.unshift({ id: 'walk', key: 'walk', labels: ['Zu Fuß'], maxDiff: 0, hardest: -1, lifts: ride ? 1 : 0, route: w, direct: b });
     state.alts.sort((p, q) => p.route.time - q.route.time);
     if (state.alts.length > 5) state.alts.length = 5;
   }
@@ -1514,7 +1576,7 @@ function computeRoute() {
 }
 // Fußweg vom Standort zum Pistennetz (z. B. zur Talstation) und vom Netz zum Ziel, wie Google: gepunktet
 const WALK_MS = 1.1;
-function addWalkLegs(r, a, b, na, nb) {
+function addWalkLegs(r, a, b, na, nb, onSki) { // onSki: Start ist ein Liftausstieg, nicht zu Fuß zum nächsten Lift umleiten
   const lead = SkiGraph.dist(a, G.nodes[na]), tail = SkiGraph.dist(G.nodes[nb], b);
   if (tail > 15) {
     const e = { kind: 'walk', approach: true, len: tail, cost: tail / WALK_MS, coords: [G.nodes[nb], b], from: nb, to: -1 };
@@ -1522,7 +1584,7 @@ function addWalkLegs(r, a, b, na, nb) {
     r.steps.push({ key: 'walk:goal', kind: 'walk', approach: true, label: 'Zu Fuß zum Ziel', name: '', len: tail, time: e.cost, e0: r.edges.length - 1 });
   }
   if (lead > 15) {
-    const e = { kind: 'walk', approach: true, len: lead, cost: lead / WALK_MS, coords: [a, G.nodes[na]], from: -1, to: na };
+    const e = { kind: 'walk', approach: true, len: lead, cost: lead / WALK_MS + climbSec(a, G.nodes[na]), coords: [a, G.nodes[na]], from: -1, to: na };
     r.edges.unshift(e); r.time += e.cost;
     r.steps.forEach(st => { st.e0 += 1; });
     const nx = r.steps.find(st => st.kind !== 'walk');
@@ -1531,7 +1593,7 @@ function addWalkLegs(r, a, b, na, nb) {
     if (r.steps[0] && r.steps[0].kind === 'walk') { const f = r.steps[0]; f.len += lead; f.time += e.cost; f.e0 = 0; f.label = label; f.approach = true; }
     else r.steps.unshift({ key: 'walk:start', kind: 'walk', approach: true, label, name: '', len: lead, time: e.cost, e0: 0 });
   }
-  walkToFirstLift(r, a);
+  if (!onSki) walkToFirstLift(r, a);
 }
 // Liegen vor dem ersten Lift nur kurze Pisten-/Wegstücke (z. B. im Ort), geht man direkt zur Talstation –
 // auf echten Gehwegen statt über die Pistenlinie (die führt im Ort oft durch Häuser)
@@ -1593,9 +1655,9 @@ async function footPaths(alts, a) {
   const ps = jobs.map(async j => {
     const f = await footRoute(j.p, j.q);
     if (!f || f.len > j.e.len * 4 + 300) return; // unplausibel (Router findet nur Umweg) → Luftlinie lassen
-    const dLen = f.len - j.e.len, dT = f.time - j.e.cost;
+    const dLen = f.len - j.e.len, time = f.time + climbSec(j.p, j.q), dT = time - j.e.cost;
     // Kopie statt Graph-Kante verändern
-    const ne = Object.assign({}, j.e, { coords: [j.p].concat(f.coords, [j.q]), turns: f.turns, len: f.len, cost: f.time, real: true });
+    const ne = Object.assign({}, j.e, { coords: [j.p].concat(f.coords, [j.q]), turns: f.turns, len: f.len, cost: time, real: true });
     j.r.edges[j.i] = ne; j.r.time += dT;
     let st = null; for (const s of j.r.steps) if (s.e0 <= j.i) st = s;
     if (st) { st.len += dLen; st.time += dT; }
@@ -1621,7 +1683,7 @@ function setRouteStops(edges) {
   (edges || []).forEach(e => {
     if (e.kind !== 'lift') return;
     const c = edgeCoords(e); if (!c || c.length < 2) return;
-    [[c[0], false], [c[c.length - 1], true]].forEach(([p, out]) => {
+    (e.riding ? [[c[c.length - 1], true]] : [[c[0], false], [c[c.length - 1], true]]).forEach(([p, out]) => {
       const el = document.createElement('div'); el.className = 'rstop' + (out ? ' out' : '');
       const t = document.createElement('span'); t.textContent = I18N.tr(out ? 'Ausstieg' : 'Einstieg'); el.appendChild(t);
       routeStops.push(new maplibregl.Marker({ element: el }).setLngLat(p).addTo(map));
@@ -1648,11 +1710,11 @@ const liftStatusUrl = c => AREA.liftStatus(c);
 const liftEnd = d => AREA.liftEnd ? AREA.liftEnd(d) : 16.25;
 function liftsOpenAt(ms, sec) { const d = new Date(ms), h = d.getHours() + d.getMinutes() / 60; return isFinite(sec) && h >= 8.5 && h + sec / 3600 <= liftEnd(d); }
 function liftsClosed(sec) { const n = new Date(), h = n.getHours() + n.getMinutes() / 60; return h < 8.5 || h + (sec || 0) / 3600 > liftEnd(n); }
-function markClosed(alts) { alts.forEach(a => { a.closed = a.lifts > 0 && liftsClosed(liftSecBefore(a.route)); }); }
+function markClosed(alts) { alts.forEach(a => { a.closed = a.route.edges.some(e => e.kind === 'lift' && !e.riding) && liftsClosed(liftSecBefore(a.route)); }); }
 // Zeit bis zum letzten Lift der Route (danach nur noch Abfahrt/Fußweg/Bus)
-function liftSecBefore(r) { let t = 0, last = 0; r.edges.forEach(e => { t += e.cost; if (e.kind === 'lift') last = t; }); return last; }
+function liftSecBefore(r) { let t = 0, last = 0; r.edges.forEach(e => { t += e.cost; if (e.kind === 'lift' && !e.riding) last = t; }); return last; }
 function liftHint(r) {
-  const lift = r.edges.find(e => e.kind === 'lift'); if (!lift) return '';
+  const lift = r.edges.find(e => e.kind === 'lift' && !e.riding); if (!lift) return '';
   const h = new Date().getHours() + new Date().getMinutes() / 60, end = h + r.time / 3600;
   const off = h < 8.5 || end > liftEnd(new Date());
   return `<div class="lifthint ${off ? 'warn' : ''}">${ico('lift')}<span>${off ? 'Lifte fahren meist nur ca. 8:30 bis 16:00. Jetzt wohl geschlossen.' : 'Sind alle Lifte offen?'} <a href="${liftStatusUrl(G.nodes[lift.a] || G.nodes[lift.from] || AREA.center)}" target="_blank" rel="noopener">Live-Status ansehen</a></span></div>`;
@@ -1728,7 +1790,7 @@ function renderRoute(fit) {
   sheet(`<div class="summary"><span class="big">${late ? 'an ' + arrival(r.time) : fmtMin(r.time)}</span><span class="small">${lenTxt}${cur.lifts ? ' · ' + liftTxt(cur.lifts) : ''}</span></div>
     <div class="subsum">${hard}${hard ? ' · ' : ''}${late ? `Abfahrt ${new Date(cur.bus.dep).toDateString() !== new Date().toDateString() ? 'morgen ' : ''}${hhmm(cur.bus.dep)}` : `Ankunft ca. ${arrival(r.time)}`}</div>
     <div class="actions" style="margin:10px 0 10px"><button class="btn primary" id="aGo">${ico('route')} Starten</button><button class="btn" id="aSim">Vorschau</button></div>
-    ${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
+    ${rideHtml()}${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
     ${cur.bus || cur.id === 'walk' ? '' : `<button class="frtog ${FREERIDE() ? 'on' : ''}" id="frTog"><span class="sw d4"></span><span>Ich will Skirouten fahren<br><small>Nur für Könner</small></span> <b>${FREERIDE() ? 'An' : 'Aus'}</b></button>`}
     ${cur.bus ? busHint(cur) + busTicket(cur) + busTimes(cur) : liftHint(r) + skibusHint(walkLen)}${Apres.routeHtml()}
     <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`, !fit);
@@ -1737,6 +1799,7 @@ function renderRoute(fit) {
   const ready = ms => { const fp = alts[state.sel] && alts[state.sel].route._fp; return fp ? Promise.race([fp, new Promise(r => setTimeout(r, ms))]) : Promise.resolve(); };
   const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); USE.hit(sim ? 'sim' : 'nav'); if (!sim) USE.x('opt', alts[state.sel].bus ? 'bus' : alts[state.sel].id); Nav.start(alts[state.sel].route, sim); };
   if ($('frTog')) $('frTog').onclick = () => { const on = !FREERIDE(); localStorage.setItem('skinavi.freeride', on ? '1' : '0'); USE.x && USE.x('fn', on ? 'freeride an' : 'freeride aus'); computeRoute(); if (on) toast('Skirouten: markiert und gesichert, aber nicht präpariert. Nur bei guter Sicht und mit Können.'); };
+  rideBind();
   $('aGo').onclick = go(false);
   $('aSim').onclick = go(true);
   document.querySelectorAll('.btrow').forEach(b => b.onclick = () => {
@@ -1875,6 +1938,9 @@ function busHint(alt) {
 // ski=false: nur Bus + Fußweg (Pisten/Lifte nur, wenn Start am Berg liegt).
 // ski=true: letzter Abschnitt darf mit Lift + Abfahrt gehen, aber nur, wenn die Lifte bei Ankunft am Bus noch fahren.
 function busAlt(a, b, nb, ski, when) {
+  // im Lift: ab dem Ausstieg rechnen, so spät wie man dort ankommt
+  const inLift = state.lift, rideT = inLift ? SkiGraph.rideSec(inLift) : 0;
+  if (inLift) { a = G.nodes[inLift.e.to]; when = new Date(+(when || Date.now()) + rideT * 1000); }
   if (SkiGraph.dist(a, b) < 1200) return null;
   const tailNb = nb ? SkiGraph.dist(G.nodes[nb[0]], b) / WALK_MS : 0;
   let toC = null;
@@ -1905,7 +1971,7 @@ function busAlt(a, b, nb, ski, when) {
   // Zubringer: erst mit Lift/Piste ins Tal, dann zu Fuß zur Haltestelle (nur vom Berg aus)
   // (abends/früh, Lifte zu: kein Zubringer über Lift/Piste)
   const noPre = valleyFrom || liftsClosed();
-  let seeds = noPre ? [] : SkiGraph.entrySeeds(G, a, 1500); if (!seeds.length && !noPre) seeds = SkiGraph.entrySeeds(G, a, 4000);
+  let seeds = noPre ? [] : inLift ? [[inLift.e.to, 0]] : startSeeds(a, [1500, 4000]);
   seeds = seeds.map(x => [x[0], x[1]]);
   const pre = [];
   if (seeds.length) {
@@ -1920,13 +1986,13 @@ function busAlt(a, b, nb, ski, when) {
   const j = BUS.plan(a, when || new Date(), tail, { originOk, pre });
   if (!j) return null;
   const edges = [], steps = [], now = Date.now();
-  let t = 0, lifts = 0, hardest = -1;
+  let t = rideT, lifts = 0, hardest = -1;
   const lineLen = cs => cs.reduce((x, p, i) => x + (i ? SkiGraph.dist(cs[i - 1], p) : 0), 0);
   j.legs.forEach((l, li) => {
     if (l.type === 'pre') {
       const r = SkiGraph.route(G, seeds, l.meta.node, 3);
       if (!r) return;
-      addWalkLegs(r, a, l.to, r.start, l.meta.node);
+      addWalkLegs(r, a, l.to, r.start, l.meta.node, !!inLift);
       const tl = r.steps[r.steps.length - 1];
       if (tl && tl.key === 'walk:goal') tl.label = `Zu Fuß zur Haltestelle ${BUS.name(l.toStop)}`;
       const off = edges.length;
@@ -1972,7 +2038,9 @@ function busAlt(a, b, nb, ski, when) {
   const time = edges.reduce((x, e) => x + e.cost, 0);
   const lines = [...new Set(j.legs.filter(l => l.type === 'bus').map(l => l.line))];
   const skiEnd = ski && lifts > 0 && steps.some(st => st.kind === 'lift' && st.e0 > steps.findIndex(x => x.kind === 'bus'));
-  return { id: ski ? 'busski' : 'bus', key: ski ? 'busski' : 'bus', labels: [`Bus ${lines.join(' + ')}${skiEnd ? ' + Ski' : ''}`], maxDiff: 3, hardest, lifts, bus: j, skiEnd, valley: valleyFrom && valleyTo, ctx: { a, b, nb, ski }, route: { time, edges, steps, start: -1 } };
+  const route = { time, edges, steps, start: -1 };
+  if (inLift) { SkiGraph.prependRide(G, route, inLift); lifts += 1; }
+  return { id: ski ? 'busski' : 'bus', key: ski ? 'busski' : 'bus', labels: [`Bus ${lines.join(' + ')}${skiEnd ? ' + Ski' : ''}`], maxDiff: 3, hardest, lifts, bus: j, skiEnd, valley: valleyFrom && valleyTo, ctx: { a, b, nb, ski }, route };
 }
 
 // ---------- Kopfbereich ----------

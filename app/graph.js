@@ -272,6 +272,7 @@
   // Dijkstra mit Binär-Heap. maxDiff: höchste erlaubte Schwierigkeit.
   // opts.liftPenalty: Zusatzkosten (s) pro Liftfahrt, z. B. für „wenig Lifte“
   function route(g, from, to, maxDiff, opts) {
+    const shut = g.closed; // laut Live-Status geschlossene Lifte
     const liftPenalty = (opts && opts.liftPenalty) || 0, segPen = opts && opts.segPen, segPenF = opts && opts.segPenF, pref4 = (opts && opts.prefer4) || 1;
     const n = g.nodes.length;
     const distA = new Float64Array(n).fill(Infinity);
@@ -293,6 +294,7 @@
       for (let ei = 0; ei < out.length; ei++) {
         const e = out[ei];
         if (e.kind === 'piste' && e.diff != null && e.diff > maxDiff) continue;
+        if (shut && e.kind === 'lift' && shut.has(e.seg)) continue;
         const sp = segPen && e.seg != null && segPen.has(e.seg) ? segPenF : 1; // „andere Strecke“: schon benutzte Pisten/Lifte teurer
         const nd = d + e.cost * sp * (pref4 !== 1 && e.diff === 4 && e.kind === 'piste' ? pref4 : 1) + (liftPenalty && e.kind === 'lift' ? liftPenalty : 0);
         if (nd < distA[e.to]) { distA[e.to] = nd; prev[e.to] = v; prevE[e.to] = e; push(nd + h(e.to), e.to); }
@@ -308,13 +310,14 @@
 
   // Fahrzeit von den Startknoten zu allen Knoten (für „nächstes WC“ u. ä.)
   function costsFrom(g, from, maxDiff) {
-    const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity);
+    const shut = g.closed, n = g.nodes.length, dist = new Float64Array(n).fill(Infinity);
     const H = makeHeap(), push = (d, v) => H.push(d, v);
     for (const [v, c] of from) if (c < dist[v]) { dist[v] = c; push(c, v); }
     while (H.size) {
       const v = H.pop(), d = H.key; if (d > dist[v]) continue;
       for (const e of g.edges[v]) {
         if (e.kind === 'piste' && e.diff != null && e.diff > maxDiff) continue;
+        if (shut && e.kind === 'lift' && shut.has(e.seg)) continue;
         const nd = d + e.cost; if (nd < dist[e.to]) { dist[e.to] = nd; push(nd, e.to); }
       }
     }
@@ -322,6 +325,7 @@
   }
   // Fahrzeit von allen Knoten zum Ziel (rückwärts), z. B. für „Bus bis zur Talstation, dann Ski“
   function costsTo(g, to, maxDiff) {
+    const shut = g.closed;
     if (!g._rev) { g._rev = g.nodes.map(() => []); g.edges.forEach((es, v) => es.forEach(e => g._rev[e.to].push([v, e]))); }
     const n = g.nodes.length, dist = new Float64Array(n).fill(Infinity);
     const H = makeHeap(), push = (d, v) => H.push(d, v);
@@ -330,6 +334,7 @@
       const v = H.pop(), d = H.key; if (d > dist[v]) continue;
       for (const [u, e] of g._rev[v]) {
         if (e.kind === 'piste' && e.diff != null && e.diff > maxDiff) continue;
+        if (shut && e.kind === 'lift' && shut.has(e.seg)) continue;
         const nd = d + e.cost; if (nd < dist[u]) { dist[u] = nd; push(nd, u); }
       }
     }

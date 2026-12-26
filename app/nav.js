@@ -622,7 +622,7 @@ const Nav = (() => {
     const nb = goalNode(goal, [[L.e.to, 0]]);
     if (!nb) return;
     const opt = (state.alts[state.sel] && !state.alts[state.sel].bus && state.alts[state.sel]) || { maxDiff: 3 };
-    const r = L.e.to === nb[0] ? { time: 0, edges: [], steps: [], start: nb[0] } : SkiGraph.route(G, [[L.e.to, 0]], nb[0], opt.maxDiff, opt);
+    const r = L.e.to === nb[0] ? { time: 0, edges: [], steps: [], start: nb[0] } : SkiGraph.route(G, [[L.e.to, 0]], nb[0], opt.maxDiff, opt) || openAll(() => SkiGraph.route(G, [[L.e.to, 0]], nb[0], opt.maxDiff, opt));
     if (!r) return;
     REC.ev('reroute', { lift: G.segs[L.e.seg].name, p });
     addWalkLegs(r, G.nodes[L.e.to], goal, r.start, nb[0]);
@@ -655,7 +655,8 @@ const Nav = (() => {
     const nb = goalNode(goal, seeds.map(x => [x[0], x[1]]));
     if (!seeds.length || !nb) return;
     const opt = state.alts[state.sel] || { maxDiff: 3 };
-    const r = SkiGraph.route(G, seeds.map(x => [x[0], x[1]]), nb[0], opt.maxDiff, opt);
+    let r = SkiGraph.route(G, seeds.map(x => [x[0], x[1]]), nb[0], opt.maxDiff, opt);
+    if (!r && G.closed) r = openAll(() => SkiGraph.route(G, seeds.map(x => [x[0], x[1]]), nb[0], opt.maxDiff, opt)); // nur über geschlossene Lifte
     if (!r) { toast('Keine neue Route gefunden'); return; }
     addWalkLegs(r, p, goal, r.start, nb[0]);
     setRouteGeo(r.edges);

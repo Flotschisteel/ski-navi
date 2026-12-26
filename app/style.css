@@ -560,3 +560,8 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .sossrc { margin-top: 14px; }
 /* kleine Handys: im Routenblatt würden die Zoom-Knöpfe hinter SOS liegen (Zoomen geht mit zwei Fingern) */
 @media (max-height: 740px) { body.mode-dir .maplibregl-ctrl-top-right { display: none; } }
+.llive { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 2px 0 8px; }
+.llive i { width: 10px; height: 10px; border-radius: 50%; background: #1e8e3e; flex: none; }
+.llive.soon i, .llive.over i { background: #9aa0a6; }
+.llive.closed i { background: #c5221f; }
+.llive.open b { color: #1e8e3e; } .llive.closed b { color: #c5221f; }

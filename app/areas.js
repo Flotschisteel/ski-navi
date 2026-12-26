@@ -42,6 +42,7 @@ const AREAS = {
       by: 'Lawinenwarndienste Tirol & Vorarlberg',
       links: [['https://lawinen.report', 'Tirol (St. Anton, Rendl)'], ['https://lawinen.at', 'Vorarlberg über lawinen.at (Lech, Zürs, Stuben, Warth)']]
     },
+    liftLive: true, // /api/lifts liefert offen/geschlossen (functions/api/lifts.js)
     liftStatus(c) {
       const reg = c[1] > 47.235 ? 'warth-schroecken' : (c[0] < 10.205 && c[1] >= 47.15) ? 'lech-zuers' : 'st-anton';
       return `https://www.skiarlberg.at/en/${reg}/live-info/cable-cars-lifts`;

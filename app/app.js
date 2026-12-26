@@ -206,6 +206,7 @@ onMapReady(async () => {
   // Beschriftungen (Orte, Gipfel) über Pisten und Lifte legen
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 2500); // nicht ewig auf die letzte Kachel warten
+  LiftLive.start(G, liftLiveMap);
   geoInit(); afterAreaSwitch();
   // Erster Start: Testversion-Hinweis sofort nach dem Startbild, Mitmach-Frage später; nicht über ein offenes Blatt legen
   // Erster Start: EIN Blatt (Sprache, Testversion, Mitmachen) und EIN Knopf, der Standort + Kompass gleich mit anfragt (Flo 21.12.: „alles mit einmal“)
@@ -335,7 +336,8 @@ const CableLayer = {
     // Erst alle weißen Ränder, dann alle Seile: so heben sich die Lifte von Pisten und Gelände ab (Flo 23.12.: „Lifte markanter“)
     [true, false].forEach(edge => Object.keys(CABLE).forEach(k => {
       const C = CABLE[k], si = +k, on = this.hl.has(si), faint = this.dim && !on;
-      const col = edge ? [1, 1, 1, faint ? 0.25 : 1] : on ? [0.04, 0.66, 0.28, 1] : [0.18, 0.21, 0.25, faint ? 0.45 : 1];
+      const shut = G && G.closed && G.closed.has(si); // laut Live-Status zu → blassgrau (Rot wäre mit roten Pisten verwechselbar)
+      const col = edge ? [1, 1, 1, faint ? 0.25 : 1] : shut ? [0.62, 0.66, 0.7, faint ? 0.45 : 1] : on ? [0.04, 0.66, 0.28, 1] : [0.18, 0.21, 0.25, faint ? 0.45 : 1];
       const w = ((on ? 4 : C.big ? 3 : 2.4) + (edge ? 3.2 : 0)) * dpr;
       const P = C.pts.map((ll, i) => { const m = maplibregl.MercatorCoordinate.fromLngLat(ll); return [m.x - ref.x, m.y - ref.y, C.top[i]]; });
       for (let i = 1; i < P.length; i++) {
@@ -1178,13 +1180,30 @@ function showPlace(p) {
   if (p.busStop != null) busDepartures(p);
   Apres.bindPlace(p);
   if (p.seg && p.seg.kind !== 'lift') slopeInfo(p);
-  if (p.seg && p.seg.kind === 'lift') liftVis(p);
+  if (p.seg && p.seg.kind === 'lift') { liftLive(p); liftVis(p); }
   if (p.lookup) reverseName(p);
   if ($('aTop')) $('aTop').onclick = () => { state.to = { name: p.name + ' Bergstation', sub: 'Bergstation', icon: '🚡', coord: p.seg.coords[p.seg.coords.length - 1] }; state.from = null; computeRoute(); };
   $('aRoute').onclick = () => { state.to = p; state.from = null; computeRoute(); };
   $('aStart').onclick = () => { state.from = p; state.to = null; state.mode = 'pick'; state.pick = 'to'; showDirUi(); openPick('to'); };
 }
 
+function liftLive(p) {
+  const l = LiftLive.of(G.segs.indexOf(p.seg)); if (!l) return;
+  const ph = LiftLive.phase(l), txt = { open: 'Offen', closed: 'Geschlossen', over: 'Betriebsschluss', soon: 'Öffnet heute noch' }[ph];
+  const el = document.createElement('div'); el.className = 'llive ' + ph;
+  el.innerHTML = `<i></i><b>${txt}</b>${l.h ? `<span class="notranslate">${esc(l.h.replace('-', '–'))}</span>` : ''}<span class="muted notranslate">skiarlberg.at, ${LiftLive.time()}</span>`;
+  const a = document.querySelector('#sheetBody .actions'); if (a) a.before(el);
+}
+// Geschlossene Lifte auf der Karte blassgrau, Name mit × in Rot (nur mit frischem Live-Status), Routenblatt bei Änderung neu rechnen
+function liftLiveMap() {
+  if (!G || !map.getLayer('lifts')) return;
+  const ids = G.closed ? [...G.closed] : [];
+  map.setPaintProperty('lifts', 'line-color', ids.length ? ['case', ['in', ['get', 'i'], ['literal', ids]], '#9ea8b3', '#2e3640'] : '#2e3640');
+  map.setPaintProperty('lift-names', 'text-color', ids.length ? ['case', ['in', ['get', 'i'], ['literal', ids]], '#c5221f', '#1f2a33'] : '#1f2a33');
+  map.setLayoutProperty('lift-names', 'text-field', ids.length ? ['case', ['in', ['get', 'i'], ['literal', ids]], ['concat', '× ', ['get', 'name']], ['get', 'name']] : ['get', 'name']);
+  CableLayer.rebuild();
+  if (state.mode === 'dir' && !Nav.active && state.alts && state.alts.length) computeRoute();
+}
 function liftVis(p) {
   const s = p.seg, top = s.eles && s.eles[s.eles.length - 1] < s.eles[0] ? s.coords[0] : s.coords[s.coords.length - 1];
   loadTopVis().then(() => {
@@ -1450,8 +1469,14 @@ function computeRoute() {
   if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, 4000);
   if (!seeds.length) seeds = SkiGraph.entrySeeds(G, a, WALK_MAX_M);
   if (!seeds.length) seeds = SkiGraph.farSeeds(G, a, 6);
-  const toSeeds = s => s.map(x => [x[0], x[1]]), nb = goalNode(b, toSeeds(seeds));
+  LiftLive.sync(G);
+  const toSeeds = s => s.map(x => [x[0], x[1]]); let nb = goalNode(b, toSeeds(seeds));
   state.alts = nb && seeds.length ? SkiGraph.alternatives(G, toSeeds(seeds), nb[0], { freeride: FREERIDE() }) : [];
+  // Nur über geschlossene Lifte erreichbar: Route trotzdem zeigen (statt stundenlangem Fußweg), der Hinweis im Routenblatt nennt den Lift
+  if (!state.alts.length && G.closed && seeds.length) openAll(() => {
+    nb = goalNode(b, toSeeds(seeds));
+    if (nb) state.alts = SkiGraph.alternatives(G, toSeeds(seeds), nb[0], { freeride: FREERIDE() });
+  });
   if (!state.alts.length && nb) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0], { freeride: FREERIDE() }); }
   state.alts.forEach(x => addWalkLegs(x.route, a, b, x.route.start, nb[0]));
   // Erst jetzt steckt der Fußweg zum Einstieg in der Zeit → neu sortieren und die Schnellste (ohne Skirouten) neu bestimmen
@@ -1642,19 +1667,32 @@ function routeFeatures(edges) {
     properties: { walk: e.kind === 'walk', lift: e.kind === 'lift', bus: e.kind === 'bus', ref: e.seg != null && e.kind !== 'lift' && G.segs[e.seg] ? (G.segs[e.seg].ref || '').split('/')[0] : '', diff: e.diff ?? 1, color: e.kind === 'lift' ? '#ffffff' : e.kind === 'bus' ? BUS_COL : ROUTE_COL.line },
     geometry: { type: 'LineString', coordinates: edgeCoords(e) } })) };
 }
-// Live-Liftstatus gibt es nur auf der offiziellen Seite (kein offener Datenfeed) → verlinken
+// Offizielle Statusseite zum Nachsehen; am Arlberg kommt offen/zu zusätzlich live in die App (lifts.js)
 const liftStatusUrl = c => AREA.liftStatus(c);
 // Lifte fahren grob 8:30–16:15, andere Gebiete über AREA.liftEnd (kein offener Live-Feed). Route mit Lift, die nicht in die Betriebszeit passt = „Lifte zu“
 const liftEnd = d => AREA.liftEnd ? AREA.liftEnd(d) : 16.25;
 function liftsOpenAt(ms, sec) { const d = new Date(ms), h = d.getHours() + d.getMinutes() / 60; return isFinite(sec) && h >= 8.5 && h + sec / 3600 <= liftEnd(d); }
 function liftsClosed(sec) { const n = new Date(), h = n.getHours() + n.getMinutes() / 60; return h < 8.5 || h + (sec || 0) / 3600 > liftEnd(n); }
-function markClosed(alts) { alts.forEach(a => { a.closed = a.lifts > 0 && liftsClosed(liftSecBefore(a.route)); }); }
+function markClosed(alts) { alts.forEach(a => { a.closed = a.lifts > 0 && (liftsClosed(liftSecBefore(a.route)) || shutLifts(a.route).length > 0); }); }
 // Zeit bis zum letzten Lift der Route (danach nur noch Abfahrt/Fußweg/Bus)
 function liftSecBefore(r) { let t = 0, last = 0; r.edges.forEach(e => { t += e.cost; if (e.kind === 'lift') last = t; }); return last; }
+// Rechnung ohne Rücksicht auf geschlossene Lifte (Rückfall, wenn es sonst gar keinen Weg gibt)
+function openAll(fn) { const c = G.closed; G.closed = null; try { return fn(); } finally { G.closed = c; } }
+// Lifte der Route, die laut Live-Status gerade nicht fahren (nur während der Betriebszeit, siehe LiftLive.sync)
+function shutLifts(r) { return G.closed ? [...new Set(r.edges.filter(e => e.kind === 'lift' && G.closed.has(e.seg)).map(e => G.segs[e.seg].name))] : []; }
+function liftLiveHint(r) {
+  const segs = [...new Set(r.edges.filter(e => e.kind === 'lift' && e.seg != null).map(e => e.seg))], shut = shutLifts(r);
+  const src = `<a href="${liftStatusUrl(G.nodes[r.edges.find(e => e.kind === 'lift').from] || AREA.center)}" target="_blank" rel="noopener">skiarlberg.at</a>`;
+  if (shut.length) return `<div class="lifthint warn">${ico('lift')}<span><span>Gerade geschlossen:</span> <b class="notranslate">${esc(shut.join(', '))}</b> · ${src}, ${LiftLive.time()}</span></div>`;
+  const st = segs.map(i => LiftLive.of(i));
+  if (!st.length || !st.every(x => x && LiftLive.phase(x) === 'open')) return ''; // nicht für alle Lifte bekannt → alter Hinweis mit Link
+  return `<div class="lifthint">${ico('lift')}<span><span>Alle Lifte dieser Route sind offen.</span> ${src}, ${LiftLive.time()}</span></div>`;
+}
 function liftHint(r) {
   const lift = r.edges.find(e => e.kind === 'lift'); if (!lift) return '';
   const h = new Date().getHours() + new Date().getMinutes() / 60, end = h + r.time / 3600;
   const off = h < 8.5 || end > liftEnd(new Date());
+  if (!off) { const live = liftLiveHint(r); if (live) return live; }
   return `<div class="lifthint ${off ? 'warn' : ''}">${ico('lift')}<span>${off ? 'Lifte fahren meist nur ca. 8:30 bis 16:00. Jetzt wohl geschlossen.' : 'Sind alle Lifte offen?'} <a href="${liftStatusUrl(G.nodes[lift.a] || G.nodes[lift.from] || AREA.center)}" target="_blank" rel="noopener">Live-Status ansehen</a></span></div>`;
 }
 function liftTxt(n) { return n === 0 ? 'ohne Lift' : n === 1 ? '1 Lift' : `${n} Lifte`; }

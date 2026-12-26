@@ -44,8 +44,45 @@ map.on('styleimagemissing', e => { if (e.id === 'peak' && !map.hasImage('peak'))
 // Marker kleben sonst an alter Geländehöhe, wenn DEM-Kacheln nach der Bewegung nachladen
 const MARKERS = new Set();
 { const P = maplibregl.Marker.prototype, add = P.addTo, rem = P.remove;
-  P.addTo = function (m) { const r = add.call(this, m); MARKERS.add(this); return r; }; // addTo ruft intern remove() auf → erst danach merken
+  P.addTo = function (m) {
+    if (!this._lngLat) { this._waitMap = m; return this; } // noch keine gültige Position (NaN abgefangen) → erst beim ersten gültigen setLngLat zeigen
+    const r = add.call(this, m); MARKERS.add(this); return r; }; // addTo ruft intern remove() auf → erst danach merken
   P.remove = function () { MARKERS.delete(this); return rem.call(this); }; }
+// Schutz gegen ungültige Koordinaten (NaN, z. B. kurz nach GPS-Start oder bei Route mit nur einem Punkt):
+// MapLibre wirft sonst „Invalid LngLat object (NaN, NaN)“ und hängt danach mit „Attempting to run(), but is already
+// running“ fest (Karte friert ein). Ungültige Werte werden ignoriert und nur einmal mit Aufrufstelle gezählt.
+const okLL = c => { if (!c) return false; const a = Array.isArray(c) ? c : [c.lng != null ? c.lng : c.lon, c.lat]; return isFinite(a[0]) && isFinite(a[1]); };
+function badLL(what) {
+  // Stapel: badLL → Schutz-Hülle → Aufrufer; gezählt wird die Stelle des Aufrufers
+  const fr = String(new Error().stack || '').split('\n').filter(l => /\/(app|nav|sos|apres|poi|bus|search|weather|rec)\.js/.test(l) && !/badLL/.test(l));
+  const at = (fr[1] || '').match(/([a-z]+\.js):(\d+)/);
+  if (typeof USE !== 'undefined') USE.x('err', 'Ungültige Koordinate abgefangen (' + what + (at ? ' @' + at[1] + ':' + at[2] : '') + ')');
+}
+{ for (const C of [maplibregl.Marker, maplibregl.Popup]) {
+    const P = C.prototype, set = P.setLngLat;
+    P.setLngLat = function (c) {
+      if (!okLL(c)) { badLL(C === maplibregl.Popup ? 'Popup' : 'Marker'); return this; }
+      const r = set.call(this, c);
+      if (this._waitMap) { const m = this._waitMap; this._waitMap = null; this.addTo(m); }
+      return r;
+    };
+  }
+  const P = maplibregl.Map.prototype, num = v => v == null || isFinite(v);
+  for (const f of ['jumpTo', 'easeTo', 'flyTo']) {
+    const orig = P[f];
+    P[f] = function (o, e) {
+      if (o && ((o.center != null && !okLL(o.center)) || !num(o.zoom) || !num(o.bearing) || !num(o.pitch))) {
+        badLL('Kamera ' + f); o = Object.assign({}, o);
+        if (o.center != null && !okLL(o.center)) delete o.center;
+        for (const k of ['zoom', 'bearing', 'pitch']) if (!num(o[k])) delete o[k];
+      }
+      return orig.call(this, o, e);
+    };
+  }
+  // Falls trotzdem ein Fehler in einem Kartenbild auftritt: Warteschlange wieder freigeben, sonst bleibt die Karte stehen
+  const q = map._renderTaskQueue;
+  if (q && typeof q.run === 'function') { const run = q.run.bind(q); q.run = t => { try { return run(t); } catch (e) { q._currentlyRunning = false; throw e; } }; }
+}
 let mkT = 0;
 const refreshMarkers = () => { clearTimeout(mkT); mkT = setTimeout(() => MARKERS.forEach(m => { try { m.setLngLat(m.getLngLat()); } catch (e) {} }), 60); };
 map.on('idle', refreshMarkers);
@@ -254,6 +291,7 @@ async function demTile(x, y) {
   const k = x + '/' + y;
   if (!DEM.tiles.has(k)) DEM.tiles.set(k, (async () => {
     const r = await fetch(DEM_URL.replace('{z}', DEM.z).replace('{x}', x).replace('{y}', y));
+    if (!r.ok) throw new Error('dem ' + r.status);
     const bmp = await createImageBitmap(await r.blob());
     const cv = document.createElement('canvas'); cv.width = cv.height = 256;
     const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
@@ -860,7 +898,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v88';
+window.SKINAVI_VER = 'v90';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1444,7 +1482,8 @@ async function showAvSheet() {
     document.querySelectorAll('.segb').forEach(x => x.classList.toggle('on', x === b));
     if (!m) { SkiTerrain.hideOverlay(map); legend(null); return; }
     toast(m === 'slope' ? 'Berechne Hangneigung …' : 'Berechne Gefahr pro Hang …');
-    await SkiTerrain.load(); await new Promise(r => setTimeout(r, 30));
+    try { await SkiTerrain.load(); } catch (e) { toast('Geländedaten nicht erreichbar'); return; }
+    await new Promise(r => setTimeout(r, 30));
     SkiTerrain.overlay(map, m); legend(m);
     if (map.getZoom() < 13) map.easeTo({ zoom: 13.5, duration: 600 });
   });
@@ -1460,7 +1499,8 @@ function legend(m) {
 $('btnAv').onclick = showAvSheet;
 // Piste angetippt: steilste Stelle, Ausrichtung, Lawinen-Hinweis
 async function slopeInfo(p) {
-  await SkiTerrain.load(); await SkiTerrain.loadAvalanche().catch(() => {});
+  try { await SkiTerrain.load(); } catch (e) { return; }
+  await SkiTerrain.loadAvalanche().catch(() => {});
   if (state.place !== p) return;
   const pr = SkiTerrain.profile(p.seg.coords);
   if (!pr) return;

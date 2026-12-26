@@ -127,9 +127,19 @@ const USE = (() => {
   // App-Fehler (nur die Meldung, gekürzt) – max. 5 pro Sitzung
   let errs = 0;
   // „Script error.“ = Fehler in fremdem Skript (Browser-Erweiterung, Cloudflare-Statistik) ohne Details → nicht behebbar, nicht zählen
-  const err = m => { if (window.A2B_NOGL) return; if (/^Script error\.?\s*(@\s*:?0?)?$/i.test(String(m).trim())) return; if (++errs <= 5) x('err', m); };
+  // „$/map nicht gefunden“ in nav.js/sos.js = app.js ist vorher abgebrochen (Ursache steht als eigener Fehler) → nur einmal als Folgefehler
+  let follow = false;
+  const err = m => {
+    if (window.A2B_NOGL) return; m = String(m);
+    if (/^Script error\.?\s*(@\s*:?0?)?$/i.test(m.trim())) return;
+    if (/(Can't find variable:? (\$|map)\b|\b(\$|map) is not defined)/.test(m)) { if (follow) return; follow = true; m = 'Folgefehler: App-Start abgebrochen (app.js nicht fertig geladen)'; }
+    const at = m.match(/\s@[\w.-]+(:\d+)?$/); if (at && m.length > 60) m = m.slice(0, 60 - at[0].length).trim() + at[0]; // Fundstelle nie abschneiden
+    if (++errs <= 5) x('err', m);
+  };
   addEventListener('error', e => err((e.message || 'Fehler') + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno));
-  addEventListener('unhandledrejection', e => err('promise: ' + (e.reason && (e.reason.message || e.reason))));
+  // Promise-Fehler mit Fehlerart und erster eigener Code-Stelle, damit man die Ursache findet
+  const where = st => { const m = String(st || '').match(/([a-z-]+\.js):(\d+)/); return m ? ' @' + m[1] + ':' + m[2] : ''; };
+  addEventListener('unhandledrejection', e => { const r = e.reason; err('promise: ' + (r && r.name && r.name !== 'Error' ? r.name + ' ' : '') + (r && (r.message || r)) + where(r && r.stack)); });
   // Gebiet grob aus einem Punkt (nächster Ort im Umkreis von 6 km), es wird nur der Ortsname gezählt
   function area(c) { if (!c) return 'unbekannt'; let best = null, bd = 6; for (const [n, lo, la] of AREA.stat) { const dk = Math.hypot((c[0] - lo) * 75.6, (c[1] - la) * 111.2); if (dk < bd) { bd = dk; best = n; } } return best || 'außerhalb'; }
   return { hit, x, area, get off() { return off(); }, set(v) { if (v) localStorage.removeItem(OFF); else { localStorage.setItem(OFF, '1'); localStorage.removeItem(Q); } } };

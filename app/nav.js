@@ -386,6 +386,7 @@ const Nav = (() => {
   let fix = null, drTimer = null;
   function onPosition(p, fx) {
     if (!active || sim) return;
+    trackAdd(p, fx);
     if (fx && fx.acc > 120) return; // sehr ungenauer Punkt (z. B. in der Station): ignorieren
     fix = { t: performance.now(), fx: fx || null };
     update(p, null, fx);
@@ -397,7 +398,7 @@ const Nav = (() => {
     const cur = steps[Math.max(0, k)];
     if (!cur || (cur.kind !== 'lift' && cur.kind !== 'bus') || d >= cur.endDist - 5) return;
     if (cur.kind === 'bus' && Date.now() < cur.dep) return; // Bus noch nicht abgefahren
-    const v = (cur.endDist - cur.startDist) / (cur.kind === 'bus' ? Math.max(30, (cur.arr - cur.dep) / 1000) : Math.max(30, cur.time - 60)); // Fahrt ohne Wartezeit
+    const v = (cur.endDist - cur.startDist) / (cur.kind === 'bus' ? Math.max(30, (cur.arr - cur.dep) / 1000) : Math.max(20, cur.riding ? cur.time : cur.time - 60)); // Fahrt ohne Wartezeit
     const age = (performance.now() - fix.t) / 1000;
     if (age > 45) return; // lange kein GPS: nicht ins Blaue fahren
     const dEst = Math.min(cur.endDist - 3, fix.d + v * age, fix.d + 400);
@@ -417,14 +418,18 @@ const Nav = (() => {
     // an der Bergstation (letzte 80 m) zählt man nicht mehr als „im Lift“ → Verfahren nach dem Ausstieg wird erkannt
     const onWalk = curK && curK.kind === 'walk', onLift = curK && (curK.kind === 'lift' || curK.kind === 'bus') && !(curK.kind === 'lift' && curK.endDist != null && (d >= curK.endDist - 80 || d <= curK.startDist + 60));
     if (marker) marker.getElement().classList.toggle('walking', !!onWalk);
-    // Sitzt man in einem anderen Lift als geplant: nach 2 Messungen ab dessen Bergstation neu planen
-    if (!sim && dForce == null && pr.off > (onLift ? 80 : 15)) {
-      let L = liftAt(p, fx);
-      if (L && L.off + 10 >= pr.off) L = null; // Route passt besser als der fremde Lift
-      if (L && (++liftCount >= 2 || pr.off > 150)) { liftCount = 0; return rerouteFromLift(L, p); }
-      if (L) return; // erst die zweite Messung abwarten, nicht vorher normal neu berechnen
-      if (!L) liftCount = 0;
-    } else if (dForce == null) liftCount = 0;
+    // Im Lift? Geplanter Lift → Fortschritt aufs Seil legen. Anderer Lift → ab dessen Ausstieg neu planen
+    // (auch wenn die Route zufällig daneben verläuft, z. B. eine Piste unter dem Seil)
+    if (!sim && dForce == null) {
+      const L = myLift(p), at = steps.find(s => s.startDist <= pr.d + 1 && s.endDist >= pr.d - 1 && s.kind === 'lift');
+      const mine = L && steps.find(s => s.kind === 'lift' && s.endDist > d - 30 && R.edges[s.e0].seg === L.e.seg && !!R.edges[s.e0].down === !!L.e.down);
+      const near = at && pr.off <= 80 && L && L.mean + 20 >= pr.off; // zwei Lifte dicht nebeneinander: beim geplanten bleiben
+      if (!L || !L.ride || (L.guess && (onWalk || pr.off <= 15))) liftCount = 0;
+      else if (mine) { liftCount = 0; pr.d = Math.max(mine.startDist + 6, mine.endDist - L.rem); pr.off = Math.min(pr.off, L.off); idx = Math.max(1, cum.findIndex(x => x >= pr.d)); }
+      else if (near) liftCount = 0;
+      else if (L.track || ++liftCount >= 2 || (L.sure && pr.off > 150)) { liftCount = 0; return rerouteFromLift(L, p); }
+      else return; // erst die zweite Messung abwarten, nicht vorher normal neu berechnen
+    }
     // im Lift nie neu berechnen (GPS in der Gondel springt), zu Fuß im Ort großzügig
     if (!sim && !onLift && dForce == null && pr.off > (onWalk ? 120 : OFF_ROUTE_M) && !(fx && fx.acc > 60 && pr.off < 2 * OFF_ROUTE_M)) {
       // verfahren: schnell neu rechnen (2 Messungen, bei weit daneben sofort), aber höchstens alle 8 s
@@ -507,7 +512,7 @@ const Nav = (() => {
     liftAir = null;
     if (cur.kind === 'lift' && typeof cableDh === 'function') {
       const e = R.edges[cur.e0], L = cur.endDist - cur.startDist;
-      if (e && e.seg != null) { const m = Math.max(0, Math.min(L, d - cur.startDist)); liftAir = { ll: pos, dh: cableDh(e.seg, e.down ? L - m : m) }; }
+      if (e && e.seg != null) { const m = Math.max(0, Math.min(L, d - cur.startDist)); liftAir = { ll: pos, dh: cableDh(e.seg, e.down ? L - m : (e.at0 || 0) + m) }; }
     }
     airOffset();
     camTarget = { center: pos, bearing: br, pitch: cur.kind === 'lift' ? 55 : 58, zoom: cur.kind === 'lift' ? 15.4 : cur.kind === 'bus' ? 14.6 : 16.1 };
@@ -584,58 +589,29 @@ const Nav = (() => {
     camRaf = requestAnimationFrame(step);
   }
 
-  // Liegt der Standort auf einem Liftseil (und geht es in Liftrichtung)? → Lift + Rest bis Bergstation
-  let LIFTS = null, liftCount = 0, lastReroute = 0;
-  function liftAt(p, fx) {
-    if (!LIFTS) { LIFTS = []; G.edges.forEach(es => es.forEach(e => { if (e.kind === 'lift' && !e.down && e.seg != null) LIFTS.push(e); })); }
-    const cosLat = Math.cos(toRad(p[1])), M = 111320;
-    const hd = fx && fx.heading != null && !isNaN(fx.heading) && fx.speed > 1 ? fx.heading : null;
-    const tol = Math.min(60, Math.max(30, (fx && fx.acc) || 30));
-    let best = null;
-    for (const e of LIFTS) {
-      const cs = G.segs[e.seg].coords;
-      let acc = 0;
-      for (let i = 1; i < cs.length; i++) {
-        const a = cs[i - 1], b = cs[i];
-        const ax = (a[0] - p[0]) * cosLat * M, ay = (a[1] - p[1]) * M, bx = (b[0] - p[0]) * cosLat * M, by = (b[1] - p[1]) * M;
-        const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1e-9, L = Math.sqrt(L2);
-        let t = -(ax * dx + ay * dy) / L2; t = Math.max(0, Math.min(1, t));
-        const off = Math.hypot(ax + t * dx, ay + t * dy);
-        if (off <= tol && (!best || off < best.off)) {
-          const sb = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 360;
-          const ok = hd != null ? Math.abs(((hd - sb + 540) % 360) - 180) < 45 : off < 20;
-          if (ok) best = { e, off, i, t, at: acc + t * L };
-        }
-        acc += L;
-      }
-    }
-    if (!best) return null;
-    const cs = G.segs[best.e.seg].coords, total = cs.reduce((x, c, i) => x + (i ? SkiGraph.dist(cs[i - 1], c) : 0), 0);
-    if (best.at < 40 || total - best.at < 60) return null; // an Tal-/Bergstation: normale Logik
-    const a = cs[best.i - 1], b = cs[best.i], here = [a[0] + (b[0] - a[0]) * best.t, a[1] + (b[1] - a[1]) * best.t];
-    return Object.assign(best, { coords: [here].concat(cs.slice(best.i)), rem: total - best.at, total });
-  }
+  let liftCount = 0, lastReroute = 0;
+  // Man sitzt in Lift L (erkannt von myLift in app.js): Restfahrt + neue Route ab dem Ausstieg
   function rerouteFromLift(L, p) {
     if (!sim) USE.x('reroute', 'anderer Lift als geplant');
     lastReroute = performance.now(); offCount = 0;
     const goal = (state.to && state.to.coord) || G.nodes[R.edges[R.edges.length - 1].to];
     const nb = goalNode(goal, [[L.e.to, 0]]);
     if (!nb) return;
-    const opt = (state.alts[state.sel] && !state.alts[state.sel].bus && state.alts[state.sel]) || { maxDiff: 3 };
-    const r = L.e.to === nb[0] ? { time: 0, edges: [], steps: [], start: nb[0] } : SkiGraph.route(G, [[L.e.to, 0]], nb[0], opt.maxDiff, opt) || openAll(() => SkiGraph.route(G, [[L.e.to, 0]], nb[0], opt.maxDiff, opt));
+    const opt = (state.alts[state.sel] && !state.alts[state.sel].bus && state.alts[state.sel].id !== 'walk' && state.alts[state.sel]) || { maxDiff: 3 };
+    const from = [[L.e.to, 0]];
+    let r = SkiGraph.route(G, from, nb[0], opt.maxDiff, opt);
+    for (let md = opt.maxDiff + 1; !r && md <= 4; md++) r = SkiGraph.route(G, from, nb[0], md); // von dort nur schwerer hinunter: besser als gar keine Route
+    if (!r && G.closed) r = openAll(() => SkiGraph.route(G, from, nb[0], opt.maxDiff, opt)); // nur über geschlossene Lifte
     if (!r) return;
-    REC.ev('reroute', { lift: G.segs[L.e.seg].name, p });
-    addWalkLegs(r, G.nodes[L.e.to], goal, r.start, nb[0]);
-    const s = G.segs[L.e.seg], cost = L.e.cost * L.rem / Math.max(1, L.total);
-    const le = { kind: 'lift', seg: L.e.seg, coords: L.coords, len: L.rem, cost, from: -1, to: L.e.to };
-    r.edges.unshift(le); r.time += cost;
-    r.steps.forEach(st => { st.e0 += 1; });
-    const label = (SkiGraph.LIFT_NAMES[s.liftType] || 'Lift') + (s.name ? ' ' + s.name : '');
-    r.steps.unshift({ key: 'lift:' + (s.name || s.id), kind: 'lift', label, name: s.name || '', liftType: s.liftType, down: false, len: L.rem, time: cost, segId: s.id, e0: 0 });
-    say(`Neue Route ab der Bergstation ${s.name || ''}.`.replace(' .', '.'));
+    const s = G.segs[L.e.seg];
+    REC.ev('reroute', { lift: s.name, p });
+    addWalkLegs(r, G.nodes[L.e.to], goal, r.start, nb[0], true);
+    SkiGraph.prependRide(G, r, L);
+    say(`Neue Route ab der ${L.e.down ? 'Talstation' : 'Bergstation'} ${s.name || ''}.`.replace(' .', '.'));
     setRouteGeo(r.edges);
     highlightLifts(r);
     start(r, false, true, p);
+    footPaths([{ route: r }], p).then(ch => { if (ch && R === r && active) { setRouteGeo(r.edges); start(r, false, true, lastPos); } });
   }
   function reroute(p) {
     if (!sim) USE.x('reroute', 'neu berechnet (falsch abgebogen)');
@@ -649,8 +625,7 @@ const Nav = (() => {
       footPaths([{ route: w, direct: goal }], p).then(ch => { if (ch && R === w && active) { setRouteGeo(w.edges); start(w, false); } });
       return;
     }
-    let seeds = SkiGraph.entrySeeds(G, p, 400);
-    if (!seeds.length) seeds = SkiGraph.entrySeeds(G, p, 4000);
+    let seeds = startSeeds(p, [400, 4000]);
     if (!seeds.length) seeds = SkiGraph.farSeeds(G, p, 6);
     const nb = goalNode(goal, seeds.map(x => [x[0], x[1]]));
     if (!seeds.length || !nb) return;

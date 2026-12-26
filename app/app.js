@@ -1028,7 +1028,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v90';
+window.SKINAVI_VER = 'v91';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {

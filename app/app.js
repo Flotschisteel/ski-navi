@@ -191,6 +191,7 @@ onMapReady(async () => {
   map.addLayer({ id: 'alts-lbl', type: 'symbol', source: 'alts', layout: { 'symbol-placement': 'line-center', 'text-field': ['get', 't'], 'text-font': FONT.b, 'text-size': 13,
       'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport', 'icon-image': 'pb-alt', 'icon-text-fit': 'both', 'icon-text-fit-padding': [4, 8, 4, 8], 'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport' },
     paint: { 'text-color': '#3c4043' } });
+  map.addLayer(LiftLabels, 'alts-lbl'); liftNames();
   map.addLayer({ id: 'route-refs', type: 'symbol', source: 'route', filter: ['all', ['has', 'ref'], ['!=', ['get', 'ref'], '']],
     layout: { 'symbol-placement': 'line', 'symbol-spacing': 300, 'text-field': ['get', 'ref'], 'text-size': 13, 'text-font': FONT.b, 'text-rotation-alignment': 'viewport', 'text-pitch-alignment': 'viewport',
       'icon-rotation-alignment': 'viewport', 'icon-pitch-alignment': 'viewport', 'icon-image': ['concat', 'pb-', ['to-string', ['get', 'diff']]], 'icon-text-fit': 'both', 'icon-text-fit-padding': [3, 6, 3, 6], 'icon-allow-overlap': false },
@@ -274,6 +275,7 @@ async function demAt(ll) {
 }
 // Seil wie in echt: gerade Linie zwischen Tal- und Bergstation (über Tälern hoch in der Luft),
 // nie tiefer als Mindestabstand über dem Gelände. Höhen in „gezeichneten“ Metern (inkl. Überhöhung).
+let stopEdges = null; // Kanten der gezeigten Route (für Ein-/Ausstiege und X)
 const CABLE = {}; // Lift-Index → { cum: [m], dh: [Höhe über Grund] } entlang der Liftrichtung
 function liftHeight(s) {
   const big = /gondola|cable_car|mixed_lift|funicular/.test(s.liftType || '');
@@ -298,7 +300,7 @@ async function buildCables3d(segs) {
     CABLE[si] = { cum, dh, pts, top: g.map((gi, i) => gi * ex + dh[i]), big: H >= 28 };
   }
   if (map.getSource('cables')) map.getSource('cables').setData(liftCables(segs));
-  CableLayer.rebuild();
+  CableLayer.rebuild(); LiftLabels.reset(); liftNames(); if (stopEdges) setRouteStops(stopEdges);
 }
 // Höhe des Seils über Grund an Strecke m (ab Talstation) – für den Punkt in der Gondel
 function cableDh(si, m) {
@@ -372,6 +374,97 @@ const CableLayer = {
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLES, 0, this.n);
     [L.a_pos, L.a_oth, L.a_side, L.a_col, L.a_w].forEach(l => gl.disableVertexAttribArray(l));
+  }
+};
+// Liftnamen und rote X oben am schwebenden Seil (Flo 26.12.: „nicht darunter“). Kartentext kann MapLibre nur auf den Boden legen,
+// deshalb eigene Ebene: alle Namen liegen in einem Bild, pro Frame wird nur ihre Lage am Seil neu gerechnet (~100 Lifte).
+const LiftLabels = {
+  id: 'lift-labels', type: 'custom', renderingMode: '3d', shut: new Set(), dirty: true, items: null, shown: new Set(), X: 15,
+  reset() { this.dirty = true; if (this.gl) map.triggerRepaint(); },
+  onAdd(m, gl) {
+    this.gl = gl;
+    const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; };
+    const pr = this.pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, 'attribute vec4 a_p; attribute vec2 a_uv; varying vec2 v; void main() { v = a_uv; gl_Position = a_p; }'));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, 'precision mediump float; uniform sampler2D u_t; varying vec2 v; void main() { gl_FragColor = texture2D(u_t, v); }'));
+    gl.linkProgram(pr);
+    this.a = gl.getAttribLocation(pr, 'a_p'); this.b = gl.getAttribLocation(pr, 'a_uv'); this.u = gl.getUniformLocation(pr, 'u_t');
+    this.buf = gl.createBuffer(); this.tex = gl.createTexture(); this.dirty = true;
+  },
+  onRemove() { this.gl = null; },
+  atlas(gl) { // Bild mit allen Namen + X (nur neu, wenn sich Seile oder offen/zu ändern)
+    const d = this.d = Math.min(3, Math.max(2, devicePixelRatio || 1)), W = 2048, P = 3 * d, H = 20 * d, c = document.createElement('canvas'), g = c.getContext('2d');
+    const F = `700 ${13.5 * d}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    g.font = F; let x = 0, y = 0;
+    const put = w => { if (x + w > W) { x = 0; y += H; } const r = [x, y, w, H]; x += w; return r; };
+    const xr = put(H), items = [];
+    Object.keys(CABLE).forEach(k => {
+      const s = G && G.segs[+k]; if (!s || !s.name) return;
+      const zu = !!(G.closed && G.closed.has(+k)), txt = (zu ? '× ' : '') + s.name;
+      items.push({ si: +k, zu, txt, r: put(Math.min(W, Math.ceil(g.measureText(txt).width) + 2 * P)) });
+    });
+    c.width = W; c.height = y + H;
+    g.font = F; g.textBaseline = 'middle'; g.lineJoin = g.lineCap = 'round';
+    items.forEach(o => { const X = o.r[0] + P, Y = o.r[1] + H / 2; g.lineWidth = 4 * d; g.strokeStyle = '#fff'; g.strokeText(o.txt, X, Y); g.fillStyle = o.zu ? '#c5221f' : '#1f2a33'; g.fillText(o.txt, X, Y); });
+    [['#fff', 7.5], ['#d5121e', 4]].forEach(([col, w]) => { g.strokeStyle = col; g.lineWidth = w * d; g.beginPath(); const a = xr[0] + 5 * d, b = xr[0] + H - 5 * d, q = xr[1] + 5 * d, z = xr[1] + H - 5 * d; g.moveTo(a, q); g.lineTo(b, z); g.moveTo(b, q); g.lineTo(a, z); g.stroke(); });
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]].forEach(([a, b]) => gl.texParameteri(gl.TEXTURE_2D, a, b));
+    this.items = items; this.xr = xr; this.W = W; this.Hh = c.height; this.dirty = false;
+  },
+  // Punkt am Seil bei Anteil f (0 = Tal) → [x, y in CSS-Pixeln, Clip-z, Clip-w], null = hinter der Kamera
+  at(C, f, M, ws, flat, w, h) {
+    const L = C.cum[C.cum.length - 1] * f; let i = 1; while (i < C.cum.length - 1 && C.cum[i] < L) i++;
+    const t = (L - C.cum[i - 1]) / ((C.cum[i] - C.cum[i - 1]) || 1), A = C.pts[i - 1], B = C.pts[i];
+    const m = maplibregl.MercatorCoordinate.fromLngLat([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]), X = m.x * ws, Y = m.y * ws, Z = flat ? 0 : C.top[i - 1] + (C.top[i] - C.top[i - 1]) * t;
+    const q = r => M[r] * X + M[4 + r] * Y + M[8 + r] * Z + M[12 + r], W = q(3);
+    return W > 0 ? [(q(0) / W + 1) / 2 * w, (1 - q(1) / W) / 2 * h, q(2), W] : null;
+  },
+  render(gl) {
+    const z = map.getZoom(), flat = !map.getTerrain(), names = !flat && z >= 12.5;
+    if (!G || (!names && !this.shut.size) || z < 10) return;
+    if (this.dirty) this.atlas(gl);
+    const tr = map.transform, M = tr.modelViewProjectionMatrix, ws = tr.worldSize, w = tr.width, h = tr.height, V = [], boxes = [];
+    const hit = b => boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
+    const quad = (p, r, cw, ch, ux, uy, off) => { // Mitte p, Richtung (ux, uy), off = Pixel quer zum Seil nach oben
+      const cx = p[0] + uy * off, cy = p[1] - ux * off, W = p[3], Z = p[2] - 0.0008 * W;
+      const v = (a, b) => { const X = cx + ux * a * cw / 2 - uy * b * ch / 2, Y = cy + uy * a * cw / 2 + ux * b * ch / 2; V.push((X / w * 2 - 1) * W, (1 - Y / h * 2) * W, Z, W, (r[0] + (a + 1) / 2 * r[2]) / this.W, (r[1] + (b + 1) / 2 * r[3]) / this.Hh); };
+      v(-1, -1); v(1, -1); v(-1, 1); v(1, -1); v(1, 1); v(-1, 1);
+    };
+    const inside = p => p && p[0] > -40 && p[1] > -40 && p[0] < w + 40 && p[1] < h + 40;
+    this.shut.forEach(si => { // X zuerst: sie haben Vorrang vor Namen
+      const C = CABLE[si]; if (!C) return;
+      [0.2, 0.8].forEach(f => { const p = this.at(C, f, M, ws, flat, w, h); if (!inside(p)) return; const q = this.X / 2; const b = [p[0] - q, p[1] - q, p[0] + q, p[1] + q]; if (hit(b)) return; boxes.push(b); quad(p, this.xr, this.X, this.X, 1, 0, 0); });
+    });
+    if (names) {
+      const k = Math.min(1, 0.82 + (z - 12.5) * 0.06), next = new Set();
+      // Reihenfolge: Lifte der Route, dann was schon zu sehen war (kein Flackern), dann der Rest
+      const rank = o => CableLayer.hl.has(o.si) ? 0 : this.shown.has(o.si) ? 1 : 2;
+      this.items.slice().sort((a, b) => rank(a) - rank(b)).forEach(o => {
+        const C = CABLE[o.si], a = this.at(C, 0, M, ws, flat, w, h), b = this.at(C, 1, M, ws, flat, w, h), cw = o.r[2] / this.d * k, ch = o.r[3] / this.d * k;
+        if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1]) < cw * 0.8) return; // Seil auf dem Bild zu kurz für den Namen
+        for (const f of [0.5, 0.35, 0.65]) {
+          const p = this.at(C, f, M, ws, flat, w, h); if (!inside(p)) continue;
+          const p1 = this.at(C, f - 0.04, M, ws, flat, w, h), p2 = this.at(C, f + 0.04, M, ws, flat, w, h); if (!p1 || !p2) continue;
+          let ux = p2[0] - p1[0], uy = p2[1] - p1[1]; const l = Math.hypot(ux, uy) || 1; ux /= l; uy /= l; if (ux < 0) { ux = -ux; uy = -uy; }
+          const off = ch / 2 + 2, cx = p[0] + uy * off, cy = p[1] - ux * off, B = [];
+          for (let i = 0; i <= 4; i++) { const e = (i / 4 - 0.5) * (cw - ch), s = ch * 0.42; B.push([cx + ux * e - s, cy + uy * e - s, cx + ux * e + s, cy + uy * e + s]); }
+          if (B.some(hit)) continue;
+          boxes.push(...B); next.add(o.si); quad(p, o.r, cw, ch, ux, uy, off); break;
+        }
+      });
+      this.shown = next;
+    }
+    this.n = V.length / 6; if (!this.n) return;
+    gl.useProgram(this.pr); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.tex); gl.uniform1i(this.u, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(V), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(this.a); gl.vertexAttribPointer(this.a, 4, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(this.b); gl.vertexAttribPointer(this.b, 2, gl.FLOAT, false, 24, 16);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.disable(gl.CULL_FACE);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLES, 0, this.n);
+    gl.disableVertexAttribArray(this.a); gl.disableVertexAttribArray(this.b);
   }
 };
 function liftCables(segs) {
@@ -1285,7 +1378,7 @@ function liftLiveMap() {
   map.setPaintProperty('lifts', 'line-color', ids.length ? ['case', ['in', ['get', 'i'], ['literal', ids]], '#9ea8b3', '#2e3640'] : '#2e3640');
   map.setPaintProperty('lift-names', 'text-color', ids.length ? ['case', ['in', ['get', 'i'], ['literal', ids]], '#c5221f', '#1f2a33'] : '#1f2a33');
   map.setLayoutProperty('lift-names', 'text-field', ids.length ? ['case', ['in', ['get', 'i'], ['literal', ids]], ['concat', '× ', ['get', 'name']], ['get', 'name']] : ['get', 'name']);
-  CableLayer.rebuild();
+  CableLayer.rebuild(); LiftLabels.reset();
   if (Nav.active && stopEdges) setRouteStops(stopEdges);
   if (state.mode === 'dir' && !Nav.active && state.alts && state.alts.length) computeRoute();
 }
@@ -1729,15 +1822,15 @@ function walkRoute(a, b) {
 // Ein- und Ausstieg jedes Lifts der Route deutlich markieren (die Liftstationen liegen sonst unter der Routenlinie).
 // Als HTML-Marker: die sitzen auch im 3D-Gelände sicher obenauf (Symbol-/Kreis-Ebenen verschwinden dort teils).
 let routeStops = [];
-let stopEdges = null;
 function setRouteStops(edges) {
   stopEdges = edges;
-  routeStops.forEach(m => m.remove()); routeStops = [];
+  routeStops.forEach(m => m.remove()); routeStops = []; LiftLabels.shut.clear(); map.triggerRepaint();
   (edges || []).forEach(e => {
     if (e.kind !== 'lift') return;
     const c = edgeCoords(e); if (!c || c.length < 2) return;
     const shut = !e.riding && G.closed && G.closed.has(e.seg);
-    if (shut) [c[0], midOf(c)].forEach(p => routeStops.push(new maplibregl.Marker({ element: shutX() }).setLngLat(p).addTo(map))); // rotes X am Einstieg und auf halber Strecke
+    if (shut && CABLE[e.seg]) LiftLabels.shut.add(e.seg); // rotes X oben am Seil
+    else if (shut) routeStops.push(new maplibregl.Marker({ element: shutX() }).setLngLat(midOf(c)).addTo(map));
     (e.riding ? [[c[c.length - 1], true]] : [[c[0], false], [c[c.length - 1], true]]).forEach(([p, out]) => {
       const el = document.createElement('div'); el.className = 'rstop' + (out ? ' out' : '') + (shut ? ' shut' : '');
       const t = document.createElement('span'); t.textContent = I18N.tr(shut && !out ? 'Geschlossen' : out ? 'Ausstieg' : 'Einstieg'); el.appendChild(t);
@@ -1899,7 +1992,14 @@ function renderRoute(fit) {
   }
 }
 // In 3D hängt das Seil in der Luft; die Linie am Boden ist dann nur noch ein zarter Schatten
+// Am Boden steht der Name nur noch in 2D oder wenn für einen Lift das Seil (Höhendaten) fehlt – sonst schreibt ihn LiftLabels oben ans Seil
+function liftNames() {
+  if (!map.getLayer('lift-names')) return;
+  const lift = ['==', ['get', 'kind'], 'lift'];
+  map.setFilter('lift-names', is3d ? ['all', lift, ['!', ['in', ['get', 'i'], ['literal', Object.keys(CABLE).map(Number)]]]] : lift);
+}
 function liftGround() {
+  liftNames();
   if (!map.getLayer('lifts')) return;
   const dim = CableLayer.dim;
   map.setPaintProperty('lifts', 'line-opacity', is3d ? (dim ? 0.12 : 0.28) : (dim ? 0.4 : 1));

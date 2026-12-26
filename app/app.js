@@ -65,6 +65,18 @@ function set3d(on) {
 const KEY3D = 'skinavi.3dwahl';
 $('btn3d').onclick = () => { demOff = false; set3d(!is3d); localStorage.setItem(KEY3D, is3d ? '1' : '0'); USE.x('feat', is3d ? '3D an' : '3D aus'); };
 // MapLibre 4: nach abgebrochenen Kamerafahrten bleibt die Geländehöhe manchmal eingefroren → Kamera im Berg, Karte weiß
+// Kamera nie im Berg (Flo 26.12.: „in 3D tief gedreht ist man im Berg und sie hängt“): beim Kippen/Drehen/Zoomen von Hand
+// die Neigung so weit zurücknehmen, dass die Kamera mind. 120 m über dem Gelände unter ihr bleibt. Navigation hat ihre eigene Kamera.
+let camGuard = false;
+map.on('move', e => {
+  if (camGuard || !e.originalEvent || !is3d || !map.terrain || (typeof Nav !== 'undefined' && Nav.active)) return;
+  const tr = map.transform;
+  for (let k = 0; k < 6; k++) {
+    const cp = tr.getCameraPosition(), ground = map.terrain.getElevationForLngLatZoom(cp.lngLat, tr.zoom);
+    if (!isFinite(cp.altitude) || !isFinite(ground) || cp.altitude >= ground + 120 || map.getPitch() <= 20) break;
+    camGuard = true; try { map.jumpTo({ pitch: Math.max(20, map.getPitch() - 4) }); } finally { camGuard = false; }
+  }
+});
 map.on('moveend', () => { setTimeout(() => { if (map._elevationFreeze && !map.isMoving()) { map._elevationFreeze = false; map.triggerRepaint(); } }, 50); });
 // Höhendaten gar nicht erreichbar (z. B. kein Netz): vorübergehend 2D, damit die Karte sichtbar bleibt, und von selbst zurück auf 3D,
 // sobald wieder eine Höhenkachel kommt. Einzelne Aussetzer (schwacher Empfang, abgebrochene Kacheln) schalten 3D nicht ab.
@@ -89,11 +101,36 @@ addEventListener('online', () => { if (demOff) demRetry(); });
 async function loadData() {
   const r = await fetch(AREA.files.ski);
   if (!r.ok) throw new Error('Daten ' + r.status);
-  return r.json();
+  const txt = await r.text();
+  let h = txt.length; for (let i = 0; i < txt.length; i += 61) h = (h * 31 + txt.charCodeAt(i)) | 0; // Fingerabdruck der Pistendaten
+  return { osm: JSON.parse(txt), fp: AREA.files.ski + '|' + txt.length + '|' + h };
+}
+// Routennetz: die teure Lücken-Suche (Fußwege zwischen Pisten/Liften) einmal rechnen und im Handy speichern.
+// Ab dem 2. Start nur noch laden (Graph identisch, geprüft per Fingerabdruck der Daten + GRAPH_VER in graph.js).
+const PACK_URL = fp => '/__graphpack/' + encodeURIComponent(fp);
+async function loadPack(fp) {
+  try {
+    const c = await caches.open('graphpack'), r = await c.match(PACK_URL(fp)); if (!r) return null;
+    const buf = await r.arrayBuffer(), hd = new Int32Array(buf, 0, 3), m = hd[2];
+    return { v: hd[0], n: hd[1], a: new Int32Array(buf, 12, m), b: new Int32Array(buf, 12 + 4 * m, m), d: new Float64Array(buf.slice(12 + 8 * m)) };
+  } catch (e) { return null; }
+}
+async function savePack(fp, p) {
+  try {
+    const m = p.a.length;
+    const c = await caches.open('graphpack');
+    for (const k of await c.keys()) await c.delete(k); // nur die aktuelle Fassung behalten
+    await c.put(PACK_URL(fp), new Response(new Blob([new Int32Array([p.v, p.n, m]), p.a, p.b, p.d])));
+  } catch (e) {}
 }
 // Pistendaten sofort laden und den Routen-Graphen bauen – parallel zur Karte, nicht erst nach deren „load“
 // (das kommt erst, wenn alle Kacheln der ersten Ansicht da sind: am Handy oft Sekunden später)
-const DATA_P = loadData().then(osm => { const segs = SkiGraph.extractSegments(osm); const g = SkiGraph.buildGraph(segs); g.LIFT_NAMES = SkiGraph.LIFT_NAMES; return { segs, g }; });
+const DATA_P = loadData().then(async ({ osm, fp }) => {
+  const segs = SkiGraph.extractSegments(osm), pack = await loadPack(fp);
+  const g = SkiGraph.buildGraph(segs, pack); g.LIFT_NAMES = SkiGraph.LIFT_NAMES;
+  if (g.walkPack !== pack) setTimeout(() => savePack(fp, g.walkPack), 3000); // nach dem Start speichern
+  return { segs, g };
+});
 DATA_P.catch(() => {});
 const POI_P = Promise.all([fetch(AREA.files.poi).then(r => r.json()), Apres.load().catch(() => null)]).then(([list, ap]) => ap ? Apres.tag(list, ap) : list);
 POI_P.catch(() => {});
@@ -1540,7 +1577,11 @@ function goalNode(b, seeds) {
   for (const [j, d] of G.near(b, 400)) { const t = cost[j] + d * 1.3 / WALK_MS + climbSec(G.nodes[j], b); if (isFinite(t) && (!best || t < best[0])) best = [t, j, d]; }
   return best ? [best[1], best[2]] : nb;
 }
-function computeRoute() {
+// Zwei Schritte (Flo 26.12. „schneller“): erst nur die vorgewählte Variante rechnen und sofort zeigen,
+// gleich danach alle Alternativen + Bus. Die Liste wächst dann nur, die gezeigte Route bleibt.
+let routeGen = 0;
+function computeRoute(phase) {
+  const quick = phase !== 'full', gen = quick ? ++routeGen : routeGen;
   state.mode = 'dir';
   Apres.takeHome();
   showDirUi();
@@ -1558,19 +1599,21 @@ function computeRoute() {
   if (!seeds.length) seeds = SkiGraph.farSeeds(G, a, 6);
   LiftLive.sync(G);
   const toSeeds = s => s.map(x => [x[0], x[1]]); let nb = goalNode(b, toSeeds(seeds));
-  state.alts = nb && seeds.length ? SkiGraph.alternatives(G, toSeeds(seeds), nb[0], { freeride: FREERIDE() }) : [];
+  const prefOpt = localStorage.getItem('skinavi.opt') || 'black';
+  const aopt = { freeride: FREERIDE(), only: quick ? (FREERIDE() ? 'freeride' : /^(blue|red|black|all|fewlifts)$/.test(prefOpt) ? prefOpt : 'black') : null };
+  state.alts = nb && seeds.length ? SkiGraph.alternatives(G, toSeeds(seeds), nb[0], aopt) : [];
   // Nur über geschlossene Lifte erreichbar: Route trotzdem zeigen (statt stundenlangem Fußweg), der Hinweis im Routenblatt nennt den Lift
   if (!state.alts.length && G.closed && seeds.length) openAll(() => {
     nb = goalNode(b, toSeeds(seeds));
-    if (nb) state.alts = SkiGraph.alternatives(G, toSeeds(seeds), nb[0], { freeride: FREERIDE() });
+    if (nb) state.alts = SkiGraph.alternatives(G, toSeeds(seeds), nb[0], aopt);
   });
-  if (!state.alts.length && nb && !ride) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0], { freeride: FREERIDE() }); }
+  if (!state.alts.length && nb && !ride) { const fs = SkiGraph.farSeeds(G, a, 40); state.alts = SkiGraph.alternatives(G, toSeeds(fs), nb[0], aopt); }
   state.alts.forEach(x => { addWalkLegs(x.route, a, b, x.route.start, nb[0], !!ride); if (ride) { SkiGraph.prependRide(G, x.route, ride); x.lifts += 1; } });
   // Erst jetzt steckt der Fußweg zum Einstieg in der Zeit → neu sortieren und die Schnellste (ohne Skirouten) neu bestimmen
   state.alts.sort((p, q) => p.route.time - q.route.time);
-  const quick = state.alts.find(x => x.hardest < 4);
-  state.alts.forEach(x => { x.fastest = x === quick; });
-  if (seeds.length && seeds[0][2] > WALK_MAX_M) toast(`Du bist ${fmtLen(seeds[0][2])} vom Skigebiet entfernt. Die Anreise ist hier nur grob zu Fuß gerechnet.`);
+  const fastAlt = state.alts.find(x => x.hardest < 4);
+  state.alts.forEach(x => { x.fastest = x === fastAlt; });
+  if (quick && seeds.length && seeds[0][2] > WALK_MAX_M) toast(`Du bist ${fmtLen(seeds[0][2])} vom Skigebiet entfernt. Die Anreise ist hier nur grob zu Fuß gerechnet.`);
   // Ziel zu Fuß schneller als über Lifte/Pisten (z. B. beide im Ort) → reiner Fußweg als Option
   const direct = SkiGraph.dist(a, b), walkT = direct * 1.3 / WALK_MS + climbSec(a, b);
   const noGraph = !state.alts.length && !state.to.station; // Pisten/Lifte fanden keinen Weg → nur Fußweg möglich
@@ -1582,6 +1625,11 @@ function computeRoute() {
     if (state.alts.length > 5) state.alts.length = 5;
   }
   const altsNow = state.alts;
+  if (quick) { // schnelle erste Antwort: zeigen, Rest gleich nachrechnen (nicht, wenn inzwischen etwas anderes gewählt wurde)
+    state.sel = 0; state.footP = null; markClosed(state.alts); renderRoute(true);
+    setTimeout(() => { if (gen === routeGen && state.alts === altsNow && state.mode === 'dir' && !Nav.active) computeRoute('full'); }, 0);
+    return;
+  }
   USE.hit('route'); USE.x('dest', state.to.name || 'Kartenpunkt'); USE.x('area', USE.area(a));
   if (noGraph) USE.x('noroute', (state.to.name || 'Kartenpunkt') + ' (von ' + USE.area(a) + ')');
   // Busdaten + Höhenmodell sind meist schon geladen (beim Start vorgeladen): dann Bus gleich mitrechnen,
@@ -1614,7 +1662,7 @@ function computeRoute() {
   const selA = state.alts[state.sel];
   state.footP = footPaths(selA ? [selA].concat(altsNow.filter(x => x !== selA)) : altsNow, a);
   state.footP.then(changed => { if (changed && state.alts === altsNow && state.mode === 'dir' && !Nav.active) renderRoute(false); });
-  renderRoute(true);
+  renderRoute(false); // Kamera wurde schon im ersten Schritt eingepasst
   // Skirouten nachträglich mit Lawinen-Hinweis versehen
   if (state.alts.some(a => a.route.steps.some(s => s.diff === 4))) {
     const alts = state.alts;

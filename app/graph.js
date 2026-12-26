@@ -22,6 +22,7 @@
   const CLIMB_S_PER_M = 30;   // Strafzeit pro Höhenmeter bergauf ohne Lift
   const ONEWAY_CLIMB_S_PER_M = 5;
   const MAX_SKI_CLIMB = 4;    // max. Anstieg pro Pistenabschnitt (Höhenmodell ist ungenau)
+  const GRAPH_VER = 1;         // bei Änderung an buildGraph/SNAP-Werten hochzählen → gespeicherte Fußweg-Lücken werden neu berechnet
   const SNAP_M = 35;           // Knoten verschiedener Wege näher als das werden verbunden
   const LIFT_SNAP_M = 90;      // Liftstationen suchen Pisten in diesem Umkreis
 
@@ -124,7 +125,9 @@
   }
 
   // Baut den gerichteten Graphen.
-  function buildGraph(segs) {
+  // pack (optional): vorab berechnete Fußweg-Lücken {n, a: Int32Array, b: Int32Array, d: Float32Array} aus einem früheren Start.
+  // Passt pack zur Knotenzahl, entfällt die teure Nachbarsuche (am Handy ~1 s). Ergebnis-Graph ist identisch.
+  function buildGraph(segs, pack) {
     const nodes = [];        // [lon, lat]
     const ele = [];          // Höhe je Knoten (m) oder null
     const keyToId = new Map();
@@ -198,6 +201,13 @@
     // Lücken schließen: kurze Geh-/Schiebe-Verbindungen zwischen verschiedenen Wegen
     const isLiftEnd = new Set();
     segs.forEach(s => { if (s.kind === 'lift') { isLiftEnd.add(s.nodeIds[0]); isLiftEnd.add(s.nodeIds[s.nodeIds.length - 1]); } });
+    const walk = (i, j, d) => add(i, j, { cost: 10 + d / WALK_SPEED + climbCost(i, j), kind: 'walk', len: d });
+    if (pack && pack.v === GRAPH_VER && pack.n === nodes.length) {
+      for (let k = 0; k < pack.a.length; k++) walk(pack.a[k], pack.b[k], pack.d[k]);
+      return { nodes, ele, edges, segs, near, walkPack: pack };
+    }
+    const PA = [], PB = [], PD = [];
+    const walkRec = (i, j, d) => { PA.push(i); PB.push(j); PD.push(d); walk(i, j, d); };
     // Pro Knoten nur zum jeweils nächsten Knoten jedes anderen Wegs verbinden (hält den Graphen klein)
     for (let i = 0; i < nodes.length; i++) {
       if (isOnlyLiftMiddle(i)) continue;
@@ -213,9 +223,9 @@
       const done = new Set();
       for (const [j, d] of best.values()) {
         if (done.has(j)) continue; done.add(j);
-        add(i, j, { cost: 10 + d / WALK_SPEED + climbCost(i, j), kind: 'walk', len: d });
+        walkRec(i, j, d);
         // Liftstationen haben den größeren Radius: auch den Weg zur Station anlegen
-        if (isLiftEnd.has(i) && d > SNAP_M) add(j, i, { cost: 10 + d / WALK_SPEED + climbCost(j, i), kind: 'walk', len: d });
+        if (isLiftEnd.has(i) && d > SNAP_M) walkRec(j, i, d);
       }
     }
     function isOnlyLiftMiddle(n) {
@@ -223,7 +233,7 @@
       return !isLiftEnd.has(n);
     }
 
-    return { nodes, ele, edges, segs, near };
+    return { nodes, ele, edges, segs, near, walkPack: { v: GRAPH_VER, n: nodes.length, a: Int32Array.from(PA), b: Int32Array.from(PB), d: Float64Array.from(PD) } };
   }
 
   function parseDuration(v) {
@@ -540,17 +550,18 @@
     const full = x => x.route.time + (x.route.lead || 0); // samt Fußweg zum Einstieg, sonst gewinnt eine weit entfernte Piste
     const out = [], fr = aopts && aopts.freeride;
     const meta = (r, o, id, label) => ({ id, key: r.path.join(','), labels: [label], maxDiff: o.maxDiff, hardest: Math.max(-1, ...r.edges.filter(e => e.kind === 'piste').map(e => e.diff)), lifts: r.steps.filter(s => s.kind === 'lift').length, route: r });
-    for (const o of OPTIONS) {
+    const only = aopts && aopts.only; // schnelle erste Antwort: nur diese eine Variante, Rest kommt gleich danach
+    for (const o of only ? OPTIONS.filter(o => o.id === only).concat(OPTIONS.some(o => o.id === only) ? [] : [OPTIONS[2]]) : OPTIONS) {
       const r = route(g, from, to, o.maxDiff, o);
       if (!r) continue;
       const m = meta(r, o, o.id, o.label), same = out.find(x => x.key === m.key);
       if (same) { same.labels.push(o.label); continue; }
       out.push(m);
     }
-    if (fr) { const r = route(g, from, to, 4, { prefer4: 0.4 }); if (r && r.edges.some(e => e.diff === 4 && e.kind === 'piste')) { const m = meta(r, { maxDiff: 4 }, 'freeride', 'Skirouten'); m.freeride = true; const same = out.find(x => x.key === m.key); if (same) { same.freeride = true; } else out.push(m); } }
+    if (fr && (!only || only === 'freeride')) { const r = route(g, from, to, 4, { prefer4: 0.4 }); if (r && r.edges.some(e => e.diff === 4 && e.kind === 'piste')) { const m = meta(r, { maxDiff: 4 }, 'freeride', 'Skirouten'); m.freeride = true; const same = out.find(x => x.key === m.key); if (same) { same.freeride = true; } else out.push(m); } }
     // Wie bei Google: echte Alternativstrecken (andere Pisten/Lifte), nicht nur andere Schwierigkeit
     const base = out.find(x => x.id === 'black') || out[0];
-    if (base) {
+    if (base && !only) {
       const segLen = r => { const m = new Map(); r.edges.forEach(e => { if (e.seg != null && e.kind !== 'walk') m.set(e.seg, (m.get(e.seg) || 0) + e.len); }); return m; };
       const pen = new Set(segLen(base.route).keys());
       for (let k = 0; k < 4; k++) {

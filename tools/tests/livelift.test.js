@@ -29,7 +29,13 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
   await run('10:30, echter Stand', '10:30', '', async p => {
     ok((await p.evaluate(() => G.closed && G.closed.size)) === shut.length, `${shut.length} Lifte gesperrt`);
     const r = await go(p, 'Galzigbahn', 'Ulmer Hütte'); console.log(JSON.stringify(r));
-    ok(/Gerade geschlossen: .*Valluga/.test(r.hint) && r.alts[0].closed, 'Pass dicht: Hinweis nennt geschlossene Lifte'); if (OUT) await p.screenshot({ path: OUT + '/live-route.png' });
+    ok(/Gerade geschlossen: .*Valluga/.test(r.hint) && r.alts[0].closed, 'Pass dicht: Hinweis nennt geschlossene Lifte'); 
+    ok(await p.evaluate(() => document.querySelectorAll('.shutx').length === 4 && document.querySelectorAll('.si.shut').length === 2), 'rotes X an beiden geschlossenen Liften der Route und in der Liste');
+    if (OUT) { await p.screenshot({ path: OUT + '/live-route.png' }); await p.evaluate(() => { $('sheet').style.display = 'none'; const c = midOf(G.segs.find(s => s.name === 'Vallugabahn I').coords); map.jumpTo({ center: c, zoom: 12.8 }); }); await p.waitForTimeout(2000); await p.screenshot({ path: OUT + '/live-x.png' }); await p.evaluate(() => { $('sheet').style.display = ''; }); }
+    ok(await p.evaluate(() => /10 zu/.test($('liftChip').textContent)), 'Knopf „Lifte · 10 zu“');
+    const bd = await p.evaluate(() => { showBoard(); const n = document.querySelectorAll('.lbr').length, first = document.querySelector('.lbr').className; $('lbQ').value = 'schindler'; $('lbQ').oninput(); const f = document.querySelectorAll('.lbr').length, x = document.querySelectorAll('.shutx').length; $('lbQ').value = ''; $('lbQ').oninput(); return { n, first, f, x }; });
+    ok(bd.n > 80 && /closed/.test(bd.first) && bd.f === 1 && bd.x === 0, 'Anzeigetafel: Liste, Suche, Route weg ' + JSON.stringify(bd)); if (OUT) { await p.waitForTimeout(500); await p.screenshot({ path: OUT + '/live-tafel.png' }); }
+    await p.evaluate(() => document.querySelector('.lbr').click()); ok(await p.evaluate(() => /Geschlossen/.test(document.querySelector('.llive').textContent)), 'Lift in der Tafel antippen zeigt Status');
     const v = await go(p, 'Galzigbahn', 'Vallugabahn II'); ok(v.alts[0].lifts.includes('Vallugabahn I'), 'kein stundenlanger Fußweg als Ersatz');
     const u = await go(p, 'Galzigbahn', 'Kapallbahn'); ok(u.alts.length && !u.alts.some(x => x.closed), 'offene Route bleibt offen');
     if (OUT) { await p.evaluate(() => { goBack(); hideSheet(); map.jumpTo({ center: [10.222, 47.145], zoom: 13 }); }); await p.waitForTimeout(2500); await p.screenshot({ path: OUT + '/live-karte.png' }); }

@@ -206,7 +206,7 @@ onMapReady(async () => {
   // Beschriftungen (Orte, Gipfel) über Pisten und Lifte legen
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 2500); // nicht ewig auf die letzte Kachel warten
-  LiftLive.start(G, liftLiveMap);
+  LiftLive.start(G, liftLiveMap, liftChip); liftChip();
   geoInit(); afterAreaSwitch();
   // Erster Start: Testversion-Hinweis sofort nach dem Startbild, Mitmach-Frage später; nicht über ein offenes Blatt legen
   // Erster Start: EIN Blatt (Sprache, Testversion, Mitmachen) und EIN Knopf, der Standort + Kompass gleich mit anfragt (Flo 21.12.: „alles mit einmal“)
@@ -1248,11 +1248,36 @@ function showPlace(p) {
 
 function liftLive(p) {
   const l = LiftLive.of(G.segs.indexOf(p.seg)); if (!l) return;
-  const ph = LiftLive.phase(l), txt = { open: 'Offen', closed: 'Geschlossen', over: 'Betriebsschluss', soon: 'Öffnet heute noch' }[ph];
+  const ph = LiftLive.phase(l), txt = PH_TXT[ph];
   const el = document.createElement('div'); el.className = 'llive ' + ph;
   el.innerHTML = `<i></i><b>${txt}</b>${l.h ? `<span class="notranslate">${esc(l.h.replace('-', '–'))}</span>` : ''}<span class="muted notranslate">skiarlberg.at, ${LiftLive.time()}</span>`;
-  const a = document.querySelector('#sheetBody .actions'); if (a) a.before(el);
+  const nt = document.createElement('div'); nt.className = 'llnote'; nt.textContent = BOARD_NOTE;
+  const a = document.querySelector('#sheetBody .actions'); if (a) a.before(el, nt);
 }
+// ---------- Anzeigetafel: alle Lifte mit offen/zu, antippen = Lift öffnen (Flo 26.12.) ----------
+const PH_TXT = { open: 'Offen', closed: 'Geschlossen', over: 'Betriebsschluss', soon: 'Öffnet heute noch' }, PH_ORD = { closed: 0, over: 1, soon: 2, open: 3 };
+const BOARD_NOTE = 'Am aktuellsten ist die Anzeigetafel an der Talstation.';
+function liftChip() {
+  const c = $('liftChip'); if (!AREA.liftLive) { c.classList.add('hidden'); return; }
+  const n = LiftLive.list().filter(x => x.ph === 'closed').length;
+  c.classList.remove('hidden'); c.innerHTML = ico('lift') + '<span>Lifte</span>' + (n ? `<b class="badge zu">${n} zu</b>` : '');
+  if (c.classList.contains('on') && $('lbList')) boardRows();
+}
+function showBoard() {
+  if (state.mode === 'dir') { clearRoute(); setMarker('start', null); $('dirhead').classList.add('hidden'); $('searchbar').classList.remove('hidden'); }
+  state.mode = 'place'; state.place = null; setChip($('liftChip')); poiFocus(null); setMarker('goal', null); $('btnBack').classList.remove('hidden');
+  sheet(`<h2>${ico('lift')} <span>Anzeigetafel Lifte</span></h2><div class="lifthint">${ico('eye')}<span>${BOARD_NOTE}</span></div>
+    <input id="lbQ" class="lbq" type="search" placeholder="Lift suchen" autocomplete="off"><div id="lbList"></div>`);
+  $('lbQ').oninput = boardRows; boardRows(); LiftLive.load();
+}
+function boardRows() {
+  const all = LiftLive.list(), f = LiftLive.norm($('lbQ').value), n = s => LiftLive.norm(s);
+  if (!all.length) { $('lbList').innerHTML = `<p class="sub">Gerade kein Live-Status da.</p><a class="btn" href="${liftStatusUrl(AREA.center)}" target="_blank" rel="noopener">Live-Status ansehen</a>`; return; }
+  const rows = all.filter(x => !f || n(x.l.n).includes(f)).sort((a, b) => PH_ORD[a.ph] - PH_ORD[b.ph] || a.l.n.localeCompare(b.l.n, 'de'));
+  $('lbList').innerHTML = `<div class="sub"><span>Abgefragt um</span> ${LiftLive.time()} · skiarlberg.at</div>` + (rows.map(x => `<button class="lbr ${x.ph}" data-lift="${x.i}"><i></i><b class="notranslate">${esc(x.l.n)}</b><span>${PH_TXT[x.ph]}</span><small class="notranslate">${esc(x.l.h.replace('-', '–'))}</small></button>`).join('') || '<p class="sub">Kein Lift gefunden</p>');
+  document.querySelectorAll('[data-lift]').forEach(b => b.onclick = () => { const s = G.segs[+b.dataset.lift]; showPlace({ name: s.name, sub: (SkiGraph.LIFT_NAMES[s.liftType] || 'Lift') + ' · Talstation', icon: '🚡', coord: s.coords[0], seg: s }); });
+}
+$('liftChip').onclick = () => { if ($('liftChip').classList.contains('on')) goBack(); else { USE.x('feat', 'Anzeigetafel'); showBoard(); } };
 // Geschlossene Lifte auf der Karte blassgrau, Name mit × in Rot (nur mit frischem Live-Status), Routenblatt bei Änderung neu rechnen
 function liftLiveMap() {
   if (!G || !map.getLayer('lifts')) return;
@@ -1261,6 +1286,7 @@ function liftLiveMap() {
   map.setPaintProperty('lift-names', 'text-color', ids.length ? ['case', ['in', ['get', 'i'], ['literal', ids]], '#c5221f', '#1f2a33'] : '#1f2a33');
   map.setLayoutProperty('lift-names', 'text-field', ids.length ? ['case', ['in', ['get', 'i'], ['literal', ids]], ['concat', '× ', ['get', 'name']], ['get', 'name']] : ['get', 'name']);
   CableLayer.rebuild();
+  if (Nav.active && stopEdges) setRouteStops(stopEdges);
   if (state.mode === 'dir' && !Nav.active && state.alts && state.alts.length) computeRoute();
 }
 function liftVis(p) {
@@ -1703,18 +1729,28 @@ function walkRoute(a, b) {
 // Ein- und Ausstieg jedes Lifts der Route deutlich markieren (die Liftstationen liegen sonst unter der Routenlinie).
 // Als HTML-Marker: die sitzen auch im 3D-Gelände sicher obenauf (Symbol-/Kreis-Ebenen verschwinden dort teils).
 let routeStops = [];
+let stopEdges = null;
 function setRouteStops(edges) {
+  stopEdges = edges;
   routeStops.forEach(m => m.remove()); routeStops = [];
   (edges || []).forEach(e => {
     if (e.kind !== 'lift') return;
     const c = edgeCoords(e); if (!c || c.length < 2) return;
+    const shut = !e.riding && G.closed && G.closed.has(e.seg);
+    if (shut) [c[0], midOf(c)].forEach(p => routeStops.push(new maplibregl.Marker({ element: shutX() }).setLngLat(p).addTo(map))); // rotes X am Einstieg und auf halber Strecke
     (e.riding ? [[c[c.length - 1], true]] : [[c[0], false], [c[c.length - 1], true]]).forEach(([p, out]) => {
-      const el = document.createElement('div'); el.className = 'rstop' + (out ? ' out' : '');
-      const t = document.createElement('span'); t.textContent = I18N.tr(out ? 'Ausstieg' : 'Einstieg'); el.appendChild(t);
+      const el = document.createElement('div'); el.className = 'rstop' + (out ? ' out' : '') + (shut ? ' shut' : '');
+      const t = document.createElement('span'); t.textContent = I18N.tr(shut && !out ? 'Geschlossen' : out ? 'Ausstieg' : 'Einstieg'); el.appendChild(t);
       routeStops.push(new maplibregl.Marker({ element: el }).setLngLat(p).addTo(map));
     });
   });
   rstopZoom();
+}
+function shutX() { const el = document.createElement('div'); el.className = 'shutx'; el.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 5 19 19M19 5 5 19"/></svg>'; return el; }
+function midOf(c) { // Punkt auf halber Länge
+  const cum = [0]; for (let i = 1; i < c.length; i++) cum.push(cum[i - 1] + SkiGraph.dist(c[i - 1], c[i]));
+  const h = cum[cum.length - 1] / 2; let i = 1; while (i < c.length - 1 && cum[i] < h) i++;
+  const t = (h - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [c[i - 1][0] + (c[i][0] - c[i - 1][0]) * t, c[i - 1][1] + (c[i][1] - c[i - 1][1]) * t];
 }
 function rstopZoom() { document.body.classList.toggle('rs-far', map.getZoom() < 13.5); }
 map.on('zoomend', rstopZoom);
@@ -1745,10 +1781,11 @@ function shutLifts(r) { return G.closed ? [...new Set(r.edges.filter(e => e.kind
 function liftLiveHint(r) {
   const segs = [...new Set(r.edges.filter(e => e.kind === 'lift' && !e.riding && e.seg != null).map(e => e.seg))], shut = shutLifts(r);
   const src = `<a href="${liftStatusUrl(G.nodes[r.edges.find(e => e.kind === 'lift' && !e.riding).from] || AREA.center)}" target="_blank" rel="noopener">skiarlberg.at</a>`;
-  if (shut.length) return `<div class="lifthint warn">${ico('lift')}<span><span>Gerade geschlossen:</span> <b class="notranslate">${esc(shut.join(', '))}</b> · ${src}, ${LiftLive.time()}</span></div>`;
+  const note = ` <span>${BOARD_NOTE}</span> <button class="lblink" onclick="showBoard()">Alle Lifte ansehen</button>`;
+  if (shut.length) return `<div class="lifthint warn">${ico('lift')}<span><span>Gerade geschlossen:</span> <b class="notranslate">${esc(shut.join(', '))}</b> · ${src}, ${LiftLive.time()}.${note}</span></div>`;
   const st = segs.map(i => LiftLive.of(i));
   if (!st.length || !st.every(x => x && LiftLive.phase(x) === 'open')) return ''; // nicht für alle Lifte bekannt → alter Hinweis mit Link
-  return `<div class="lifthint">${ico('lift')}<span><span>Alle Lifte dieser Route sind offen.</span> ${src}, ${LiftLive.time()}</span></div>`;
+  return `<div class="lifthint">${ico('lift')}<span><span>Alle Lifte dieser Route sind offen.</span> ${src}, ${LiftLive.time()}.${note}</span></div>`;
 }
 function liftHint(r) {
   const lift = r.edges.find(e => e.kind === 'lift' && !e.riding); if (!lift) return '';
@@ -1817,11 +1854,13 @@ function renderRoute(fit) {
   const walkLen = r.edges.filter(e => e.kind === 'walk').reduce((s, e) => s + e.len, 0);
   const busLen = r.edges.filter(e => e.kind === 'bus').reduce((s, e) => s + e.len, 0);
   const lenTxt = [len > 30 ? fmtLen(len) + ' Abfahrt' : '', busLen ? fmtLen(busLen) + ' Bus' : '', walkLen > 30 ? fmtLen(walkLen) + ' zu Fuß' : ''].filter(Boolean).join(' · ');
+  const shutNow = shutLifts(r);
   const steps = r.steps.map(s => {
     const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : s.kind === 'bus' ? 'bus' : `d${s.diff ?? 1}`;
     const ic = ico(s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : s.kind === 'bus' ? 'bus' : 'ski');
     const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Skiroute: markiert und gesichert, nicht präpariert · steilste Stelle ${s.risk.slope}° · Lawinenstufe ${s.risk.level}</div>` : '';
-    return `<li><span class="si ${cls}">${ic}</span><span><div class="st">${esc(s.label)}${s.sub ? ` <span class="pname notranslate">${esc(s.sub)}</span>` : ''}</div><div class="sm">${s.kind === 'bus' ? esc(s.info) : `${fmtLen(s.len)} · ${fmtMin(s.time)}`}</div>${rw}</span></li>`;
+    const zu = s.kind === 'lift' && !s.riding && shutNow.includes(s.name);
+    return `<li><span class="si ${cls}${zu ? ' shut' : ''}">${ic}</span><span><div class="st">${esc(s.label)}${s.sub ? ` <span class="pname notranslate">${esc(s.sub)}</span>` : ''}</div><div class="sm">${s.kind === 'bus' ? esc(s.info) : `${fmtLen(s.len)} · ${fmtMin(s.time)}`}${zu ? ' · <b class="zu">Geschlossen</b>' : ''}</div>${rw}</span></li>`;
   }).join('');
   const hard = cur.hardest >= 0 ? `<span class="sw d${cur.hardest}"></span>max. ${DIFF_TXT[cur.hardest]}` : '';
   const late = lateBus(cur);

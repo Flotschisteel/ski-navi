@@ -3,7 +3,7 @@
 // Grundsatz: Was wir nicht sicher wissen, behaupten wir nicht. Alte Daten (> 20 min) und unbekannte Lifte gelten als „kein Status“.
 const LiftLive = (() => {
   const MAX_AGE = 20 * 60e3, EVERY = 3 * 60e3;
-  let data = null, bySeg = new Map(), graph = null, busy = null, onChange = () => {};
+  let data = null, bySeg = new Map(), graph = null, busy = null, onChange = () => {}, onData = () => {};
   // „Bergbahn Lech - Oberlech“ = „Bergbahn Lech-Oberlech“, „Zürsersee“ = „Zürserseebahn“, „Ski-Schaukel“ = „Skischaukel“
   const norm = s => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
@@ -48,17 +48,18 @@ const LiftLive = (() => {
       if (!d || !Array.isArray(d.lifts) || !d.lifts.length || !(d.at > 0)) return;
       const key = () => graph && graph.closed ? [...graph.closed].join() : '', old = key();
       data = d; if (graph) bySeg = match(graph.segs, d.lifts);
-      sync(); if (old !== key()) onChange();
+      sync(); if (old !== key()) onChange(); onData();
     }).catch(() => {}).finally(() => { busy = null; }));
   }
-  function start(g, cb) {
+  function start(g, cb, cbData) {
     if (!enabled()) return;
-    onChange = cb || onChange; sync(g); load();
-    setInterval(() => { const k = String(graph.closed && [...graph.closed]); sync(); if (k !== String(graph.closed && [...graph.closed])) onChange(); if (!document.hidden) load(); }, EVERY);
+    onChange = cb || onChange; onData = cbData || onData; sync(g); load();
+    setInterval(() => { const k = String(graph.closed && [...graph.closed]); sync(); if (k !== String(graph.closed && [...graph.closed])) onChange(); onData(); if (!document.hidden) load(); }, EVERY);
     document.addEventListener('visibilitychange', () => { if (!document.hidden && (!data || Date.now() - data.at > EVERY)) load(); });
   }
   const of = i => fresh() ? bySeg.get(i) || null : null; // {n, s: 'open'|'closed', h: '08:45-16:15'} oder null
   const time = () => data ? new Date(data.at).toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }) : '';
-  return { start, load, sync, of, phase, time, match, norm };
+  const list = () => fresh() ? [...bySeg].map(([i, l]) => ({ i, l, ph: phase(l) })) : []; // alle zugeordneten Lifte
+  return { list, start, load, sync, of, phase, time, match, norm };
 })();
 if (typeof module !== 'undefined') module.exports = LiftLive;

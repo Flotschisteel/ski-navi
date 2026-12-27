@@ -50,6 +50,7 @@ cd app && python3 -m http.server 8000
 - MapLibre GL JS (BSD-3)
 - v96: „Gefahr pro Hang“ + Simulation nur nach Freischaltung je Gerät (`riskOn`/`showUnlock` in `app.js`: Über A2B Ski → 5× auf „Testversion“ tippen → Admin-Passwort, geprüft über `/api/admin`). Nur ausgeblendet, der Code ist öffentlich. Legende Hangneigung für alle (`SLOPE_CLS`, Farben wie `SL` in `terrain.js`). Test `nur-flo.test.js`.
 - v98: Wald + Lawinenverbauung bei „Gefahr pro Hang“ (`tools/schutz.py` → `data/hang<gebiet>-schutz.png`, danach `tools/hang.py` neu laufen lassen). Baumhöhen CHMv2 (Meta/WRI, CC BY 4.0, Bilder © 2016 Vantor), Verbauungen OSM über Overture. Dichter Wald (≥ 50 % Kronendeckung, Bäume ab 5 m) oder Stützwerke: höchstens eine Gefahrenklasse weniger (`shield`), kein Anriss für fremde Lawinen; Wald bremst in der Simulation wie Flow-Py forestFriction (+10° bis +2°). Datei lädt nur mit Freischaltung. Test `schutz.test.js`, `auslauf-alle.test.js` mit `WALD=1`.
+- v102: Lawinenverbauungen, Schneezäune, Dämme und Felskanten auf der Karte (`tools/bauten.py <gebiet>` → `data/bauten<gebiet>.json`, `app/bauten.js`): Linien ab Zoom 12,3, ab 14,3 in 3D (nicht in Navigation/2D). Dazu Luftbild-Knopf (basemap.at Orthofoto, CC BY 4.0, lädt erst beim Einschalten). Nie als „sicher“ beschriften, OSM hat Lücken. Test `bauten.test.js`.
 
 ## Impressum und Nutzungsbedingungen (v100)
 

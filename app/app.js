@@ -95,6 +95,7 @@ function set3d(on) {
   if (on) { map.setTerrain({ source: 'dem', exaggeration: 1.3 }); if (cam) map.easeTo({ pitch: 55, duration: 600 }); }
   else { map.setTerrain(null); if (cam) map.easeTo({ pitch: 0, bearing: 0, duration: 600 }); }
   $('btn3d').textContent = on ? '2D' : '3D';
+  Bauten.show();
   liftGround();
 }
 // Nur der eigene Tipp auf 2D/3D wird gemerkt. Früher speicherte auch der Netz-Notbehelf unten „2D“ → Karte blieb nach einem
@@ -239,6 +240,7 @@ onMapReady(async () => {
     paint: { 'fill-extrusion-color': '#78909c', 'fill-extrusion-base': 0, 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-opacity': 0.95 } });
   map.addLayer({ id: 'stations', type: 'circle', source: 'ski', filter: ['==', ['get', 'kind'], 'station'], minzoom: 12,
     paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, 3.2, 16, 6], 'circle-color': '#fff', 'circle-stroke-color': '#3c4043', 'circle-stroke-width': 2 } });
+  setTimeout(() => Bauten.init(map, AREA.files.bauten).catch(() => {}), 1200); // nach Pisten und Liften, bremst den Start nicht
   map.addLayer({ id: 'lift-names', type: 'symbol', source: 'ski', filter: ['==', ['get', 'kind'], 'lift'], minzoom: 12.5,
     layout: { 'symbol-placement': 'line', 'text-field': ['get', 'name'], 'text-size': ['interpolate', ['linear'], ['zoom'], 12.5, 11, 16, 13.5], 'text-font': FONT.b, 'text-letter-spacing': 0.02 },
     paint: { 'text-color': '#1f2a33', 'text-halo-color': '#fff', 'text-halo-width': 2 } });
@@ -291,7 +293,7 @@ onMapReady(async () => {
     updateAvBtn();
   }).catch(() => {});
   // Start: Hangneigung dezent oder aus (gemerkt). Gefahr + Auslauf nie von selbst, nur wenn man sie einschaltet (Flo 27.12.)
-  if (localStorage.getItem('skinavi.ov') !== 'off') SkiTerrain.load().then(() => { if (!SkiTerrain.shown) { SkiTerrain.overlay(map, 'slope-subtle'); syncLegend(); } }).catch(() => {});
+  if (localStorage.getItem('skinavi.ov') !== 'off') SkiTerrain.load().then(() => { if (!SkiTerrain.shown) { SkiTerrain.overlay(map, 'slope-subtle'); Bauten.tint(); syncLegend(); } }).catch(() => {});
   // Neuer Lawinenbericht (17 Uhr) oder Nachmittagsstufe: Karte neu färben, auch wenn die App offen bleibt
   const avSig = () => (SkiTerrain.bulletins || []).map(b => b.bulletinID + (b.validTime || {}).endTime).join() + (new Date().getHours() >= 12) + SkiTerrain.windAt;
   let avLast = null; const avTick = () => { if (document.hidden) return; Promise.all([SkiTerrain.loadAvalanche(), SkiTerrain.shown === 'risk' ? SkiTerrain.loadWind() : 0]).then(([ok]) => { if (!ok) return; const n = avSig(); if (avLast !== null && n !== avLast) { updateAvBtn(); if (SkiTerrain.shown === 'risk' && !(typeof Nav !== 'undefined' && Nav.active)) SkiTerrain.overlay(map, 'risk'); else if (SkiTerrain.shown === 'risk') return; } avLast = n; }).catch(() => {}); };
@@ -934,6 +936,12 @@ function choose(it) {
 
 document.querySelectorAll('.chip[data-q]').forEach(ch => { const [e, ...rest] = ch.textContent.trim().split(' '); ch.dataset.label = rest.join(' '); ch.dataset.ic = e; ch.innerHTML = ico(e) + '<span>' + rest.join(' ') + '</span>'; });
 $('btnLocate').innerHTML = ico('locate');
+$('btnPhoto').innerHTML = ico('layers');
+$('btnPhoto').onclick = () => {
+  const on = !Bauten.photo; Bauten.setPhoto(on); USE.x('feat', on ? 'Luftbild an' : 'Luftbild aus');
+  $('btnPhoto').classList.toggle('act', on); $('btnPhoto').setAttribute('aria-pressed', on);
+  if (on) toast('Luftbild aus dem Sommer: zeigt Fels und Verbauungen, nicht den Schnee von heute');
+};
 // „Zur Piste“: schnellster Fußweg vom Standort zur nächsten Talstation
 let pendingSlope = false;
 function goToSlope() {
@@ -1032,7 +1040,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v101';
+window.SKINAVI_VER = 'v102';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1113,7 +1121,8 @@ function showAbout() {
       <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. Weitere Orte: Overture Maps Foundation (CDLA-Permissive-2.0). A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg, Ski amadé oder den Liftgesellschaften.</div>
       <div class="sm muted">Fußwege: routing.openstreetmap.de (FOSSGIS). Ortssuche: Nominatim. Bus: Fahrplandaten der Mobilitätsverbünde Österreich (CC BY 4.0). Event-Fotos: Wikimedia Commons, Urheber und Lizenz beim Foto.</div>
       <div class="sm muted">Lawinenbericht Tirol: Lawinenwarndienst des Landes Tirol (CC BY 4.0).${riskOn() ? ' „Gefahr pro Hang“ und die Simulation rechnet A2B Ski selbst, sie sind nicht amtlich.' : ''}</div>
-      ${riskOn() ? '<div class="sm muted notranslate">Baumhöhen: Meta und World Resources Institute, Canopy Height Maps v2 (2026), <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>, bearbeitet; Bilder © 2016 Vantor. Lawinenverbauungen: © OpenStreetMap-Mitwirkende (ODbL).</div>' : ''}
+      ${riskOn() ? '<div class="sm muted notranslate">Baumhöhen: Meta und World Resources Institute, Canopy Height Maps v2 (2026), <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>, bearbeitet; Bilder © 2016 Vantor.</div>' : ''}
+      <div class="sm muted notranslate">Lawinenverbauungen, Felskanten: © OpenStreetMap-Mitwirkende (ODbL)${Bauten.stand ? ', ' + Bauten.stand : ''}. Luftbild: <a href="https://basemap.at" target="_blank" rel="noopener">Datenquelle: basemap.at</a> (CC BY 4.0).</div>
       <div class="sm muted notranslate">Datenquelle: Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at<br>© offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich<br><a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a> · <a href="https://cdla.dev/permissive-2-0/" target="_blank" rel="noopener">CDLA-Permissive-2.0</a> · <a href="https://docs.overturemaps.org/attribution" target="_blank" rel="noopener">Overture</a> · <a href="https://lawinen.report" target="_blank" rel="noopener">lawinen.report</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">OpenStreetMap: Fix the map</a></div>
       ${ownerHtml() ? `<h3>Impressum</h3><div class="sm notranslate">${ownerHtml()}</div>` : ''}
       <div class="actions"><a class="btn" href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen</a><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
@@ -1439,7 +1448,7 @@ function showPlace(p) {
   const pd = p.poi || (p.kind === 'poi-local' && p.poi);
   sheet(`<div class="ptitle"><span class="pic k-${EMO[p.icon] || 'pin'}">${ico(p.icon || '📍')}</span><div><h2>${esc(p.name)}</h2><div class="sub">${esc(p.sub || '')}</div></div></div>
     <div class="actions"><button class="btn primary" id="aRoute">➜ Route</button><button class="btn" id="aStart">Als Start</button>${p.seg && p.seg.kind === 'lift' && !/Bergstation/.test(p.name) ? '<button class="btn" id="aTop">Zur Bergstation</button>' : ''}${p.seg && p.seg.kind === 'lift' ? `<a class="btn" href="${liftStatusUrl(p.coord)}" target="_blank" rel="noopener">Live-Status</a>` : ''}</div>
-    ${Apres.placeHtml(p)}${pd ? SkiPOI.detailsHtml(pd) : ''}${p.busStop != null ? '<div id="busDep" class="busdep"></div>' : ''}`);
+    ${p.bau != null ? Bauten.html(p.bau) : ''}${Apres.placeHtml(p)}${pd ? SkiPOI.detailsHtml(pd) : ''}${p.busStop != null ? '<div id="busDep" class="busdep"></div>' : ''}`);
   if (p.busStop != null) busDepartures(p);
   Apres.bindPlace(p);
   simClear();
@@ -1641,6 +1650,7 @@ async function showAvSheet() {
   sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? AREA.av.by + (pub ? ` · ausgegeben ${fmtT(pub)}` : '') + (until ? ` · gültig bis ${fmtT(until)}` : '') + ' · neuer Bericht meist um 17 Uhr' : 'Lawinenbericht gerade nicht erreichbar'}</div>
     <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button>${me ? `<button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button>` : ''}</div>
     <div id="slopeKey" class="${sh === 'slope' ? '' : 'hidden'}">${slopeKey()}</div>
+    ${Bauten.n ? Bauten.key() : ''}
     ${me ? `<div class="nowarn"><b>„Gefahr pro Hang“ und Simulation: kein Verlass, nur zum Ausprobieren.</b> <span>Eigene Berechnung von A2B Ski, nicht amtlich. Es zählt der offizielle Lawinenbericht.</span></div>
     <div class="muted small" style="margin:-2px 0 6px">Schalte „Gefahr pro Hang“ ein und tippe auf einen Hang: Einschätzung und Lawine mit Auslauf.</div>` : ''}
     ${rows ? `<ul class="avl">${rows}</ul>` : ''}
@@ -1700,7 +1710,7 @@ function confirmRisk() {
 // Neigungsklassen: gleiche Farben wie terrain.js (SL)
 const SLOPE_CLS = [['#fdd835', '30–35°'], ['#f57c00', '35–40°'], ['#d50000', '40–45°'], ['#7b1fa2', 'über 45°']];
 const slopeKey = () => `<div class="slk">${SLOPE_CLS.map(([c, t]) => `<i><span style="background:${c}"></span>${t}</i>`).join('')}</div><div class="muted small">Unter 30° bleibt die Karte ungefärbt. Lawinen lösen sich meist ab etwa 30° Neigung, können aber bis in flaches Gelände laufen.</div>`;
-function syncLegend() { if (!document.body.classList.contains('wxmap')) legend(SkiTerrain.shown); }
+function syncLegend() { if (!document.body.classList.contains('wxmap')) legend(Bauten.photo && !SkiTerrain.full ? null : SkiTerrain.shown); }
 $('legend').onclick = () => { if (!document.body.classList.contains('wxmap')) showAvSheet(); };
 function legend(m) {
   const el = $('legend'); el.classList.toggle('mini', m === 'slope');
@@ -2595,7 +2605,9 @@ map.on('click', e => {
   }
   if (state.mode === 'dir') return; // Route bleibt stehen; Felder oben zum Ändern
   const f = featureAt(e.point);
+  const bau = f ? -1 : Bauten.hit(e.point);
   if (f) showPlace(placeFromFeature(f, e.lngLat));
+  else if (bau >= 0) showPlace(Bauten.place(bau, e.lngLat));
   else if (SkiTerrain.full && SkiTerrain.at([e.lngLat.lng, e.lngLat.lat])) showPlace({ name: 'Hang', sub: `${e.lngLat.lat.toFixed(5)}, ${e.lngLat.lng.toFixed(5)}`, icon: '📍', coord: [e.lngLat.lng, e.lngLat.lat], hang: true });
   else if (state.mode === 'place') toBrowse();
 });

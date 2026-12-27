@@ -10,6 +10,17 @@ const I18N = (() => {
 
   // [deutsches Muster, Englisch, Niederländisch] – längere Muster zuerst. $1 … = eingesetzte Teile (z. B. Namen, Zahlen).
   const R = [
+    // Lawinenverbauungen auf der Karte + Luftbild (v102)
+    ["^Stützwerke halten den Schnee oben am Hang fest\\. Zwischen den Werken können sich trotzdem Schneebretter lösen\\.$", "Support structures hold the snow in place high on the slope. Slabs can still release between the structures.", "Steunconstructies houden de sneeuw boven op de helling vast. Tussen de constructies kunnen toch sneeuwplaten loskomen."],
+    ["^Schneezaun$", "Snow fence", "Sneeuwhek"],
+    ["^Lawinenmauer oder Damm$", "Avalanche wall or dam", "Lawinemuur of -dam"],
+    ["^Lenkt verwehten Schnee\\. Er hält keine Lawine auf\\.$", "Steers drifting snow. It does not stop an avalanche.", "Stuurt stuifsneeuw. Het houdt geen lawine tegen."],
+    ["^Mauer oder Damm gegen Lawinen: soll Schnee halten oder Lawinen ablenken und bremsen\\.$", "Wall or dam against avalanches: meant to hold snow or divert and slow avalanches.", "Muur of dam tegen lawines: moet sneeuw vasthouden of lawines afleiden en afremmen."],
+    ["^Heißt nicht, dass der Hang sicher ist\\.$", "Does not mean the slope is safe.", "Betekent niet dat de helling veilig is."],
+    ["^Eingezeichnet ist nur, was in OpenStreetMap steht\\. Es können Bauten fehlen\\.$", "Only what is in OpenStreetMap is drawn. Structures may be missing.", "Alleen wat in OpenStreetMap staat is ingetekend. Er kunnen bouwwerken ontbreken."],
+    ["^Zum Erkennen nah heranzoomen und antippen\\. Eingezeichnet ist nur, was in OpenStreetMap steht\\. Es können Bauten fehlen\\.$", "Zoom in close and tap to identify. Only what is in OpenStreetMap is drawn. Structures may be missing.", "Zoom dichtbij in en tik om te herkennen. Alleen wat in OpenStreetMap staat is ingetekend. Er kunnen bouwwerken ontbreken."],
+    ["^Luftbild aus dem Sommer: zeigt Fels und Verbauungen, nicht den Schnee von heute$", "Summer aerial photo: shows rock and barriers, not today\u2019s snow", "Luchtfoto uit de zomer: toont rots en weringen, niet de sneeuw van vandaag"],
+    ["^Luftbild$", "Aerial photo", "Luchtfoto"],
     // Legende Hangneigung + Lawinenblatt ohne Gefahr pro Hang (v96)
     ["^Unter 30° bleibt die Karte ungefärbt\\. Lawinen lösen sich meist ab etwa 30° Neigung, können aber bis in flaches Gelände laufen\\.$", "Below 30° the map stays uncoloured. Most avalanches start on slopes of about 30° or steeper, but they can run out into flat terrain.", "Onder 30° blijft de kaart ongekleurd. Lawines ontstaan meestal vanaf ongeveer 30° helling, maar kunnen tot in vlak terrein doorlopen."],
     ["^⚠️ Nur ein Hinweis, keine Freigabe\\. Ungefärbt heißt nicht sicher\\. Geöffnete Pisten und Skirouten sichert der Pistendienst\\. Vor Ort zählen Sperren und Lawinenwarnlampen\\.", "⚠️ Only a hint, not a clearance. Uncoloured does not mean safe. Open runs and ski routes are secured by ski patrol. On site, closures and avalanche warning lights count.", "⚠️ Alleen een aanwijzing, geen vrijgave. Ongekleurd betekent niet veilig. Geopende pistes en skiroutes worden door de pistedienst beveiligd. Ter plaatse tellen afsluitingen en lawinewaarschuwingslampen."],
@@ -559,6 +570,16 @@ const I18N = (() => {
   ];
   // Spanisch (4. Sprache, 21.12.): Schlüssel = deutsches Muster aus R. Fehlt ein Eintrag, gilt Englisch.
   const ES = {
+    "^Stützwerke halten den Schnee oben am Hang fest\\. Zwischen den Werken können sich trotzdem Schneebretter lösen\\.$": "Las estructuras retienen la nieve en lo alto de la ladera. Entre ellas aún pueden desprenderse placas.",
+    "^Schneezaun$": "Valla paranieves",
+    "^Lawinenmauer oder Damm$": "Muro o dique contra aludes",
+    "^Lenkt verwehten Schnee\\. Er hält keine Lawine auf\\.$": "Desvía la nieve arrastrada por el viento. No detiene un alud.",
+    "^Mauer oder Damm gegen Lawinen: soll Schnee halten oder Lawinen ablenken und bremsen\\.$": "Muro o dique contra aludes: sirve para retener la nieve o desviar y frenar aludes.",
+    "^Heißt nicht, dass der Hang sicher ist\\.$": "No significa que la ladera sea segura.",
+    "^Eingezeichnet ist nur, was in OpenStreetMap steht\\. Es können Bauten fehlen\\.$": "Solo se dibuja lo que figura en OpenStreetMap. Pueden faltar estructuras.",
+    "^Zum Erkennen nah heranzoomen und antippen\\. Eingezeichnet ist nur, was in OpenStreetMap steht\\. Es können Bauten fehlen\\.$": "Acerca el mapa y toca para identificarlas. Solo se dibuja lo que figura en OpenStreetMap. Pueden faltar estructuras.",
+    "^Luftbild aus dem Sommer: zeigt Fels und Verbauungen, nicht den Schnee von heute$": "Foto aérea de verano: muestra roca y barreras, no la nieve de hoy",
+    "^Luftbild$": "Foto aérea",
     "^Ja, ich fahre auf eigenes Risiko und bin mit den Nutzungsbedingungen einverstanden\\.$": "Sí, esquío por mi cuenta y riesgo y acepto las condiciones de uso.",
     "^Nutzungsbedingungen lesen$": "Leer las condiciones de uso",
     "^Nutzungsbedingungen$": "Condiciones de uso",

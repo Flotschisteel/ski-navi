@@ -9,14 +9,14 @@ const ORTE = {
 const ZIELE = { 'Ulmer Hütte': [10.209241, 47.147059], 'Rüfikopf': [10.16627, 47.20226] };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const p = await b.newPage({ viewport: { width: 375, height: 812 } });
+  const p = await b.newPage({ viewport: { width: 375, height: 812 }, serviceWorkers: 'block' });
   let osrm = 0;
   await p.route(/routing\.openstreetmap\.de/, r => { // Gehweg-Router simulieren: Weg mit Knick (wie Straße)
     osrm++;
     const m = /foot\/([\d.]+),([\d.]+);([\d.]+),([\d.]+)/.exec(r.request().url()); const [x1, y1, x2, y2] = m.slice(1).map(Number);
     const c = [[x1, y1], [x1 + (x2 - x1) * 0.5 + 0.0004, y1 + (y2 - y1) * 0.5], [x2, y2]];
     const d = Math.hypot((x2 - x1) * 75000, (y2 - y1) * 111000) * 1.25;
-    r.fulfill({ contentType: 'application/json', body: JSON.stringify({ routes: [{ distance: d, geometry: { coordinates: c }, legs: [{ steps: [] }] }] }) });
+    r.fulfill({ headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify({ routes: [{ distance: d, geometry: { coordinates: c }, legs: [{ steps: [] }] }] }) });
   });
   await p.route(/^https?:\/\/(?!localhost)(?!routing\.openstreetmap)/, r => r.fulfill({ status: 404, body: '' }));
   p.on('pageerror', e => console.log('PAGEERR', e.message));

@@ -44,6 +44,7 @@ cd app && python3 -m http.server 8000
 ```
 
 ## Daten & Lizenzen
+- Fußwege (routing.openstreetmap.de) höchstens 1 Anfrage pro Sekunde (`gap: 1100` in `footFetch`). „Gefahr pro Hang“ erst nach eigener Bestätigung (`confirmRisk`), einmal pro Tag; ändert sich der Text, die Nummer in `riskDay` erhöhen.
 - Pisten/Lifte: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap.org
 - Kartenbild: OpenTopoMap (CC-BY-SA)
 - MapLibre GL JS (BSD-3)

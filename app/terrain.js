@@ -241,7 +241,7 @@ const SkiTerrain = (() => {
     }
     return w;
   }
-  const RISK_DE = ['unter den Grenzwerten', 'mittel', 'erhöht', 'hoch', 'sehr hoch'];
+  const RISK_DE = ['gering, aber nicht null', 'mittel', 'erhöht', 'hoch', 'sehr hoch'];
   const RISK_COL = ['#5f6b7a', '#b58900', '#e65100', '#c62828', '#7a0019'];
 
   // ---------- Lawine simulieren ----------

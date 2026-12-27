@@ -303,8 +303,8 @@ onMapReady(async () => {
     // Einmal-Vorarbeit der Routensuche jetzt erledigen (Netz-Komponenten, A*-Faktor, Rückwärts-Kanten), nicht beim ersten Tippen
     try { SkiGraph.nearestNode(G, G.nodes[0], 50); SkiGraph.route(G, 0, 1, 3); SkiGraph.costsTo(G, 0, 0); } catch (e) {}
   }, { timeout: 3000 }));
-  // Quellenangabe eingeklappt starten (Platz am Handy)
-  document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show'));
+  // Quellenangabe 5 s zeigen, dann einklappen (OSMF-Leitlinie; Platz am Handy)
+  setTimeout(() => document.querySelectorAll('.maplibregl-ctrl-attrib').forEach(el => el.classList.remove('maplibregl-compact-show')), 5000);
 });
 
 // ---------- Skifahrer-Symbol (eigener Standort + Navigation) ----------
@@ -1031,7 +1031,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v94';
+window.SKINAVI_VER = 'v95';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1084,6 +1084,8 @@ function showAbout() {
       <h3>Daten</h3>
       <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. Weitere Orte: Overture Maps Foundation (CDLA-Permissive-2.0). A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg, Ski amadé oder den Liftgesellschaften.</div>
       <div class="sm muted">Fußwege: routing.openstreetmap.de (FOSSGIS). Ortssuche: Nominatim. Bus: Fahrplandaten der Mobilitätsverbünde Österreich (CC BY 4.0). Event-Fotos: Wikimedia Commons, Urheber und Lizenz beim Foto.</div>
+      <div class="sm muted">Lawinenbericht Tirol: Lawinenwarndienst des Landes Tirol (CC BY 4.0). „Gefahr pro Hang“ und die Simulation rechnet A2B Ski selbst, sie sind nicht amtlich.</div>
+      <div class="sm muted notranslate">Datenquelle: Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at<br>© offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich<br><a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a> · <a href="https://cdla.dev/permissive-2-0/" target="_blank" rel="noopener">CDLA-Permissive-2.0</a> · <a href="https://docs.overturemaps.org/attribution" target="_blank" rel="noopener">Overture</a> · <a href="https://lawinen.report" target="_blank" rel="noopener">lawinen.report</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">OpenStreetMap: Fix the map</a></div>
       <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
     </div>`);
   $('abFb').onclick = () => showFeedback();
@@ -1607,12 +1609,14 @@ async function showAvSheet() {
   const sh = SkiTerrain.shown;
   sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? AREA.av.by + (pub ? ` · ausgegeben ${fmtT(pub)}` : '') + (until ? ` · gültig bis ${fmtT(until)}` : '') + ' · neuer Bericht meist um 17 Uhr' : 'Lawinenbericht gerade nicht erreichbar'}</div>
     <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button><button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button></div>
+    <div class="nowarn"><b>„Gefahr pro Hang“ und Simulation: kein Verlass, nur zum Ausprobieren.</b> <span>Eigene Berechnung von A2B Ski, nicht amtlich. Es zählt der offizielle Lawinenbericht.</span></div>
     <div class="muted small" style="margin:-2px 0 6px">Schalte „Gefahr pro Hang“ ein und tippe auf einen Hang: Einschätzung und Lawine mit Auslauf.</div>
     ${rows ? `<ul class="avl">${rows}</ul>` : ''}
     <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Gefahr pro Hang = Warnstufe × steilste Stelle im Umkreis von 40 m × Hangrichtung und Höhe aus dem Bericht, gewichtet nach Schweizer Unfalldaten (SLF, Skitourenguru). Auslauf = grobe Simulation ohne Wald und Schutzbauten. Ungefärbt heißt nicht sicher. Geöffnete Pisten und Skirouten sichert der Pistendienst; die Einstufung gilt fürs freie Gelände. Vor Ort zählen Sperren und Lawinenwarnlampen.
     <br>Offizielle Berichte: ${AREA.av.links.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}</div>`);
   document.querySelectorAll('.segb').forEach(b => b.onclick = async () => {
     const m = b.dataset.m;
+    if (m === 'risk' && !riskOk()) { confirmRisk(); return; }
     localStorage.setItem('skinavi.ov', m || 'off'); USE.x('feat', 'Karte: ' + (m || 'aus'));
     document.querySelectorAll('.segb').forEach(x => x.classList.toggle('on', x === b));
     if (!m) { SkiTerrain.hideOverlay(map); simClear(); legend(null); return; }
@@ -1624,6 +1628,24 @@ async function showAvSheet() {
     if (map.getZoom() < 13) map.easeTo({ zoom: 13.5, duration: 600 });
   });
 }
+// „Gefahr pro Hang“ erst nach eigener Bestätigung (Flo 27.12.): nur beim Antippen, einmal pro Tag, Häkchen nie vorab gesetzt
+const RISK_KEY = 'skinavi.riskOk', riskDay = () => '1:' + new Date().toLocaleDateString('sv-SE'); // 1 = Textfassung; ändert sich der Text, neu bestätigen lassen
+const riskOk = () => localStorage.getItem(RISK_KEY) === riskDay();
+function confirmRisk() {
+  sheet(`<h2>Gefahr pro Hang: bitte bestätigen</h2>
+    <div class="nowarn"><b>Kein Verlass! Nur zum Ausprobieren.</b><ul><li>Farben und Simulation sind eine eigene Schätzung von A2B Ski, nicht amtlich, und können falsch sein.</li><li>Auch ein Hang ohne Farbe kann gefährlich sein.</li><li>Es zählen der offizielle Lawinenbericht, Sperren und die Fachleute vor Ort.</li></ul></div>
+    <label class="riskchk"><input type="checkbox" id="riskChk"><span>Ja, ich bestätige: Ich habe das verstanden. Ich entscheide damit nicht, ob ich in einen Hang fahre. Im Gelände bin ich auf eigene Verantwortung unterwegs.</span></label>
+    <button class="btn primary wide" id="riskGo" disabled>Bestätigen und einschalten</button>
+    <button class="btn wide" id="riskNo" style="margin-top:8px">Abbrechen</button>`);
+  $('sheet').classList.add('expanded');
+  $('riskChk').onchange = e => { $('riskGo').disabled = !e.target.checked; };
+  $('riskNo').onclick = () => showAvSheet();
+  $('riskGo').onclick = async () => {
+    if (!$('riskChk').checked) return;
+    localStorage.setItem(RISK_KEY, riskDay()); USE.x('feat', 'Gefahr bestätigt');
+    await showAvSheet(); const b = document.querySelector('.segb[data-m="risk"]'); if (b && !b.disabled) b.click();
+  };
+}
 function legend(m) {
   const el = $('legend');
   if (!m) { el.classList.add('hidden'); return; }
@@ -1631,7 +1653,7 @@ function legend(m) {
   const sw = (c, t) => `<i><span style="background:${c}"></span>${t}</i>`;
   el.innerHTML = m === 'slope'
     ? '<b>Neigung</b>' + sw('#fdd835', '30°') + sw('#f57c00', '35°') + sw('#d50000', '40°') + sw('#7b1fa2', '45°+')
-    : '<b>Gefahr</b>' + sw('#fdd835', 'mittel') + sw('#f57c00', 'erhöht') + sw('#d50000', 'hoch') + sw('#6e001e', 'sehr hoch') + '<i><span class="ausl"></span>Auslauf im Extremfall</i>' + (old ? '<b class="old">Lawinenbericht abgelaufen</b>' : '');
+    : '<b>Gefahr</b>' + sw('#fdd835', 'mittel') + sw('#f57c00', 'erhöht') + sw('#d50000', 'hoch') + sw('#6e001e', 'sehr hoch') + '<i><span class="ausl"></span>Auslauf im Extremfall</i><b class="nov">Kein Verlass, nur zum Ausprobieren</b>' + (old ? '<b class="old">Lawinenbericht abgelaufen</b>' : '');
   el.classList.remove('hidden');
 }
 $('btnAv').onclick = showAvSheet;
@@ -1645,11 +1667,9 @@ function riskHtml(rk) {
     if (e.share < 0.5) why.push('Hangrichtung im Bericht nicht genannt: weniger Gefahr, aber nicht null.'); else if (e.share < 1) why.push('Am Rand der im Bericht genannten Hangrichtungen.');
     else if (rk.problems.length) why.push('Hangrichtung und Höhe sind im Bericht genannt.');
   }
-  // Vergleich mit einem 30°-Hang bei Stufe 2; oben gedeckelt, weil es für Stufe 4 kaum Unfalldaten gibt
-  const n = rk.times, vs = rk.steep < 25 || rk.slope < 25 ? '' : n >= 50 ? 'Mehr als 50-mal so riskant' : n >= 1.5 ? `Etwa ${n >= 10 ? Math.round(n / 5) * 5 : Math.round(n)}-mal so riskant` : '';
   return (rk.stale ? li('warn', '<b style="color:#c62828">Lawinenbericht abgelaufen</b>') : '')
     + li('mountain', `Lawinenwarnstufe <b>${rk.level} (${T.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}${why.length ? `<br><span class="muted">${why.join(' ')}</span>` : ''}`)
-    + li('slope', `Freies Gelände bis ${rk.steep}° steil (Umkreis 40 m): <b style="color:${T.RISK_COL[rk.cls]}">${rk.steep < 25 ? 'kein Lawinenhang' : 'Lawinengefahr ' + T.RISK_DE[rk.cls]}</b>${vs ? `<br><span class="muted">${vs} wie ein 30°-Hang bei Stufe 2.</span>` : ''}`)
+    + li('slope', `Freies Gelände bis ${rk.steep}° steil (Umkreis 40 m): <b style="color:${T.RISK_COL[rk.cls]}">${rk.steep < 25 ? 'eher flach' : 'Lawinengefahr ' + T.RISK_DE[rk.cls]}</b>${rk.steep < 25 ? '<br><span class="muted">Hier lösen sich selten Lawinen, sie können aber von oben kommen.</span>' : ''}`)
     + (rk.from ? li('warn', `<b style="color:#3949c8">Im Auslauf:</b> Der Hang darüber (${rk.from.steep}°, ${nf(rk.from.ele)} m) hat Lawinengefahr ${T.RISK_DE[rk.from.cls]}.`) : '');
 }
 // Schneedecke (Lagebericht) und Wind (Wettermodell) an dieser Stelle, in Worten
@@ -1675,7 +1695,7 @@ async function slopeInfo(p) {
   if (!pr) return;
   const free = p.seg.diff === 4, rk = free ? SkiTerrain.worst(p.seg.coords) : SkiTerrain.risk(pr.c, pr);
   const html = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Steilste Stelle <b>${pr.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[pr.asp]} · ${nf(pr.ele)} m<br><span class="muted">Durchschnitt ${pr.avg}°</span></span></li>
-    ${rk ? `<li><span class="li">${ico('check')}</span><span class="muted">${free ? 'Skiroute: markiert und gesichert, aber nicht präpariert.' : 'Geöffnete Piste: vom Pistendienst gesichert.'} Gilt nur bei Öffnung.</span></li>` + riskHtml(rk) + (free ? snowHtml(rk, SkiTerrain.at(rk.c)) : '') : ''}</ul>`;
+    ${rk ? `<li><span class="li">${ico('check')}</span><span class="muted">${free ? 'Skiroute: nicht präpariert.' : 'Piste.'} Nur wenn offen, sichert der Pistendienst sie. Ob offen ist, siehst du vor Ort.</span></li>` + (SkiTerrain.shown === 'risk' ? riskHtml(rk) + (free ? snowHtml(rk, SkiTerrain.at(rk.c)) : '') : `<li><span class="li">${ico('mountain')}</span><span>Lawinenwarnstufe <b>${rk.level} (${SkiTerrain.LEVEL_DE[rk.level]})</b></span></li>`) : ''}</ul>`;
   const el = document.createElement('div'); el.innerHTML = html; $('sheetBody').appendChild(el);
 }
 // Hang angetippt (bei eingeschalteter Neigung/Gefahr) oder Stecknadel im Gelände: Einschätzung + Lawine simulieren
@@ -1696,7 +1716,7 @@ async function hangInfo(p) {
   const el = document.createElement('div'), L = SkiTerrain.layer(rk, top || t);
   const WHY = { new: `Startwert: Neuschnee der letzten 3 Tage (${L.n72} cm).`, wind: `Startwert: Triebschnee, geschätzt aus ${L.n72} cm Neuschnee und Wind.`, old: 'Startwert: mittlere Dicke bei Skifahrer-Lawinen, der Bericht nennt eine schwache Schicht.', std: 'Startwert: mittlere Dicke bei Skifahrer-Lawinen, aktuelle Daten fehlen.', none: 'Startwert: kaum Neuschnee, kein Lawinenproblem im Bericht genannt.' }[L.why];
   el.innerHTML = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Genau hier <b>${t.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[t.asp]} · ${nf(t.ele)} m</span></li>${rk ? riskHtml(rk) + snowHtml(rk, t) : '<li><span class="li"></span><span class="muted">Lawinenbericht gerade nicht erreichbar</span></li>'}</ul>
-    ${top || (rk && rk.from) ? `<div class="simh">Lawine simulieren</div><label class="simr"><span>So viel Schnee rutscht ab: <b id="simCm" class="notranslate">${L.cm} cm</b></span><input type="range" id="simIn" min="10" max="200" step="5" value="${L.cm}" aria-label="Dicke der Gleitschicht"></label>
+    ${top || (rk && rk.from) ? `<div class="simh">Lawine simulieren</div><div class="nowarn"><b>Kein Verlass! Nur zum Ausprobieren.</b> <span>Entscheide damit nie, ob du in einen Hang fährst. Echte Lawinen laufen oft weiter als hier gezeigt.</span></div><label class="simr"><span>So viel Schnee rutscht ab: <b id="simCm" class="notranslate">${L.cm} cm</b></span><input type="range" id="simIn" min="10" max="200" step="5" value="${L.cm}" aria-label="Dicke der Gleitschicht"></label>
     <div class="muted small">${WHY} Geschätzt, nicht gemessen.${L.hs != null ? ` <span>Schneehöhe laut Wettermodell: ${L.hs} cm.</span>` : ''}</div><div id="simOut" class="small"></div>` : ''}
     <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Wind und Neuschnee kommen aus einem Wettermodell (Open-Meteo), die Schneedecke aus dem Bericht für die Region. Genau diesen Hang kennt die App nicht.</div>`;
   $('sheetBody').appendChild(el);
@@ -1955,10 +1975,10 @@ async function footRoute(a, b) {
   return res;
 }
 async function footFetch(a, b) {
-  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 20000); // inkl. Warteschlange: der Dienst erlaubt nur 1 Anfrage pro Sekunde
   try {
     const f4 = x => x.toFixed(4); // auf ~10 m runden: mehr Treffer im Zwischenspeicher, weniger Last für den freien Server
-    const j = await SkiSearch.polite(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${f4(a[0])},${f4(a[1])};${f4(b[0])},${f4(b[1])}?overview=full&geometries=geojson&steps=true`, { signal: ctl.signal, gap: 120 });
+    const j = await SkiSearch.polite(`https://routing.openstreetmap.de/routed-foot/route/v1/foot/${f4(a[0])},${f4(a[1])};${f4(b[0])},${f4(b[1])}?overview=full&geometries=geojson&steps=true`, { signal: ctl.signal, gap: 1100 });
     const ro = j.routes && j.routes[0];
     // Abbiege-Punkte für Ansagen wie beim Auto-Navi (ohne Start/Ziel und ohne „geradeaus weiter“)
     const turns = ro ? ((ro.legs && ro.legs[0] && ro.legs[0].steps) || []).map(st => ({ loc: st.maneuver.location, type: st.maneuver.type, mod: st.maneuver.modifier || '', name: st.name || '' }))
@@ -2135,7 +2155,7 @@ function renderRoute(fit) {
   const steps = r.steps.map(s => {
     const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : s.kind === 'bus' ? 'bus' : `d${s.diff ?? 1}`;
     const ic = ico(s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : s.kind === 'bus' ? 'bus' : 'ski');
-    const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Skiroute: markiert und gesichert, nicht präpariert · steilste Stelle ${s.risk.steep}° · Lawinenstufe ${s.risk.level}</div>` : '';
+    const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Skiroute: nicht präpariert, nur gesichert wenn offen · steilste Stelle ${s.risk.steep}° · Lawinenstufe ${s.risk.level}</div>` : '';
     const zu = s.kind === 'lift' && !s.riding && shutNow.includes(s.name);
     return `<li><span class="si ${cls}${zu ? ' shut' : ''}">${ic}</span><span><div class="st">${esc(s.label)}${s.sub ? ` <span class="pname notranslate">${esc(s.sub)}</span>` : ''}</div><div class="sm">${s.kind === 'bus' ? esc(s.info) : `${fmtLen(s.len)} · ${fmtMin(s.time)}`}${zu ? ' · <b class="zu">Geschlossen</b>' : ''}</div>${rw}</span></li>`;
   }).join('');
@@ -2147,11 +2167,11 @@ function renderRoute(fit) {
     ${rideHtml()}${alts.length > 1 ? `<div class="opts">${opts}</div>` : ''}
     ${cur.bus || cur.id === 'walk' ? '' : `<button class="frtog ${FREERIDE() ? 'on' : ''}" id="frTog"><span class="sw d4"></span><span>Ich will Skirouten fahren<br><small>Nur für Könner</small></span> <b>${FREERIDE() ? 'An' : 'Aus'}</b></button>`}
     ${cur.bus ? busHint(cur) + busTicket(cur) + busTimes(cur) : liftHint(r) + skibusHint(walkLen)}${Apres.routeHtml()}
-    <ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`, !fit);
-  // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 2,5 s warten)
-  // Vorschau wartet höchstens 1 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 2,5 s
+    ${len > 30 ? '<div class="rnote">⚠ Gesperrte Pisten kennt die App nicht. Sperren und Schilder vor Ort gelten immer.</div>' : ''}<ul class="steps">${steps}</ul>${cur.bus ? `<div class="srcnote">${esc(busSrcTxt())}</div>` : ''}`, !fit);
+  // erst starten, wenn die echten Gehwege der gewählten Route da sind (meist längst fertig; höchstens 3,5 s warten)
+  // Vorschau wartet höchstens 2,5 s (sonst eben Luftlinie für den Fußweg), echte Navigation bis 3,5 s
   const ready = ms => { const fp = alts[state.sel] && alts[state.sel].route._fp; return fp ? Promise.race([fp, new Promise(r => setTimeout(r, ms))]) : Promise.resolve(); };
-  const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 1000 : 2500); b.classList.remove('busy'); USE.hit(sim ? 'sim' : 'nav'); if (!sim) USE.x('opt', alts[state.sel].bus ? 'bus' : alts[state.sel].id); Nav.start(alts[state.sel].route, sim); };
+  const go = sim => async () => { Nav.unlock(); const b = $(sim ? 'aSim' : 'aGo'); b.classList.add('busy'); await ready(sim ? 2500 : 3500); b.classList.remove('busy'); USE.hit(sim ? 'sim' : 'nav'); if (!sim) USE.x('opt', alts[state.sel].bus ? 'bus' : alts[state.sel].id); Nav.start(alts[state.sel].route, sim); };
   if ($('frTog')) $('frTog').onclick = () => { const on = !FREERIDE(); localStorage.setItem('skinavi.freeride', on ? '1' : '0'); USE.x && USE.x('fn', on ? 'freeride an' : 'freeride aus'); computeRoute(); if (on) toast('Skirouten: markiert und gesichert, aber nicht präpariert. Nur bei guter Sicht und mit Können.'); };
   rideBind();
   $('aGo').onclick = go(false);

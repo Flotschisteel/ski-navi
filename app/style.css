@@ -607,3 +607,6 @@ b.zu { color: #c5221f; } #chips .badge.zu { background: #c5221f; color: #fff; } 
 body:has(#sheet:not(.hidden) .welcome) #fabs > :not(#btnSos) { display: none; }
 body:has(#sheet:not(.hidden) .welcome) #fabs { z-index: 60; transform: translateY(68px); } /* sitzt neben der Überschrift statt unter der Suchleiste */
 .welcome .wact { position: sticky; bottom: -16px; background: #f8fbff; padding: 6px 0 12px; } /* Knöpfe auch auf kleinen Handys ohne Scrollen sichtbar */
+/* Lawinenverbauungen + Luftbild (v102) */
+.bkey { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 2px; font-size: 13px; } .bkey i { font-style: normal; display: inline-flex; align-items: center; gap: 6px; } .bkey em { font-style: normal; } .bkey span { width: 18px; height: 4px; border-radius: 2px; }
+#btnPhoto.act { background: var(--blue); color: #fff; }

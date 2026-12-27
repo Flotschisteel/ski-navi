@@ -117,7 +117,7 @@ const BASEMAP_STYLE = {
   sky: { 'sky-color': '#3b82d6', 'horizon-color': '#dcecff', 'fog-color': '#eef5fd', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.9, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 10, 1, 14, 0.4] }
 };
 const LABEL_LAYERS = ['lbl-water', 'lbl-peak', 'lbl-place'];
-function buildings3d(on) { if (!map.getLayer('building')) return; map.setLayoutProperty('building', 'visibility', on ? 'visible' : 'none'); map.setLayoutProperty('building-flat', 'visibility', on ? 'none' : 'visible'); }
+function buildings3d(on) { if (!map.getLayer('building')) return; map.setLayoutProperty('building', 'visibility', on ? 'visible' : 'none'); map.setLayoutProperty('building-flat', 'visibility', on ? 'none' : 'visible'); Bauten.show(on); }
 
 // Gipfel-Symbol (kleines Dreieck) zeichnen
 function addPeakIcon(map) {

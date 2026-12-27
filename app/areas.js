@@ -11,7 +11,7 @@ const AREAS = {
   arlberg: {
     name: 'Arlberg', sub: 'St. Anton · Lech · Zürs · Stuben · Warth', at: 'am Arlberg',
     box: [10.03, 47.08, 10.34, 47.28], center: [10.2, 47.17], wxView: [10.19, 47.19],
-    files: { ski: 'data/arlberg.json', poi: 'data/poi.json', bus: 'data/bus.json', terrain: 'data/terrain', hang: 'data/hang', events: 'data/events.json', apres: 'data/apres.json' },
+    files: { ski: 'data/arlberg.json', poi: 'data/poi.json', bus: 'data/bus.json', terrain: 'data/terrain', bauten: 'data/bauten.json', hang: 'data/hang', events: 'data/events.json', apres: 'data/apres.json' },
     places: [ // Ortsmitte (ungefähr), [Name, Länge, Breite, Suchwörter]
       ['St. Anton am Arlberg', 10.2645, 47.1290, 'sankt anton st anton'], ['Nasserein', 10.2780, 47.1315], ['St. Jakob am Arlberg', 10.2950, 47.1360, 'sankt jakob'],
       ['Pettneu am Arlberg', 10.3420, 47.1465], ['St. Christoph am Arlberg', 10.2134, 47.1279, 'sankt christoph'], ['Stuben am Arlberg', 10.1583, 47.1395],
@@ -162,7 +162,7 @@ const AREAS = {
     hutByHeight: true,
     // Liftzeiten offiziell: 8:30–16:00, ab 1. Februar bis 16:15 (snow-space.com/operationhours, shuttleberg.com opening-hours, Winter 2026/27)
     liftEnd: d => d.getMonth() >= 1 && d.getMonth() <= 4 ? 16.25 : 16,
-    files: { ski: 'data/flachau.json', poi: 'data/poi-flachau.json', bus: 'data/bus-flachau.json', terrain: 'data/terrain-flachau', hang: 'data/hang-flachau', events: 'data/events-flachau.json', apres: 'data/apres-flachau.json' },
+    files: { ski: 'data/flachau.json', poi: 'data/poi-flachau.json', bus: 'data/bus-flachau.json', terrain: 'data/terrain-flachau', bauten: 'data/bauten-flachau.json', hang: 'data/hang-flachau', events: 'data/events-flachau.json', apres: 'data/apres-flachau.json' },
     places: [
       ['Flachau', 13.3923, 47.3439], ['Reitdorf', 13.3859, 47.3724], ['Flachauwinkl', 13.3925, 47.2970, 'flachauwinkel'], ['Zauchensee', 13.4569, 47.2933],
       ['Altenmarkt im Pongau', 13.4234, 47.3784, 'altenmarkt-zauchensee'], ['Radstadt', 13.4628, 47.3847], ['Wagrain', 13.3032, 47.3336], ['Kleinarl', 13.3194, 47.2780],

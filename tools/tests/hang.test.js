@@ -36,6 +36,8 @@ ok(T.effective({ dangerRatings: [R('high')], avalancheProblems: [P('wind_slab', 
 ok(T.effective({ dangerRatings: [R('moderate')] }, 2300, S).red === 0, 'kein Problem genannt: kein Abzug');
 const gl = { dangerRatings: [R('considerable')], avalancheProblems: [P('gliding_snow', null, ['S']), P('wind_slab', null, ['N'])] };
 ok(cls(gl, 2300, S, 36) < cls(gl, 2300, N, 36), 'Gleitschnee neben Triebschnee zählt nicht als Auslöse-Zone');
+const sbg = { dangerRatings: [R('considerable')], avalancheProblems: [P('persistent_weak_layers', 2000, ['N', 'NE', 'E', 'NW', 'W']), { problemType: 'gliding_snow', elevation: { upperBound: 2000 }, validTimePeriod: 'all_day' }] };
+ok(cls(sbg, 1500, S, 38) >= 2, 'Salzburg 27.12.2026: Stufe 3 überall, Südhang unten nicht harmlos');
 // Tagesverlauf
 const day = { dangerRatings: [R('low', null, null, 'earlier'), R('considerable', null, null, 'later')], avalancheProblems: [P('wet_snow', null, all, { validTimePeriod: 'later' })] };
 hour = 9; const am = T.effective(day, 2000, S).lvl; hour = 14; const pm = T.effective(day, 2000, S).lvl; ok(am === 1 && pm === 3, 'Vormittag Stufe 1, Nachmittag Stufe 3');

@@ -148,6 +148,8 @@ const SkiTerrain = (() => {
         const r = (1 - sh) * LN_ASP / STEP + Math.max(0, Math.min(1, m / 200) - (top - lvl)); // Höhenabzug nur, wenn die Stufe dort nicht schon niedriger angegeben ist
         if (r < red) { red = r; share = sh; out = m; up = lo != null && !m ? Math.max(0, LN_ELE / 500 * (Math.min(500, ele - lo) - 250)) : 0; }
       }
+      // Im Gleitschnee-Bereich gilt die Stufe auch dort, wo kein Skifahrer-Problem genannt ist (z. B. Salzburg 27.12.2026: Stufe 3 auf allen Höhen) → höchstens knapp eine Stufe Abzug
+      if (realProblems(b).some(p => p.problemType === 'gliding_snow' && !inBand(p.elevation, ele) && aspShare(p.aspects, dir) > 0)) red = Math.min(red, LN_ASP / STEP);
       if (lvl > 3) red = Math.min(red, 1); // ab Stufe 4 höchstens eine Stufe Abzug
     }
     const size = Math.max(0, ...realProblems(b).map(p => +p.avalancheSize || 0));

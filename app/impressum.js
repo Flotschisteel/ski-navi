@@ -1,6 +1,6 @@
 // Einzige Stelle für Name, Wohnort und App-E-Mail (Impressum, Datenschutz, Nutzungsbedingungen, Über-Blatt).
 // Ohne E-Mail steht als Kontakt der Feedback-Knopf; ohne Name oder Ort wird nichts angezeigt.
-window.OWNER = { name: 'Florian Fehleisen', ort: 'Fohnsdorf', mail: '' };
+window.OWNER = { name: 'Florian Fehleisen', ort: 'Fohnsdorf', mail: 'a2bski.info@gmail.com' };
 window.ownerHtml = () => {
   const o = window.OWNER, e = s => s.replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
   if (!o.name || !o.ort) return '';

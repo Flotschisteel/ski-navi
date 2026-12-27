@@ -30,6 +30,7 @@ python3 tools/build_data.py runs.geojson lifts.geojson
 2. `python3 tools/build_data.py runs.geojson lifts.geojson <gebiet>` (Pisten, Lifte)
 3. `python3 tools/dem.py W S E N app/data/terrain-<gebiet>` (Hangneigung, Höhe; Kasten etwas größer)
    Danach `python3 tools/hang.py app/data/terrain-<gebiet>` (Lawinengelände: steilste Stelle im Umkreis, Auslauf, Höhe für die Simulation; braucht numba, scipy)
+- Wind + Schneedecke (v93, `terrain.js` loadWind/drift): Kammwind 700 hPa und Neuschnee von Open-Meteo, nur geladen, wenn die Gefahr gebraucht wird. Hat der Wind seit dem Bericht Schnee in einen Hang geblasen, entfällt dort der Abzug für „Hangrichtung nicht genannt“; Wind senkt die Gefahr nie. Stabilität und Schichttext kommen aus dem Lagebericht der Region. Simulation nur im Modus „Gefahr pro Hang“. Tests: `wind.test.js`, `saison-2026.test.js` (Winddaten NOAA GFS).
 4. `python3 tools/overture.py <gebiet>` (Hütten, Orte, Parkplätze, WCs)
 5. `python3 tools/gtfs_bus.py <gtfs.zip> <gebiet>` (Fahrplan, Paket des jeweiligen Verkehrsverbunds), dann `files.bus` setzen
 6. Eintrag in `app/areas.js` (Orte, Wetterpunkte, Lawinenregionen, Pistenrettung, Links) und Datei in `app/sw.js` (Datencache)

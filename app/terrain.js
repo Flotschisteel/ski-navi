@@ -35,7 +35,8 @@ const SkiTerrain = (() => {
   // Lawinengelände extra laden: Bus und Fußwege brauchen nur die Höhe und sollen darauf nicht warten.
   // Fehlt es (offline, alter Speicher): Rechnung läuft mit der einfachen Neigung weiter, ohne Auslauf; nächster Aufruf versucht es neu
   let hangP = null;
-  function loadHang() {
+  const loadHang = () => Promise.all([hangOnly(), loadWind()]).then(r => r[0]); // Wind darf fehlen (offline): dann rechnet nur der Bericht
+  function hangOnly() {
     if (!hangP) hangP = load().then(() => Promise.all([pngData(AREA.files.hang + '.png', 2), pngData(AREA.files.hang + '-auslauf.png', 3)])).then(r => { [hang, aus] = r; return true; }).catch(() => { hangP = null; return !!px; });
     return hangP;
   }
@@ -116,9 +117,45 @@ const SkiTerrain = (() => {
     let lvl = 0;
     for (const r of b.dangerRatings || []) if (inPeriod(r) && inElev(r.elevation, ele)) lvl = Math.max(lvl, LEVEL[r.mainValue] || 0);
     const probs = realProblems(b).filter(p => inElev(p.elevation, ele) && (!p.aspects || p.aspects.includes(ASP[asp])));
-    return { level: lvl, problems: probs.map(p => PROB_DE[p.problemType] || p.problemType), region: REGION_DE[regionOf(c)] || regionOf(c), b };
+    return { level: lvl, problems: probs.map(p => PROB_DE[p.problemType] || p.problemType), raw: probs, region: REGION_DE[regionOf(c)] || regionOf(c), b };
   }
   const realProblems = b => (b.avalancheProblems || []).filter(p => p.problemType !== 'favourable_situation' && inPeriod(p));
+
+  // ---------- Wind und Schneeverfrachtung ----------
+  // Wind in 700 hPa (rund 3000 m, Kammhöhe) und Neuschnee aus dem Wettermodell, ein Punkt je Skigebiet. Tiefere Schichten bremst das Modellgelände aus.
+  // Verfrachtung: lockerer Schnee wandert ab rund 15 km/h am Boden, die Menge wächst etwa mit der dritten Potenz des Windes. Der freie
+  // Höhenwind ist stärker als der Wind am Boden → hier erst ab 25 km/h (eigene, vorsichtige Annahme), nur mit ≥ 5 cm Neuschnee in 72 h und unter 0 °C.
+  let wind = null, windAt = 0, windTry = 0, windP = null;
+  function loadWind() {
+    if (windP && Date.now() - windTry < (wind && windAt === windTry ? 60 : 5) * 60e3) return windP;
+    const at = windTry = Date.now(), ctl = new AbortController(), stop = setTimeout(() => ctl.abort(), 4000);
+    return windP = (async () => {
+      try {
+        const q = new URLSearchParams({ latitude: AREA.center[1], longitude: AREA.center[0], elevation: '2400', hourly: 'wind_speed_700hPa,wind_direction_700hPa,snowfall,temperature_2m', past_days: '5', forecast_days: '1', timeformat: 'unixtime', timezone: 'GMT' });
+        const j = await (await fetch('https://api.open-meteo.com/v1/forecast?' + q, { signal: ctl.signal })).json();
+        if (j.hourly && j.hourly.time) { setWind(j.hourly); windAt = at; }
+      } catch (e) {} finally { clearTimeout(stop); }
+      return !!wind;
+    })();
+  }
+  function setWind(h) {
+    drKey = '';
+    wind = h.time.map((t, i) => {
+      if (h.wind_speed_700hPa[i] == null || h.wind_direction_700hPa[i] == null) return null;
+      let sn = 0; for (let k = Math.max(0, i - 71); k <= i; k++) sn += h.snowfall[k] || 0;
+      return { t: t * 1000, v: h.wind_speed_700hPa[i], d: h.wind_direction_700hPa[i], sn, s: h.snowfall[i] || 0, T: h.temperature_2m[i] };
+    }).filter(Boolean);
+  }
+  // Was der Wind seit „from“ getan hat. lee(dir): 1 = Windschatten (bis 45° neben der Leerichtung), 0 = ab 90° daneben (Windseite)
+  function drift(from) {
+    const now = Date.now();
+    if (!wind || !wind.length || wind[wind.length - 1].t < now - 3 * 36e5) return null; // kein oder alter Wind
+    const hs = wind.filter(h => h.t >= from && h.t <= now); if (!hs.length) return null;
+    const w = hs.map(h => h.v >= 25 && h.sn >= 5 && h.T != null && h.T < 0 ? h.v ** 3 : 0), sum = w.reduce((a, b) => a + b, 0);
+    let x = 0, y = 0; hs.forEach((h, i) => { const g = sum ? w[i] : h.v; x += g * Math.sin(h.d * Math.PI / 180); y += g * Math.cos(h.d * Math.PI / 180); });
+    return { active: w.filter(Boolean).length >= 3, max: Math.max(...hs.map(h => h.v)), snow: hs.reduce((a, h) => a + h.s, 0), from: Math.round(((Math.atan2(x, y) * 180 / Math.PI + 360) % 360) / 45) % 8,
+      lee: dir => { let o = 0; if (sum) hs.forEach((h, i) => { const k = Math.abs(((dir * 5.625 - h.d - 180) % 360 + 540) % 360 - 180); o += w[i] * Math.max(0, Math.min(1, (90 - k) / 45)); }); return sum ? o / sum : 0; } };
+  }
 
   // ---------- Gefahr pro Hang ----------
   // Risiko-Verhältnisse aus Schweizer Unfall- und Tourendaten: SLABS (Schmudlach u. a., ISSW 2024 P12.2, Tab. 1) und Winkler u. a. 2021.
@@ -132,6 +169,9 @@ const SkiTerrain = (() => {
   const inBand = (e, ele) => { const lo = e && bound(e.lowerBound), hi = e && bound(e.upperBound); return Math.max(0, lo != null ? lo - ele : 0, hi != null ? ele - hi : 0); }; // m außerhalb des Höhenbands
   // Anteil der genannten Hangrichtungen; Übergang weich über ein Achtel der Windrose (so meint es das SLF)
   function aspShare(list, dir) { if (!list || !list.length || list.length >= 8) return 1; let s = 0; for (let k = -3; k <= 3; k++) if (list.includes(ASP[Math.round(((dir + k + 64) % 64) / 8) % 8])) s++; return s / 7; }
+  // je Bericht und Windstand nur einmal rechnen (die Karte fragt tausendfach)
+  let drMemo = new Map(), drKey = '';
+  function sinceReport(b) { const k = windAt + ':' + Math.floor(Date.now() / 6e5); if (k !== drKey) { drKey = k; drMemo = new Map(); } if (!drMemo.has(b)) drMemo.set(b, drift(Date.parse(b.publicationTime))); return drMemo.get(b); }
   // Wirksame Gefahrenstufe an einem Hang (Kommastufe) + Grund
   function effective(b, ele, dir) {
     const rs = (b.dangerRatings || []).filter(inPeriod).map(r => ({ l: LEVEL[r.mainValue] || 0, e: r.elevation })).filter(r => r.l);
@@ -140,7 +180,7 @@ const SkiTerrain = (() => {
     // Höhengrenzen im Bericht sind ±200 m unscharf: bis 200 m außerhalb zählt die höhere Stufe anteilig mit
     const lvl = Math.max(base, ...rs.map(r => base + (r.l - base) * (1 - Math.min(1, inBand(r.e, ele) / 200))));
     let ps = realProblems(b); const trig = ps.filter(p => p.problemType !== 'gliding_snow'); if (trig.length) ps = trig; // Gleitschnee löst kaum ein Skifahrer aus
-    let red = 0, share = 1, up = 0, out = 0;
+    let red = 0, share = 1, up = 0, out = 0, blown = false;
     if (ps.length) {
       red = Infinity;
       for (const p of ps) {
@@ -150,10 +190,14 @@ const SkiTerrain = (() => {
       }
       // Im Gleitschnee-Bereich gilt die Stufe auch dort, wo kein Skifahrer-Problem genannt ist (z. B. Salzburg 27.12.2026: Stufe 3 auf allen Höhen) → höchstens knapp eine Stufe Abzug
       if (realProblems(b).some(p => p.problemType === 'gliding_snow' && !inBand(p.elevation, ele) && aspShare(p.aspects, dir) > 0)) red = Math.min(red, LN_ASP / STEP);
+      // Hat der Wind SEIT dem Bericht Schnee in diesen Hang geblasen, gilt der Abzug für „Hangrichtung nicht genannt“ nicht mehr.
+      // Nur in diese Richtung: Wind macht einen Hang nie harmloser und nie gefährlicher als die Stufe im Bericht (der Warndienst hat den Wind davor schon eingerechnet)
+      const dr = red > 0 && ele > 1800 && b.publicationTime ? sinceReport(b) : null;
+      if (dr && dr.active) { const r = (1 - dr.lee(dir)) * LN_ASP / STEP + Math.min(1, Math.max(0, 2000 - ele) / 200); if (red * STEP - up > r * STEP + 0.05) { red = r; up = 0; blown = true; } }
       if (lvl > 3) red = Math.min(red, 1); // ab Stufe 4 höchstens eine Stufe Abzug
     }
     const size = Math.max(0, ...realProblems(b).map(p => +p.avalancheSize || 0));
-    return { lvl, base, red, share, out, up, size: Math.max(base >= 4 ? 3 : 1, size || (base >= 4 ? 4 : base === 3 ? 3 : 2)) };
+    return { lvl, base, red, share, out, up, blown, size: Math.max(base >= 4 ? 3 : 1, size || (base >= 4 ? 4 : base === 3 ? 3 : 2)) };
   }
   // Wert auf der Log-Skala: 0 = Grenze „hoch“
   function score(e, steep) { return e ? STEP * (e.lvl - e.red - 2) + e.up + S_LN[Math.min(90, steep)] : null; }
@@ -327,6 +371,6 @@ const SkiTerrain = (() => {
   });
   function hideOverlay(map) { if (map.getLayer('terrain-ov')) map.setLayoutProperty('terrain-ov', 'visibility', 'none'); shown = null; full = false; }
 
-  return { load, loadHang, ready, at, profile, loadAvalanche, dangerAt, risk, worst, simulate, effective, score, clsOf, REACH, isStale, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get opacity() { return opacity; }, get full() { return full; }, get bulletins() { return bulletins; },
+  return { load, loadHang, loadWind, setWind, drift, get windAt() { return windAt; }, ready, at, profile, loadAvalanche, dangerAt, risk, worst, simulate, effective, score, clsOf, REACH, isStale, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get opacity() { return opacity; }, get full() { return full; }, get bulletins() { return bulletins; },
     ASP_DE, LEVEL_DE, LEVEL_COL, PROB_DE, RISK_DE, RISK_COL, REGION_DE, regionOf };
 })();

@@ -293,8 +293,8 @@ onMapReady(async () => {
   // Start: Hangneigung dezent oder aus (gemerkt). Gefahr + Auslauf nie von selbst, nur wenn man sie einschaltet (Flo 27.12.)
   if (localStorage.getItem('skinavi.ov') !== 'off') SkiTerrain.load().then(() => { if (!SkiTerrain.shown) SkiTerrain.overlay(map, 'slope-subtle'); }).catch(() => {});
   // Neuer Lawinenbericht (17 Uhr) oder Nachmittagsstufe: Karte neu färben, auch wenn die App offen bleibt
-  const avSig = () => (SkiTerrain.bulletins || []).map(b => b.bulletinID + (b.validTime || {}).endTime).join() + (new Date().getHours() >= 12);
-  let avLast = null; const avTick = () => { if (document.hidden) return; SkiTerrain.loadAvalanche().then(ok => { if (!ok) return; const n = avSig(); if (avLast !== null && n !== avLast) { updateAvBtn(); if (SkiTerrain.shown === 'risk' && !(typeof Nav !== 'undefined' && Nav.active)) SkiTerrain.overlay(map, 'risk'); else if (SkiTerrain.shown === 'risk') return; } avLast = n; }).catch(() => {}); };
+  const avSig = () => (SkiTerrain.bulletins || []).map(b => b.bulletinID + (b.validTime || {}).endTime).join() + (new Date().getHours() >= 12) + SkiTerrain.windAt;
+  let avLast = null; const avTick = () => { if (document.hidden) return; Promise.all([SkiTerrain.loadAvalanche(), SkiTerrain.shown === 'risk' ? SkiTerrain.loadWind() : 0]).then(([ok]) => { if (!ok) return; const n = avSig(); if (avLast !== null && n !== avLast) { updateAvBtn(); if (SkiTerrain.shown === 'risk' && !(typeof Nav !== 'undefined' && Nav.active)) SkiTerrain.overlay(map, 'risk'); else if (SkiTerrain.shown === 'risk') return; } avLast = n; }).catch(() => {}); };
   avTick(); setInterval(avTick, 10 * 60e3); document.addEventListener('visibilitychange', avTick);
   refreshWx(); setInterval(refreshWx, 15 * 60e3);
   // Höhenmodell früh im Hintergrund laden: dann ist die Bus-Option gleich beim ersten Routen-Ergebnis dabei
@@ -1031,7 +1031,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v92';
+window.SKINAVI_VER = 'v93';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1619,6 +1619,7 @@ async function showAvSheet() {
     toast(m === 'slope' ? 'Berechne Hangneigung …' : 'Berechne Gefahr pro Hang …');
     try { await SkiTerrain.load(); if (m === 'risk') await SkiTerrain.loadHang(); } catch (e) { toast('Geländedaten nicht erreichbar'); return; }
     await new Promise(r => setTimeout(r, 30));
+    if (m !== 'risk') simClear();
     SkiTerrain.overlay(map, m); legend(m);
     if (map.getZoom() < 13) map.easeTo({ zoom: 13.5, duration: 600 });
   });
@@ -1651,6 +1652,21 @@ function riskHtml(rk) {
     + li('slope', `Freies Gelände bis ${rk.steep}° steil (Umkreis 40 m): <b style="color:${T.RISK_COL[rk.cls]}">${rk.steep < 25 ? 'kein Lawinenhang' : 'Lawinengefahr ' + T.RISK_DE[rk.cls]}</b>${vs ? `<br><span class="muted">${vs} wie ein 30°-Hang bei Stufe 2.</span>` : ''}`)
     + (rk.from ? li('warn', `<b style="color:#3949c8">Im Auslauf:</b> Der Hang darüber (${rk.from.steep}°, ${nf(rk.from.ele)} m) hat Lawinengefahr ${T.RISK_DE[rk.from.cls]}.`) : '');
 }
+// Schneedecke (Lagebericht) und Wind (Wettermodell) an dieser Stelle, in Worten
+const STAB_DE = { very_poor: 'sehr schwach', poor: 'schwach', fair: 'mittel', good: 'gut' }, FREQ_DE = { few: 'wenige', some: 'einige', many: 'viele' };
+function snowHtml(rk, t) {
+  const T = SkiTerrain, li = (i, h) => `<li><span class="li">${ico(i)}</span><span>${h}</span></li>`; if (t.steep < 25) return '';
+  const ps = rk.raw.filter(p => STAB_DE[p.snowpackStability]).map(p => `<b>${T.PROB_DE[p.problemType] || esc(p.problemType)}</b>: <span>Schneedecke ${STAB_DE[p.snowpackStability]}</span>${FREQ_DE[p.frequency] ? ` · <span>${FREQ_DE[p.frequency]} Gefahrenstellen</span>` : ''}`);
+  if (rk.raw.some(p => p.problemType === 'persistent_weak_layers')) ps.push('<span class="muted">Schwache Schicht tief im Schnee, von außen nicht zu sehen.</span>');
+  const txt = (rk.b.snowpackStructure || {}).comment;
+  let h = ps.length || txt ? li('snow', ps.join('<br>') + (txt ? `<details class="avd"><summary>Schneeschichten in der Region</summary><div class="notranslate">${esc(txt)}</div></details>` : '')) : '';
+  const d = t.ele > 1800 ? T.drift(Date.now() - 48 * 36e5) : null;
+  if (d) {
+    const l = d.lee(t.dir), say = rk.raw.some(p => p.problemType === 'wind_slab') ? 'Der Bericht nennt an dieser Hangrichtung Triebschnee.' : !d.active ? 'Laut Modell kaum Schnee verfrachtet.' : l >= 0.6 ? 'Hang im Windschatten: hier lagert sich Triebschnee ab.' : l >= 0.2 ? 'Hang seitlich zum Wind: Triebschnee möglich.' : 'Hang eher auf der Windseite. Am Grat dreht der Wind oft, Triebschnee ist trotzdem möglich.';
+    h += li('wind', `Höhenwind, letzte 48 Stunden: aus ${T.ASP_DE[d.from]}, bis ${Math.round(d.max)} km/h, ${Math.round(d.snow)} cm Neuschnee<br><span class="muted">${say}</span>${rk.eff && rk.eff.blown ? '<br><b>Seit dem Bericht neu verweht: Gefahr hier höher eingestuft.</b>' : ''}`);
+  }
+  return h;
+}
 async function slopeInfo(p) {
   try { await SkiTerrain.load(); await SkiTerrain.loadHang(); } catch (e) { return; }
   await SkiTerrain.loadAvalanche().catch(() => {});
@@ -1659,20 +1675,28 @@ async function slopeInfo(p) {
   if (!pr) return;
   const free = p.seg.diff === 4, rk = free ? SkiTerrain.worst(p.seg.coords) : SkiTerrain.risk(pr.c, pr);
   const html = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Steilste Stelle <b>${pr.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[pr.asp]} · ${nf(pr.ele)} m<br><span class="muted">Durchschnitt ${pr.avg}°</span></span></li>
-    ${rk ? `<li><span class="li">${ico('check')}</span><span class="muted">${free ? 'Skiroute: markiert und gesichert, aber nicht präpariert.' : 'Geöffnete Piste: vom Pistendienst gesichert.'} Gilt nur bei Öffnung.</span></li>` + riskHtml(rk) : ''}</ul>`;
+    ${rk ? `<li><span class="li">${ico('check')}</span><span class="muted">${free ? 'Skiroute: markiert und gesichert, aber nicht präpariert.' : 'Geöffnete Piste: vom Pistendienst gesichert.'} Gilt nur bei Öffnung.</span></li>` + riskHtml(rk) + (free ? snowHtml(rk, SkiTerrain.at(rk.c)) : '') : ''}</ul>`;
   const el = document.createElement('div'); el.innerHTML = html; $('sheetBody').appendChild(el);
 }
 // Hang angetippt (bei eingeschalteter Neigung/Gefahr) oder Stecknadel im Gelände: Einschätzung + Lawine simulieren
 async function hangInfo(p) {
+  // Gefahr, Auslauf und Simulation nur im Modus „Gefahr pro Hang“ (Flo 27.12.); sonst nur das Gelände
+  if (SkiTerrain.shown !== 'risk') {
+    try { await SkiTerrain.load(); } catch (e) { return; }
+    const t = SkiTerrain.at(p.coord); if (!t || state.place !== p) return;
+    const el = document.createElement('div');
+    el.innerHTML = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Genau hier <b>${t.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[t.asp]} · ${nf(t.ele)} m</span></li></ul><div class="muted small">Lawinengefahr und Simulation: beim Lawinen-Knopf „Gefahr pro Hang“ einschalten.</div>`;
+    $('sheetBody').appendChild(el); return;
+  }
   try { await SkiTerrain.load(); await SkiTerrain.loadHang(); } catch (e) { return; }
   await SkiTerrain.loadAvalanche().catch(() => {});
   if (state.place !== p) return;
   const t = SkiTerrain.at(p.coord); if (!t) return;
   const rk = SkiTerrain.risk(p.coord, t), size = rk && rk.eff ? Math.min(4, Math.max(2, rk.eff.size)) : 3;
   const el = document.createElement('div');
-  el.innerHTML = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Genau hier <b>${t.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[t.asp]} · ${nf(t.ele)} m</span></li>${rk ? riskHtml(rk) : '<li><span class="li"></span><span class="muted">Lawinenbericht gerade nicht erreichbar</span></li>'}</ul>
+  el.innerHTML = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Genau hier <b>${t.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[t.asp]} · ${nf(t.ele)} m</span></li>${rk ? riskHtml(rk) + snowHtml(rk, t) : '<li><span class="li"></span><span class="muted">Lawinenbericht gerade nicht erreichbar</span></li>'}</ul>
     ${t.steep >= 30 || (rk && rk.from) ? `<div class="simh">Lawine simulieren</div><div class="seg3">${[[2, 'Mittel'], [3, 'Groß'], [4, 'Sehr groß']].map(([k, n]) => `<button class="segb" data-size="${k}">${n}</button>`).join('')}</div><div id="simOut" class="small"></div>` : ''}
-    <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Neuschnee, Wind und Schneedecke genau an diesem Hang kennt die App nicht.</div>`;
+    <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Wind und Neuschnee kommen aus einem Wettermodell (Open-Meteo), die Schneedecke aus dem Bericht für die Region. Genau diesen Hang kennt die App nicht.</div>`;
   $('sheetBody').appendChild(el);
   el.querySelectorAll('[data-size]').forEach(b => b.onclick = () => simRun(p, +b.dataset.size, el));
   if (el.querySelector('[data-size]')) simRun(p, size, el);

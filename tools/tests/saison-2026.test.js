@@ -18,7 +18,10 @@ const TI = { // Lechtaler Alpen West (07) und Verwall Mitte (10); am 27. verschi
 const TI10 = { 27: [r(M, C, 2200), [p(PWL, 2200, NO, 3), p(GL, null, SO, 2, 2400)]] };
 const VO = { '05': [r(L, M, 2400), [p(PWL, 2400, NO, 2)]], 12: [r(C, H, T), [p(PWL, T, NO, 3), p(NS, 1400, ALL, 2)]], 17: [r(M, C, 2000), [p(PWL, 2000, NO, 2), p(GL, null, SO, 2, 2200)]],
   20: [r(M), [p(PWL, 2000, NO, 2), p(GL, null, ['N'], 2, 2200)]], 25: [r(M, C, T), [p(WS, T, ALL, 2), p(PWL, 2000, NO, 2), p(GL, null, ALL, 2)]], 27: [r(M, C, 2000), [p(WS, 2000, ALL, 3), p(PWL, 2000, NO, 3), p(GL, null, ALL, 2)]] };
-const bul = (d, ids, [dangerRatings, avalancheProblems]) => ({ bulletinID: d + ids[0], validTime: { startTime: new Date(Date.UTC(2026, 11, +d - 1, 16)).toISOString(), endTime: new Date(Date.UTC(2026, 11, +d, 16)).toISOString() }, regions: ids.map(regionID => ({ regionID })), dangerRatings, avalancheProblems });
+const bul = (d, ids, [dangerRatings, avalancheProblems]) => ({ bulletinID: d + ids[0], validTime: { startTime: new Date(Date.UTC(2026, 11, +d - 1, 16)).toISOString(), endTime: new Date(Date.UTC(2026, 11, +d, 16)).toISOString() }, regions: ids.map(regionID => ({ regionID })), publicationTime: new Date(Date.UTC(2026, 11, +d - 1, 16)).toISOString(), dangerRatings, avalancheProblems });
+// Wind im Dezember 2026 (NOAA GFS) in der Form, wie ihn Open-Meteo liefert: 6-h-Werte auf Stunden verteilt, 1 mm = 0,7 cm Schnee
+const WD = require('./wind-2026-12.json').zeilen, WH = { time: [], wind_speed_700hPa: [], wind_direction_700hPa: [], snowfall: [], temperature_2m: [] };
+for (const [t, v, dd, mm, T8] of WD) for (let k = 0; k < 6; k++) { WH.time.push(t + k * 3600); WH.wind_speed_700hPa.push(v); WH.wind_direction_700hPa.push(dd); WH.snowfall.push(mm * 0.7 / 6); WH.temperature_2m.push(T8 - 2.5); }
 const day = d => ({ 7: { bulletins: [bul(d, ['AT-07-07', 'AT-07-01'], TI[d]), bul(d, ['AT-07-10', 'AT-07-11'], TI10[d] || TI[d])] }, 8: { bulletins: VO[d] ? [bul(d, ['AT-08-03-01', 'AT-08-03-02', 'AT-08-04', 'AT-08-02'], VO[d])] : [] } });
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -32,19 +35,24 @@ const day = d => ({ 7: { bulletins: [bul(d, ['AT-07-07', 'AT-07-01'], TI[d]), bu
       return q.fulfill({ status: 404, body: '' }); });
     await g.goto('http://localhost:8765/index.html'); await g.waitForTimeout(1500); await g.evaluate(() => { if (!G) map.fire('load'); });
     await g.waitForFunction(() => typeof G !== 'undefined' && G, null, { timeout: 40000 });
-    const res = await g.evaluate(async () => {
+    const res = await g.evaluate(async WH => {
       set3d(false); hideSheet(); $('splash').classList.add('hidden'); await SkiTerrain.loadHang(); await SkiTerrain.loadAvalanche();
       const box = AREA.box, st = {}; // Raster ~60 m: Anteil je Klasse, getrennt nach Bundesland
       for (let x = box[0]; x < box[2]; x += 0.0008) for (let y = box[1]; y < box[3]; y += 0.00054) { const c = [x, y], id = SkiTerrain.regionOf(c), k = id.slice(0, 5); const t = SkiTerrain.at(c); if (!t || !SkiTerrain.bulletinFor(c)) continue; const z = SkiTerrain.risk(c, t); if (!z) continue; const s = st[k] = st[k] || { n: 0, c: [0, 0, 0, 0, 0], a: 0 }; s.n++; s.c[z.cls]++; if (z.from && z.cls < 2) s.a++; }
       const S = {}; for (const k in st) S[k] = st[k].c.map(v => Math.round(v / st[k].n * 100)).concat(Math.round(st[k].a / st[k].n * 100));
-      return { S, lvl: $('btnAv').textContent };
-    });
+      const q0 = []; const pts = []; for (let x = box[0]; x < box[2]; x += 0.0016) for (let y = box[1]; y < box[3]; y += 0.00108) { const c = [x, y], t = SkiTerrain.at(c); if (t && t.steep >= 30 && t.ele > 1800) pts.push([c, t]); }
+      for (const [c, t] of pts) { const z = SkiTerrain.risk(c, t); q0.push(z ? z.cls : -1); } SkiTerrain.setWind(WH); let up = 0, down = 0; pts.forEach(([c, t], i) => { const z = SkiTerrain.risk(c, t), k = z ? z.cls : -1; if (k > q0[i]) up++; if (k < q0[i]) down++; });
+      const w48 = SkiTerrain.drift(Date.now() - 48 * 36e5), W = w48 && { akt: w48.active, aus: SkiTerrain.ASP_DE[w48.from], max: Math.round(w48.max), cm: Math.round(w48.snow), lee: ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'].filter((_, i) => w48.lee(i * 8) >= 0.6).join() }; const wz = { up: Math.round(up / pts.length * 1000) / 10, down, W };
+      return { S, wz, lvl: $('btnAv').textContent };
+    }, WH);
     return { d, g, ...res };
   };
   console.log('Tag | Tirol: unauffällig/mittel/erhöht/hoch/sehr hoch/Auslauf % | Vorarlberg');
-  const days = Object.keys(TI).sort(), out = {};
-  for (let i = 0; i < days.length; i += 4) await Promise.all(days.slice(i, i + 4).map(async d => { const z = await one(d); out[d] = z.S; if (d !== '12' && d !== '27') await z.g.context().close(); else out['p' + d] = z.g; }));
+  const days = Object.keys(TI).sort(), out = {}, WZ = {};
+  for (let i = 0; i < days.length; i += 4) await Promise.all(days.slice(i, i + 4).map(async d => { const z = await one(d); out[d] = z.S; WZ[d] = z.wz; if (d !== '12' && d !== '27') await z.g.context().close(); else out['p' + d] = z.g; }));
   for (const d of days) console.log(d + '.12. | ' + (out[d]['AT-07'] || []).join('/') + ' | ' + (out[d]['AT-08'] || []).join('/'));
+  console.log('Wind 48 h (GFS) und Wirkung seit Bericht:'); for (const d of days) console.log(d + '.12. ' + JSON.stringify(WZ[d]));
+  ok(days.every(d => !WZ[d].down), 'Wind macht nie einen Hang harmloser');
   const hoch = (d, k) => out[d][k][3] + out[d][k][4];
   ok(hoch('05', 'AT-07') < hoch('14', 'AT-07') && hoch('14', 'AT-07') < hoch('12', 'AT-07'), 'ruhige Tage < Stufe 3 < Stufe 4');
   ok(hoch('27', 'AT-07') < hoch('26', 'AT-07'), 'heute weniger als gestern (Tirol 4 → 2/3)');

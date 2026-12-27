@@ -29,7 +29,7 @@ const B = { bulletins: [bul(['AT-07-07', 'AT-07-10', 'AT-07-11', 'AT-07-01']), b
   await Promise.all(['de', 'en', 'nl', 'es'].map(async l => {
     const p = await open(l, { 'skinavi.ov': 'risk', 'skinavi.riskOk': '1:' + new Date().toLocaleDateString('sv-SE') }), t = await texts(p);
     const bad = Object.entries(t).filter(([, v]) => VERBOTEN.test(v)).map(([k]) => k);
-    ok(!t.risk && !bad.length, l + ': nichts von Gefahr pro Hang/Simulation ' + bad); ok(/30–35°/.test(t.legende) && /45°/.test(t.legende) && t.key, l + ': Legende beim Start und im Blatt'); ok(/\d+°/.test(t.hang), l + ': Hang antippen zeigt Neigung');
+    ok(!t.risk && !bad.length, l + ': nichts von Gefahr pro Hang/Simulation ' + bad); ok(/30°/.test(t.legende) && /45°/.test(t.legende) && /30–35°/.test(t.blatt) && t.key, l + ': Legende beim Start und im Blatt'); ok(/\d+°/.test(t.hang), l + ': Hang antippen zeigt Neigung');
     if (l !== 'de') ok(!/ungefärbt|heißt|über 45|Hangneigung/i.test(t.legende + t.blatt), l + ': übersetzt');
     if (l === 'de') { console.log(t.legende.replace(/\n+/g, ' | ')); console.log(t.blatt.replace(/\n+/g, ' | '));
       if (OUT) { await p.evaluate(c => map.jumpTo({ center: c, zoom: 13.2 }), VAL); await p.waitForTimeout(6000); await p.screenshot({ path: OUT + '/start.png' }); await p.evaluate(async () => { await showAvSheet(); document.querySelector('.segb[data-m="slope"]').click(); }); await p.waitForTimeout(5000); await p.screenshot({ path: OUT + '/blatt.png' }); await p.evaluate(() => hideSheet()); await p.waitForTimeout(1500); await p.screenshot({ path: OUT + '/neigung.png' }); }

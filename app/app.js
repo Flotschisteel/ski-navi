@@ -1031,7 +1031,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v96';
+window.SKINAVI_VER = 'v97';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1534,7 +1534,7 @@ async function wxMapOn() {
   const T = SkiWeather.mapData.times;
   $('wxRange').max = T.length - 1; $('wxRange').value = wxIdx; wxLabel();
   $('wxBar').classList.remove('hidden'); document.body.classList.add('wxmap');
-  $('legend').innerHTML = '<b>Wind km/h</b>' + [[0, '<15'], [20, '30'], [40, '45'], [50, '60'], [70, '80'], [90, '80+']].map(([v, t]) => `<span style="background:${SkiWeather.windCol(v)}"></span>${t}`).join('');
+  $('legend').classList.remove('mini'); $('legend').innerHTML = '<b>Wind km/h</b>' + [[0, '<15'], [20, '30'], [40, '45'], [50, '60'], [70, '80'], [90, '80+']].map(([v, t]) => `<span style="background:${SkiWeather.windCol(v)}"></span>${t}`).join('');
   $('legend').classList.remove('hidden');
   map.easeTo({ center: AREA.wxView, zoom: 11.2, pitch: Math.min(map.getPitch(), 40), duration: 700 });
 }
@@ -1673,12 +1673,12 @@ const slopeKey = () => `<div class="slk">${SLOPE_CLS.map(([c, t]) => `<i><span s
 function syncLegend() { if (!document.body.classList.contains('wxmap')) legend(SkiTerrain.shown); }
 $('legend').onclick = () => { if (!document.body.classList.contains('wxmap')) showAvSheet(); };
 function legend(m) {
-  const el = $('legend');
+  const el = $('legend'); el.classList.toggle('mini', m === 'slope');
   if (!m) { el.classList.add('hidden'); return; }
   const old = m === 'risk' && SkiTerrain.bulletins && SkiTerrain.bulletins.every(SkiTerrain.isStale);
   const sw = (c, t) => `<i><span style="background:${c}"></span>${t}</i>`;
   el.innerHTML = m === 'slope'
-    ? `<b>Hangneigung</b><div class="slk">${SLOPE_CLS.map(([c, t]) => sw(c, t)).join('')}</div>`
+    ? `<div class="slk mini notranslate">${SLOPE_CLS.map(([c], i) => sw(c, ['30°', '35°', '40°', '45°+'][i])).join('')}</div>`
     : '<b>Gefahr</b>' + sw('#fdd835', 'mittel') + sw('#f57c00', 'erhöht') + sw('#d50000', 'hoch') + sw('#6e001e', 'sehr hoch') + '<i><span class="ausl"></span>Auslauf im Extremfall</i><b class="nov">Kein Verlass, nur zum Ausprobieren</b>' + (old ? '<b class="old">Lawinenbericht abgelaufen</b>' : '');
   el.classList.remove('hidden');
 }

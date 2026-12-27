@@ -28,7 +28,7 @@ const day = d => ({ 7: { bulletins: [bul(d, ['AT-07-07', 'AT-07-01'], TI[d]), bu
   const one = async d => {
     const cx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: OUT ? 2 : 1, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' }), g = await cx.newPage(), D = day(d);
     await g.clock.setFixedTime(new Date(`2026-12-${d}T09:30:00+01:00`));
-    await g.addInitScript(() => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); localStorage.setItem('skinavi.area', 'arlberg'); });
+    await g.addInitScript(() => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.riskMe', '1'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); localStorage.setItem('skinavi.area', 'arlberg'); });
     await g.route(/^https?:\/\/(?!localhost)/, q => { const u = q.request().url(), h = { 'access-control-allow-origin': '*' };
       if (/latest\/AT-07/.test(u)) return q.fulfill({ json: D[7], headers: h }); if (/latest\/AT-08/.test(u)) return q.fulfill({ json: D[8], headers: h });
       if (OUT && /elevation-tiles-prod/.test(u)) return require('child_process').execFile('curl', ['-s', '-m', '20', u], { encoding: 'buffer', maxBuffer: 1e7 }, (e, o) => q.fulfill(e ? { status: 404, body: '' } : { body: o, contentType: 'image/png', headers: h }));

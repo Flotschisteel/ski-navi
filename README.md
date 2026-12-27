@@ -29,6 +29,7 @@ python3 tools/build_data.py runs.geojson lifts.geojson
 1. Kasten (W, S, E, N) in `tools/areas.py` eintragen
 2. `python3 tools/build_data.py runs.geojson lifts.geojson <gebiet>` (Pisten, Lifte)
 3. `python3 tools/dem.py W S E N app/data/terrain-<gebiet>` (Hangneigung, Höhe; Kasten etwas größer)
+   Danach `python3 tools/hang.py app/data/terrain-<gebiet>` (Lawinengelände: steilste Stelle im Umkreis, Auslauf, Höhe für die Simulation; braucht numba, scipy)
 4. `python3 tools/overture.py <gebiet>` (Hütten, Orte, Parkplätze, WCs)
 5. `python3 tools/gtfs_bus.py <gtfs.zip> <gebiet>` (Fahrplan, Paket des jeweiligen Verkehrsverbunds), dann `files.bus` setzen
 6. Eintrag in `app/areas.js` (Orte, Wetterpunkte, Lawinenregionen, Pistenrettung, Links) und Datei in `app/sw.js` (Datencache)

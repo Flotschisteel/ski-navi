@@ -2,11 +2,16 @@
 // A2B Ski Gebiete: alles, was je Skigebiet verschieden ist (Daten-Dateien, Orte, Wetterpunkte, Lawinenregionen, Links).
 // Neues Gebiet: hier eintragen + Daten bauen (README „Neues Gebiet“). Der Rest der App ist für alle Gebiete gleich.
 // Immer nur EIN Gebiet ist geladen (schnell, wenig Daten); Wechsel = merken und neu laden.
+// Zeichen im Warnregionen-Raster an einer Stelle (W/N = Nordwest-Ecke), am Rand die nächste Zelle
+function avCell(g, W, N, c, key, st = 0.005) {
+  const y = Math.max(0, Math.min(g.length - 1, Math.floor((N - c[1]) / st))), x = Math.max(0, Math.min(g[0].length - 1, Math.floor((c[0] - W) / st)));
+  return key[g[y][x]];
+}
 const AREAS = {
   arlberg: {
     name: 'Arlberg', sub: 'St. Anton · Lech · Zürs · Stuben · Warth', at: 'am Arlberg',
     box: [10.03, 47.08, 10.34, 47.28], center: [10.2, 47.17], wxView: [10.19, 47.19],
-    files: { ski: 'data/arlberg.json', poi: 'data/poi.json', bus: 'data/bus.json', terrain: 'data/terrain', events: 'data/events.json', apres: 'data/apres.json' },
+    files: { ski: 'data/arlberg.json', poi: 'data/poi.json', bus: 'data/bus.json', terrain: 'data/terrain', hang: 'data/hang', events: 'data/events.json', apres: 'data/apres.json' },
     places: [ // Ortsmitte (ungefähr), [Name, Länge, Breite, Suchwörter]
       ['St. Anton am Arlberg', 10.2645, 47.1290, 'sankt anton st anton'], ['Nasserein', 10.2780, 47.1315], ['St. Jakob am Arlberg', 10.2950, 47.1360, 'sankt jakob'],
       ['Pettneu am Arlberg', 10.3420, 47.1465], ['St. Christoph am Arlberg', 10.2134, 47.1279, 'sankt christoph'], ['Stuben am Arlberg', 10.1583, 47.1395],
@@ -32,13 +37,100 @@ const AREAS = {
     av: {
       states: ['AT-07', 'AT-08'],
       urls: lg => [`https://static.avalanche.report/bulletins/latest/AT-07_${lg}_CAAMLv6.json`, `https://static.lawinen-warnung.eu/bulletins/latest/AT-08_${lg}_CAAMLv6.json`],
-      // grobe Zuordnung → Warnregion (Grenze Tirol/Vorarlberg am Arlbergpass)
-      region(c) {
-        if (c[0] < 10.205) return c[1] < 47.15 ? 'AT-08-04' : (c[1] > 47.235 ? 'AT-08-03-01' : 'AT-08-03-02');
-        return c[1] < 47.122 ? 'AT-07-10' : 'AT-07-07';
-      },
-      names: { 'AT-08-04': 'Verwall West (Stuben, Sonnenkopf)', 'AT-08-03-02': 'Lechquellengebirge (Lech, Zürs)', 'AT-08-03-01': 'Lechtaler Alpen Vbg. (Warth, Schröcken)', 'AT-07-10': 'Verwall Mitte (Rendl)', 'AT-07-07': 'Lechtaler Alpen West (St. Anton, St. Christoph)' },
-      spots: [['St. Anton · St. Christoph', [10.24, 47.14]], ['Rendl', [10.27, 47.11]], ['Lech · Zürs', [10.15, 47.19]], ['Warth · Schröcken', [10.17, 47.26]], ['Stuben · Sonnenkopf', [10.13, 47.12]]],
+      // Warnregionen des EAWS (gitlab.com/eaws/eaws-regions, CC0) als grobes Raster: 0,0025° je Zeichen, ab Nordwest-Ecke
+      region: c => avCell(AREAS.arlberg.av.grid, 10.03, 47.28, c, { a: 'AT-07-07', b: 'AT-08-03-02', c: 'AT-07-10', d: 'AT-08-04', e: 'AT-08-03-01', f: 'AT-07-01', g: 'AT-07-11', h: 'AT-08-02' }, 0.0025),
+      grid: [
+        'bbbbbbbbbbbbhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+        'bbbbbbbbbbbbbhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+        'bbbbbbbbbbbbbhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+        'bbbbbbbbbbbbbhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+        'bbbbbbbbbbbbbbhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbbbhhhhhhhhhhhhhfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+        'bbbbbbbbbbbbbbbhhhhhhhhhhhhhhhhhbbbbbbbbbbbbbbbbbbbbbbbhhhffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+        'bbbbbbbbbbbbbbbbhhhhhhhhhhhhhhbbbbbbbbbbbbbbbbbbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+        'bbbbbbbbbbbbbbbbbbbhhhhhhhhhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbhhhhbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeffffffffffffffffffffffffffffffffffffffffffaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeffffffffffffffffffffffffffffffffffffffffaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeaaafffffffffffaaffffffffffffffffffffffaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeaaaaaaaaaafffffffaaaaaaaffffffffffffffffffaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaafffffffffffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaafffffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaggggggg',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaagggggggggggg',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaacccccgggggggggggggggg',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccggggggggggggggg',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccggggggggggggggg',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccgggggggggggggg',
+        'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccgggggggggggggg',
+        'bbbbbbbbbbbbbbbbbbbbbdddddbbbbbbbbbbddddddddddddddddddddddddddddddddddccaaaaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccgggggggggggggg',
+        'bbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddddccccccccccaaaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccgggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddccccccccccaaaaaaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccgggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddcccccccccccaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccccccggggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddccccccccccccaaaaaaaaaaaaaaacccccccccccccccccccccccccccccccccccggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccaaaaaaaaaaccccccccccccccccccccccccccccccccccccccgggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccaaaaaaacccccccccccccccccccccccccccccccccccccccccgggggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccaaaaaaccccccccccccccccccccccccccccccccccccccccccgggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccaaaccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccgggggggggggggggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggggggggggggggggggg',
+        'ddddddddddddddddddddddddddddddddddddddddddddcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggggggggggggggggggg',
+        'dddddddddddddddddddddddddddddddddddddddddddddddddccccccccccccccccccccccccccccccccccccccccccccccccccccccccggggggggggggggggggggggggggggggggggf'
+      ],
+      names: { 'AT-08-04': 'Verwall West (Albona, Sonnenkopf)', 'AT-08-03-02': 'Lechquellengebirge (Lech, Warth, Stuben)', 'AT-08-03-01': 'Lechtaler Alpen Vorarlberg (Zürs, Trittkopf, Valluga)', 'AT-08-02': 'Allgäuer Alpen West (Schröcken)', 'AT-07-10': 'Verwall Mitte (Rendl)', 'AT-07-11': 'Verwall Ost', 'AT-07-07': 'Lechtaler Alpen West (St. Anton, St. Christoph)', 'AT-07-01': 'Allgäuer Alpen Ost' },
+      spots: [['St. Anton · St. Christoph', [10.24, 47.14]], ['Rendl', [10.27, 47.11]], ['Zürs · Valluga', [10.18, 47.17]], ['Lech · Warth · Stuben', [10.14, 47.19]], ['Schröcken', [10.092, 47.262]], ['Albona · Sonnenkopf', [10.13, 47.115]]],
       by: 'Lawinenwarndienste Tirol & Vorarlberg',
       links: [['https://lawinen.report', 'Tirol (St. Anton, Rendl)'], ['https://lawinen.at', 'Vorarlberg über lawinen.at (Lech, Zürs, Stuben, Warth)']]
     },
@@ -70,7 +162,7 @@ const AREAS = {
     hutByHeight: true,
     // Liftzeiten offiziell: 8:30–16:00, ab 1. Februar bis 16:15 (snow-space.com/operationhours, shuttleberg.com opening-hours, Winter 2026/27)
     liftEnd: d => d.getMonth() >= 1 && d.getMonth() <= 4 ? 16.25 : 16,
-    files: { ski: 'data/flachau.json', poi: 'data/poi-flachau.json', bus: 'data/bus-flachau.json', terrain: 'data/terrain-flachau', events: 'data/events-flachau.json', apres: 'data/apres-flachau.json' },
+    files: { ski: 'data/flachau.json', poi: 'data/poi-flachau.json', bus: 'data/bus-flachau.json', terrain: 'data/terrain-flachau', hang: 'data/hang-flachau', events: 'data/events-flachau.json', apres: 'data/apres-flachau.json' },
     places: [
       ['Flachau', 13.3923, 47.3439], ['Reitdorf', 13.3859, 47.3724], ['Flachauwinkl', 13.3925, 47.2970, 'flachauwinkel'], ['Zauchensee', 13.4569, 47.2933],
       ['Altenmarkt im Pongau', 13.4234, 47.3784, 'altenmarkt-zauchensee'], ['Radstadt', 13.4628, 47.3847], ['Wagrain', 13.3032, 47.3336], ['Kleinarl', 13.3194, 47.2780],
@@ -93,10 +185,7 @@ const AREAS = {
       states: ['AT-05'],
       urls: lg => [`https://static.lawinen-warnung.eu/bulletins/latest/AT-05_${lg}_CAAMLv6.json`],
       // Warnregionen des EAWS (gitlab.com/eaws/eaws-regions, CC0) als grobes Raster: 0,005° je Zeichen, ab Nordwest-Ecke
-      region(c) {
-        const g = AREAS.flachau.av.grid, y = Math.max(0, Math.min(g.length - 1, Math.floor((47.42 - c[1]) / 0.005))), x = Math.max(0, Math.min(g[0].length - 1, Math.floor((c[0] - 13.17) / 0.005)));
-        return { a: 'AT-05-12', b: 'AT-05-08', c: 'AT-05-13', d: 'AT-05-09', e: 'AT-05-04', f: 'AT-05-16', g: 'AT-05-17' }[g[y][x]];
-      },
+      region: c => avCell(AREAS.flachau.av.grid, 13.17, 47.42, c, { a: 'AT-05-12', b: 'AT-05-08', c: 'AT-05-13', d: 'AT-05-09', e: 'AT-05-04', f: 'AT-05-16', g: 'AT-05-17' }),
       grid: [
         'ggggggggggaaaaaaaaaaaaaaaaaffffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
         'ccccccggccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',

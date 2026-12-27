@@ -140,6 +140,8 @@ body.mode-dir #chips, body.mode-pick #chips, body.mode-place #chips, body.sugg #
 .avwarn { font-size: 11px; font-weight: 700; margin-top: 3px; }
 #legend { position: absolute; left: 10px; bottom: calc(14px + var(--safe-b)); z-index: 7; background: var(--glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-radius: 12px; padding: 7px 10px; font-size: 12px; display: flex; align-items: center; gap: 5px; box-shadow: 0 4px 14px #0b2a5a2e; }
 #legend span { width: 14px; height: 10px; border-radius: 3px; display: inline-block; margin-left: 4px; }
+#legend { flex-wrap: wrap; max-width: calc(100vw - 96px); } #legend i { font-style: normal; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; } #legend .ausl { background: repeating-linear-gradient(45deg, #3949c8 0 3px, #3949c855 3px 6px); } #legend .old { color: #c62828; }
+.simh { font-weight: 700; margin-top: 8px; }
 body.navigating #legend { display: none; }
 
 /* Wetter */

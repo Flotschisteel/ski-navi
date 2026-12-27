@@ -1,0 +1,55 @@
+// Gefahr pro Hang im Browser: Karte färben, Hang antippen, Lawine simulieren, Skiroute, Sprachen. Lokal: python3 -m http.server 8765 in app/
+// SHOTS=<Ordner> macht Bilder (lädt dafür Geländekacheln über curl)
+const { chromium } = require('playwright'), { execFile } = require('child_process');
+const OUT = process.env.SHOTS;
+let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if (!c) fail++; };
+const now = Date.now(), P = (t, lo, asp, sz) => ({ problemType: t, elevation: { lowerBound: lo }, aspects: asp, validTimePeriod: 'all_day', avalancheSize: sz });
+const bul = (ids, hi, sz) => ({ bulletinID: ids.join(), publicationTime: new Date(now - 36e5).toISOString(), validTime: { startTime: new Date(now - 72e5).toISOString(), endTime: new Date(now + 72e5).toISOString() }, regions: ids.map(regionID => ({ regionID })),
+  dangerRatings: [{ mainValue: 'moderate', elevation: { upperBound: 'treeline' }, validTimePeriod: 'all_day' }, { mainValue: hi, elevation: { lowerBound: 'treeline' }, validTimePeriod: 'all_day' }],
+  avalancheProblems: [P('wind_slab', 'treeline', ['N', 'NE', 'E', 'SE', 'NW'], sz), P('persistent_weak_layers', '2200', ['N', 'NE', 'NW'], sz)] });
+const B = lvl => ({ bulletins: [bul(['AT-07-07', 'AT-07-10', 'AT-07-11', 'AT-07-01'], lvl, 3), bul(['AT-08-03-01', 'AT-08-03-02', 'AT-08-04', 'AT-08-02'], lvl, 3)] });
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const errs = [];
+  const open = async (lang, lvl) => {
+    const cx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: OUT ? 2 : 1, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' });
+    const p = await cx.newPage(); p.on('pageerror', e => errs.push(e.message));
+    await p.addInitScript(l => { localStorage.setItem('skinavi.lang', l); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); localStorage.setItem('skinavi.area', 'arlberg'); }, lang);
+    await p.route(/^https?:\/\/(?!localhost)/, r => {
+      const u = r.request().url();
+      if (/CAAMLv6/.test(u)) return r.fulfill({ json: B(lvl), headers: { 'access-control-allow-origin': '*' } });
+      if (OUT && /elevation-tiles-prod/.test(u)) return execFile('curl', ['-s', '-m', '20', u], { encoding: 'buffer', maxBuffer: 1e7 }, (e, o) => e ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ body: o, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }));
+      return r.fulfill({ status: 404, body: '' });
+    });
+    await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(2500); await p.evaluate(() => { if (!G) map.fire('load'); });
+    await p.waitForFunction(() => typeof G !== 'undefined' && G && SkiPOI.all().length, null, { timeout: 40000 });
+    await p.evaluate(async () => { set3d(false); hideSheet(); $('splash').classList.add('hidden'); await SkiTerrain.load(); await SkiTerrain.loadHang(); await SkiTerrain.loadAvalanche(); });
+    return p;
+  };
+  const tap = (p, c) => p.evaluate(async c => { showPlace({ name: 'Hang', sub: 'x', icon: '📍', coord: c, hang: true }); for (let i = 0; i < 60 && !($('simOut') && $('simOut').textContent); i++) await new Promise(r => setTimeout(r, 100)); return $('sheetBody').innerText; }, c);
+  const VAL = [10.2085, 47.1605]; // Nordseite Valluga
+  await Promise.all([(async () => {
+    const p = await open('de', 'considerable');
+    ok(await p.evaluate(() => SkiTerrain.shown === 'slope' && !SkiTerrain.full), 'Start: Hangneigung zart, Gefahr aus');
+    const r = await p.evaluate(() => { const t0 = performance.now(); SkiTerrain.overlay(map, 'risk'); const ms = performance.now() - t0; legend('risk'); return { ms: Math.round(ms), full: SkiTerrain.full, mem: SkiTerrain.at([10.2085, 47.1605]) }; });
+    ok(r.full && r.ms < 4000, 'Karte gefärbt in ' + r.ms + ' ms'); console.log(JSON.stringify(r.mem));
+    const s = await tap(p, VAL); console.log(s.replace(/\n+/g, ' | ')); ok(/Lawinengefahr (hoch|sehr hoch)/.test(s) && /Auslauf bis etwa/.test(s), 'Hang antippen: Einschätzung + Simulation');
+    const sim = await p.evaluate(async c => { const o = []; for (const k of [2, 3, 4]) { const t = performance.now(), r = await SkiTerrain.simulate(c, k); o.push(r && { k, len: r.len, drop: r.drop, n: r.geo.features.length, ang: Math.round(Math.atan(r.drop / r.len) * 57.3), ms: Math.round(performance.now() - t) }); } return o; }, VAL);
+    console.log(JSON.stringify(sim)); ok(sim[0].len <= sim[1].len && sim[1].len <= sim[2].len && sim[2].len < 8000, 'größere Lawine läuft weiter');
+    if (OUT) { await p.evaluate(c => { hideSheet(); map.jumpTo({ center: c, zoom: 13.4 }); }, VAL); await p.waitForTimeout(6000); await p.screenshot({ path: OUT + '/gefahr.png' });
+      await p.evaluate(c => { map.jumpTo({ center: [c[0] + 0.003, c[1] - 0.003], zoom: 13.8 }); showPlace({ name: 'Hang', sub: '47.16050, 10.20850', icon: '📍', coord: c, hang: true }); }, VAL); await p.waitForTimeout(8000); await p.evaluate(() => map.jumpTo({ center: [10.2115, 47.158], zoom: 13.8 })); await p.waitForTimeout(3000); await p.screenshot({ path: OUT + '/simulation.png' }); }
+    const st = await p.evaluate(async () => { toBrowse(); const left = map.getSource('sim')._data.features.length; const s = G.segs.find(s => s.diff === 4 && s.name); showPlace({ name: s.name, icon: '⛷️', coord: s.coords[0], seg: s }); await new Promise(r => setTimeout(r, 1500)); return { left, t: $('sheetBody').innerText }; });
+    ok(st.left === 0, 'Simulation weg nach Schließen'); console.log(st.t.replace(/\n+/g, ' | ')); ok(/Skiroute: markiert/.test(st.t) && /Lawinengefahr|kein Lawinenhang/.test(st.t), 'Skiroute bewertet');
+  })(), (async () => {
+    const p = await open('de', 'high');
+    if (OUT) { await p.evaluate(c => { SkiTerrain.overlay(map, 'slope'); legend('slope'); map.jumpTo({ center: c, zoom: 13.4 }); }, VAL); await p.waitForTimeout(6000); await p.screenshot({ path: OUT + '/steigung.png' });
+      await p.evaluate(() => { SkiTerrain.overlay(map, 'risk'); legend('risk'); }); await p.waitForTimeout(5000); await p.screenshot({ path: OUT + '/gefahr4.png' }); }
+    const s = await tap(p, VAL); ok(/sehr hoch/.test(s), 'Stufe 4 Nordhang: sehr hoch'); await p.evaluate(() => showAvSheet()); await p.waitForTimeout(800); ok(/tippe auf einen Hang/.test(await p.evaluate(() => $('sheetBody').innerText)), 'Lawinenblatt');
+    // Straße im Tal nicht als steiler Hang
+    ok(await p.evaluate(() => SkiTerrain.risk([10.2645, 47.1290], SkiTerrain.at([10.2645, 47.1290])).cls === 0), 'St. Anton Ort: kein eigener Lawinenhang');
+  })(), (async () => {
+    for (const l of ['en', 'nl', 'es']) { const p = await open(l, 'considerable'); await p.evaluate(() => { SkiTerrain.overlay(map, 'risk'); legend('risk'); }); const s = await tap(p, VAL) + ' ' + await p.evaluate(() => $('legend').innerText); console.log(l + ': ' + s.replace(/\n+/g, ' | ')); ok(!/[äöüß]|\b(Hang|Lawine|Auslauf|und|nicht|Gefahr)\b/.test(s.replace(/ä?Lawine(gevaar)?/g, l === 'nl' ? '' : '$&')), l + ' vollständig übersetzt'); }
+  })()]);
+  ok(!errs.length, 'keine Skriptfehler ' + [...new Set(errs)].join(' / '));
+  await b.close(); process.exit(fail ? 1 : 0);
+})();

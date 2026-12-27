@@ -485,7 +485,7 @@ const Nav = (() => {
       k = nk;
       if (cur.diff === 4) {
         const rk = cur.risk;
-        say(`Achtung: ${target(cur)}, nicht präpariert${rk ? `, steilste Stelle ${rk.slope} Grad` : ''}. Nur fahren, wenn sie geöffnet ist.`);
+        say(`Achtung: ${target(cur)}, nicht präpariert${rk ? `, steilste Stelle ${rk.steep} Grad` : ''}. Nur fahren, wenn sie geöffnet ist.`);
       } else if (nk > 0) {
         if (cur.kind === 'bus') say(`${cur.label}. Aussteigen bei ${cur.alight}, Ankunft ${cur.arrTxt.replace(':', ' Uhr ')}.`);
         else if (cur.kind === 'lift') say(`${cur.label}. Fahrzeit ${fmtMin(cur.time).replace('min', 'Minuten')}. Danach ${instr(next).say}.`);

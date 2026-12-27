@@ -4,6 +4,17 @@ const SkiTerrain = (() => {
   const ASP = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const ASP_DE = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
   let meta = null, px = null, loading = null;
+  let hang = null, aus = null, hoehe = null, hw = 0, hh = 0; // Lawinengelände (tools/hang.py): Neigung im Umkreis, Auslauf, Höhe für die Simulation
+  // PNG → Uint8 (n Kanäle je Punkt), Zwischen-Canvas gleich wieder frei (iPhone-Speicher)
+  async function pngData(url, n) {
+    const img = new Image(); img.src = url; await img.decode();
+    const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0);
+    const d = cx.getImageData(0, 0, cv.width, cv.height).data, o = new Uint8Array(cv.width * cv.height * n);
+    for (let i = 0, j = 0; i < d.length; i += 4) for (let k = 0; k < n; k++) o[j++] = d[i + k];
+    cv.width = cv.height = 0;
+    return o;
+  }
   const merc = (lon, lat) => [(lon + 180) / 360, (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2];
 
   function load() {
@@ -15,10 +26,18 @@ const SkiTerrain = (() => {
       const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0);
       px = cx.getImageData(0, 0, meta.w, meta.h).data;
       const [a, b] = [merc(...meta.corners[0]), merc(...meta.corners[2])];
+      hw = meta.w >> 1; hh = meta.h >> 1;
       meta.mx0 = a[0]; meta.my0 = a[1]; meta.mx1 = b[0]; meta.my1 = b[1];
       return true;
     })();
     return loading;
+  }
+  // Lawinengelände extra laden: Bus und Fußwege brauchen nur die Höhe und sollen darauf nicht warten.
+  // Fehlt es (offline, alter Speicher): Rechnung läuft mit der einfachen Neigung weiter, ohne Auslauf; nächster Aufruf versucht es neu
+  let hangP = null;
+  function loadHang() {
+    if (!hangP) hangP = load().then(() => Promise.all([pngData(AREA.files.hang + '.png', 2), pngData(AREA.files.hang + '-auslauf.png', 3)])).then(r => { [hang, aus] = r; return true; }).catch(() => { hangP = null; return !!px; });
+    return hangP;
   }
   // Wert an einer Stelle: Neigung (°), Ausrichtung (0..7), Höhe (m)
   const ready = () => !!px;
@@ -27,8 +46,12 @@ const SkiTerrain = (() => {
     const [mx, my] = merc(c[0], c[1]);
     const x = Math.floor((mx - meta.mx0) / (meta.mx1 - meta.mx0) * meta.w), y = Math.floor((my - meta.my0) / (meta.my1 - meta.my0) * meta.h);
     if (x < 0 || y < 0 || x >= meta.w || y >= meta.h) return null;
-    const i = (y * meta.w + x) * 4;
-    return { slope: px[i], asp: Math.round(px[i + 1] / 32) % 8, ele: px[i + 2] * 20 };
+    return cell(x, y);
+  }
+  // steep = maßgebliche Neigung (steilste Stelle im Umkreis 40 m), dir = Ausrichtung in 64 Schritten
+  function cell(x, y) {
+    const k = y * meta.w + x, i = k * 4;
+    return { slope: px[i], asp: Math.round(px[i + 1] / 32) % 8, ele: px[i + 2] * 20, steep: hang ? hang[k * 2] : px[i], dir: hang ? hang[k * 2 + 1] >> 2 : (Math.round(px[i + 1] / 32) % 8) * 8, x, y };
   }
   // Steilste Stelle entlang einer Linie (alle ~10 m abtasten)
   function profile(coords) {
@@ -50,10 +73,14 @@ const SkiTerrain = (() => {
   const LEVEL_COL = ['#9e9e9e', '#a6d96a', '#ffe100', '#ff9900', '#ff1a1a', '#7a0000'];
   const TEND_DE = { increasing: 'steigt', steady: 'bleibt gleich', decreasing: 'sinkt' };
   const PROB_DE = { new_snow: 'Neuschnee', wind_slab: 'Triebschnee', persistent_weak_layers: 'Altschnee', wet_snow: 'Nassschnee', gliding_snow: 'Gleitschnee', favourable_situation: 'günstige Situation' };
-  let bulletins = null, avLoading = null;
+  let bulletins = null, avLoading = null, avAt = 0;
   const regionOf = AREA.av.region, REGION_DE = AREA.av.names; // Warnregionen je Gebiet (areas.js)
+  const isNow = b => !!b.validTime && Date.parse(b.validTime.startTime) <= Date.now() && Date.now() < Date.parse(b.validTime.endTime);
   function loadAvalanche() {
-    if (avLoading) return avLoading;
+    // Neuer Bericht kommt um 17 Uhr: nach 30 min oder wenn der gezeigte abgelaufen ist, neu holen
+    const age = Date.now() - avAt;
+    if (avLoading && (age < 60e3 || (age < 30 * 60e3 && bulletins && bulletins.every(isNow)))) return avLoading;
+    avAt = Date.now();
     avLoading = (async () => {
       const day = o => { const t = new Date(Date.now() + o * 864e5); return t.toISOString().slice(0, 10); };
       const all = [];
@@ -67,13 +94,14 @@ const SkiTerrain = (() => {
         if (covered(r)) continue;
         try { const j = await (await fetch(`https://static.avalanche.report/eaws_bulletins/${d}/${d}-${r}.json`)).json(); all.push(...(j.bulletins || [])); } catch (e) {}
       }
-      const now = Date.now();
-      bulletins = all.filter(b => b.validTime && Date.parse(b.validTime.startTime) <= now && now < Date.parse(b.validTime.endTime));
-      if (!bulletins.length) bulletins = all; // Notfall: was da ist
-      return bulletins.length > 0;
+      const cur = all.filter(isNow);
+      if (cur.length) bulletins = cur;
+      else if (all.length) bulletins = all; // Notfall: was da ist (isStale meldet es)
+      return !!bulletins && bulletins.length > 0;
     })();
     return avLoading;
   }
+  const isStale = b => !isNow(b);
   const bound = v => v == null ? null : (v === 'treeline' ? 1900 : +v);
   const inElev = (e, ele) => !e || ((bound(e.lowerBound) == null || ele >= bound(e.lowerBound)) && (bound(e.upperBound) == null || ele < bound(e.upperBound)));
   function bulletinFor(c) {
@@ -81,63 +109,192 @@ const SkiTerrain = (() => {
     const id = regionOf(c);
     return bulletins.find(b => b.regions.some(r => r.regionID === id)) || bulletins.find(b => b.regions.some(r => id.startsWith(r.regionID)));
   }
+  const inPeriod = r => r.validTimePeriod !== (new Date().getHours() >= 12 ? 'earlier' : 'later');
   function dangerAt(c, ele, asp) {
     const b = bulletinFor(c);
     if (!b) return null;
-    const pm = new Date().getHours() >= 12;
     let lvl = 0;
-    for (const r of b.dangerRatings || []) {
-      if (r.validTimePeriod === (pm ? 'earlier' : 'later')) continue;
-      if (inElev(r.elevation, ele)) lvl = Math.max(lvl, LEVEL[r.mainValue] || 0);
-    }
-    const probs = (b.avalancheProblems || []).filter(p => p.problemType !== 'favourable_situation' && inElev(p.elevation, ele) && (!p.aspects || p.aspects.includes(ASP[asp])));
-    return { level: lvl, problems: probs.map(p => PROB_DE[p.problemType] || p.problemType), trig: probs.some(p => p.problemType !== 'gliding_snow'), region: REGION_DE[regionOf(c)] || regionOf(c), b };
+    for (const r of b.dangerRatings || []) if (inPeriod(r) && inElev(r.elevation, ele)) lvl = Math.max(lvl, LEVEL[r.mainValue] || 0);
+    const probs = realProblems(b).filter(p => inElev(p.elevation, ele) && (!p.aspects || p.aspects.includes(ASP[asp])));
+    return { level: lvl, problems: probs.map(p => PROB_DE[p.problemType] || p.problemType), region: REGION_DE[regionOf(c)] || regionOf(c), b };
   }
-  // Vereinfachte Reduktionsmethode (Munter): Gefahrenpotenzial / Reduktionsfaktoren. Nur Hinweis!
+  const realProblems = b => (b.avalancheProblems || []).filter(p => p.problemType !== 'favourable_situation' && inPeriod(p));
+
+  // ---------- Gefahr pro Hang ----------
+  // Risiko-Verhältnisse aus Schweizer Unfall- und Tourendaten: SLABS (Schmudlach u. a., ISSW 2024 P12.2, Tab. 1) und Winkler u. a. 2021.
+  //   Neigung im Umkreis 40 m: 20→25° ×2,9 · 25→30° ×3,3 · 30→35° ×4,9 · 35→40° ×3,2 · 40→45° ×1,4 · darüber gleich
+  //   je Gefahrenstufe ×4,3 · in den genannten Hangrichtungen ×3,4 · 500 m über der genannten Höhe ×2,7
+  // Die Studie nennt keine absoluten Grenzen. „Hoch“ ist deshalb an der Reduktionsmethode geeicht (Stufe 2 ab 40°); die Zahlen oben
+  // ergeben daraus von selbst Stufe 3 ab etwa 34–35° und Stufe 4 ab etwa 30°. Jede Klasse darunter/darüber = eine Gefahrenstufe (×4,3).
+  const STEP = Math.log(4.3), LN_ASP = Math.log(3.4), LN_ELE = Math.log(2.7);
+  const S_AT = [[20, 0], [25, Math.log(2.9)], [30, Math.log(3.3)], [35, Math.log(4.9)], [40, Math.log(3.2)], [45, Math.log(1.4)]];
+  const S_LN = (() => { let sum = 0; const k = S_AT.map(([d, v]) => [d, sum += v]), o = new Float32Array(91); for (let d = 0; d <= 90; d++) { const i = Math.max(1, Math.min(5, k.findIndex(z => z[0] >= d))), [a, b] = [k[d > 45 ? 5 : i - 1], k[d > 45 ? 5 : i]]; o[d] = a === b ? a[1] : a[1] + (b[1] - a[1]) * (d - a[0]) / (b[0] - a[0]); } const r = o[40]; return o.map(v => v - r); })();
+  const inBand = (e, ele) => { const lo = e && bound(e.lowerBound), hi = e && bound(e.upperBound); return Math.max(0, lo != null ? lo - ele : 0, hi != null ? ele - hi : 0); }; // m außerhalb des Höhenbands
+  // Anteil der genannten Hangrichtungen; Übergang weich über ein Achtel der Windrose (so meint es das SLF)
+  function aspShare(list, dir) { if (!list || !list.length || list.length >= 8) return 1; let s = 0; for (let k = -3; k <= 3; k++) if (list.includes(ASP[Math.round(((dir + k + 64) % 64) / 8) % 8])) s++; return s / 7; }
+  // Wirksame Gefahrenstufe an einem Hang (Kommastufe) + Grund
+  function effective(b, ele, dir) {
+    const rs = (b.dangerRatings || []).filter(inPeriod).map(r => ({ l: LEVEL[r.mainValue] || 0, e: r.elevation })).filter(r => r.l);
+    if (!rs.length) return null;
+    const top = Math.max(...rs.map(r => r.l)), base = Math.max(0, ...rs.filter(r => !inBand(r.e, ele)).map(r => r.l)) || top;
+    // Höhengrenzen im Bericht sind ±200 m unscharf: bis 200 m außerhalb zählt die höhere Stufe anteilig mit
+    const lvl = Math.max(base, ...rs.map(r => base + (r.l - base) * (1 - Math.min(1, inBand(r.e, ele) / 200))));
+    let ps = realProblems(b); const trig = ps.filter(p => p.problemType !== 'gliding_snow'); if (trig.length) ps = trig; // Gleitschnee löst kaum ein Skifahrer aus
+    let red = 0, share = 1, up = 0, out = 0;
+    if (ps.length) {
+      red = Infinity;
+      for (const p of ps) {
+        const sh = aspShare(p.aspects, dir), m = inBand(p.elevation, ele), lo = p.elevation && bound(p.elevation.lowerBound);
+        const r = (1 - sh) * LN_ASP / STEP + Math.max(0, Math.min(1, m / 200) - (top - lvl)); // Höhenabzug nur, wenn die Stufe dort nicht schon niedriger angegeben ist
+        if (r < red) { red = r; share = sh; out = m; up = lo != null && !m ? Math.max(0, LN_ELE / 500 * (Math.min(500, ele - lo) - 250)) : 0; }
+      }
+      if (lvl > 3) red = Math.min(red, 1); // ab Stufe 4 höchstens eine Stufe Abzug
+    }
+    const size = Math.max(0, ...realProblems(b).map(p => +p.avalancheSize || 0));
+    return { lvl, base, red, share, out, up, size: Math.max(base >= 4 ? 3 : 1, size || (base >= 4 ? 4 : base === 3 ? 3 : 2)) };
+  }
+  // Wert auf der Log-Skala: 0 = Grenze „hoch“
+  function score(e, steep) { return e ? STEP * (e.lvl - e.red - 2) + e.up + S_LN[Math.min(90, steep)] : null; }
+  const REF = -(Math.log(4.9) + Math.log(3.2)); // Vergleichshang: 30°, Stufe 2, in den genannten Hangrichtungen
+  // here = Neigung genau an der Stelle: selbst unter 25° (Kante, Hangfuß) höchstens „erhöht“, auch wenn es im Umkreis steil ist
+  function clsOf(x, steep, here = 90) {
+    if (x == null) return -1;
+    if (steep < 25) return 0;
+    const k = x >= STEP - 0.01 ? 4 : x >= -0.01 ? 3 : x >= -STEP - 0.01 ? 2 : x >= -2 * STEP - 0.01 ? 1 : 0;
+    return steep < 30 || here < 25 ? Math.min(2, k) : k; // unter 30° lösen Skifahrer nur rund 3 % der tödlichen Lawinen aus (SLF)
+  }
+  // Wie weit läuft sie aus: Winkel vom oberen Anrissrand bis zum Ende. Gemessen im Mittel 32°, bei Größe 3 24–38°, Minimum 20° (88 Lawinen); Flow-Py 26°
+  const REACH = [30, 34, 30, 26, 22, 22];
+  // Liegt die Stelle im Auslauf eines steilen Hangs darüber? → dessen Zelle
+  function above(x, y) {
+    if (!aus) return null;
+    const hx = Math.min(hw - 1, x >> 1), hy = Math.min(hh - 1, y >> 1), i = (hy * hw + hx) * 3, ang = aus[i + 2];
+    if (!ang) return null;
+    const sx = (hx + aus[i] - 128) * 2, sy = (hy + aus[i + 1] - 128) * 2;
+    let best = null; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = cell(sx + a, sy + b); if (!best || k.steep > best.steep) best = k; }
+    return Object.assign(best, { ang });
+  }
+  const coordOf = (x, y) => { const my = meta.my0 + (y + 0.5) / meta.h * (meta.my1 - meta.my0); return [(meta.mx0 + (x + 0.5) / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI]; };
+  // Alles zu einer Stelle: Gefahr am Hang selbst und aus dem Hang darüber. Nur Hinweis!
   function risk(c, t) {
     if (!t) return null;
     const d = dangerAt(c, t.ele, t.asp);
     if (!d || !d.level) return null;
-    const dp = Math.pow(2, d.level);
-    const rfS = t.slope >= 40 ? 1 : t.slope >= 35 ? 2 : t.slope >= 30 ? 3 : 4;
-    const rfA = d.trig ? 1 : 2;
-    const r = dp / (rfS * rfA);
-    const cls = t.slope < 28 ? 0 : r <= 0.5 ? 0 : r <= 1 ? 1 : r <= 2 ? 2 : 3;
-    return Object.assign(d, { r, cls, slope: t.slope, asp: t.asp });
+    const e = effective(d.b, t.ele, t.dir), x = score(e, t.steep), cls = clsOf(x, t.steep, t.slope);
+    let from = null;
+    const a = t.x == null ? null : above(t.x, t.y);
+    if (a) { const ca = coordOf(a.x, a.y), ba = bulletinFor(ca), ea = ba && effective(ba, a.ele, a.dir), k = ea ? clsOf(score(ea, a.steep), a.steep, a.slope) : 0; if (k >= 3 && a.ang >= REACH[ea.size]) from = { cls: k, steep: a.steep, ele: a.ele, c: ca }; }
+    return Object.assign(d, { x, cls, eff: e, times: Math.exp(x - REF), slope: t.slope, steep: t.steep, asp: t.asp, from, stale: isStale(d.b) });
   }
-  const RISK_DE = ['gering', 'mäßig', 'erhöht', 'hoch'];
-  const RISK_COL = ['#2e7d32', '#f9a825', '#ef6c00', '#c62828'];
+  // Gefährlichste Stelle entlang einer Linie (Skiroute)
+  function worst(coords) {
+    let w = null;
+    for (let i = 1; i < coords.length; i++) {
+      const a = coords[i - 1], b = coords[i], k = Math.max(1, Math.ceil(SkiGraph.dist(a, b) / 15));
+      for (let j = 0; j <= k; j++) { const c = [a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k], r = risk(c, at(c)); if (r && (!w || Math.max(r.cls, r.from ? r.from.cls : 0) > Math.max(w.cls, w.from ? w.from.cls : 0) || (r.cls === w.cls && !r.from === !w.from && r.x > w.x))) w = Object.assign(r, { c }); }
+    }
+    return w;
+  }
+  const RISK_DE = ['unter den Grenzwerten', 'mittel', 'erhöht', 'hoch', 'sehr hoch'];
+  const RISK_COL = ['#5f6b7a', '#b58900', '#e65100', '#c62828', '#7a0019'];
+
+  // ---------- Lawine simulieren ----------
+  // Energielinie über das Gelände: Schnee folgt der Falllinie, bis die Linie mit dem Auslaufwinkel den Boden trifft. Keine Dynamik, kein Wald, keine Verbauung.
+  const AREA_CELLS = [0, 6, 18, 90, 350, 350]; // Anrissfläche je Größe in Zellen à ~26 m
+  async function simulate(c, size) {
+    await loadHang();
+    if (!aus) return null;
+    if (!hoehe) hoehe = await pngData(AREA.files.hang + '-hoehe.png', 2);
+    const p = at(c); if (!p) return null;
+    const Z = i => hoehe[i * 2] * 256 + hoehe[i * 2 + 1], steepH = (x, y) => { let m = null; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = cell(x * 2 + a, y * 2 + b); if (!m || k.steep > m.steep) m = k; } return m; };
+    let x0 = Math.min(hw - 1, p.x >> 1), y0 = Math.min(hh - 1, p.y >> 1), s0 = steepH(x0, y0);
+    if (s0.steep < 30) { const a = above(p.x, p.y); if (!a) return null; x0 = a.x >> 1; y0 = a.y >> 1; s0 = steepH(x0, y0); } // unten im Auslauf getippt → Hang darüber
+    if (s0.steep < 30) return null;
+    // Anriss: zusammenhängend ≥ 30°, ähnliche Ausrichtung, vom getippten Punkt nach außen
+    const res = meta.res * 2, rel = new Set([y0 * hw + x0]), q = [y0 * hw + x0];
+    for (let h = 0; h < q.length && rel.size < AREA_CELLS[size]; h++) {
+      const x = q[h] % hw, y = (q[h] - x) / hw;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const xx = x + a, yy = y + b, i = yy * hw + xx; if (xx < 1 || yy < 1 || xx >= hw - 1 || yy >= hh - 1 || rel.has(i) || rel.size >= AREA_CELLS[size]) continue;
+        const k = steepH(xx, yy), dd = Math.abs(((k.dir - s0.dir + 96) % 64) - 32);
+        if (k.steep >= 30 && k.steep <= 60 && dd <= 9) { rel.add(i); q.push(i); }
+      }
+    }
+    const th = s0.dir * 5.625 * Math.PI / 180, vx = Math.sin(th), vy = -Math.cos(th);
+    const tan = Math.tan(REACH[size] * Math.PI / 180), cells = new Map(), heap = [];
+    const push = i => { let k = heap.push(i) - 1; while (k) { const u = (k - 1) >> 1; if (Z(heap[u]) >= Z(heap[k])) break; [heap[u], heap[k]] = [heap[k], heap[u]]; k = u; } };
+    const pop = () => { const r = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let k = 0; for (;;) { let m = k; for (const u of [2 * k + 1, 2 * k + 2]) if (u < heap.length && Z(heap[u]) > Z(heap[m])) m = u; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return r; };
+    rel.forEach(i => { cells.set(i, { head: Z(i) + 1, path: 0 }); push(i); });
+    const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]; let edge = false;
+    while (heap.length) {
+      const i = pop(), x = i % hw, y = (i - x) / hw, z = Z(i), me = cells.get(i);
+      if (x < 1 || y < 1 || x >= hw - 1 || y >= hh - 1) { edge = true; continue; }
+      let best = 0; for (const [a, b] of N8) best = Math.max(best, (z - Z((y + b) * hw + x + a)) / Math.hypot(a, b));
+      if (best <= 0) continue;
+      for (const [a, b] of N8) {
+        const d = Math.hypot(a, b), j = (y + b) * hw + x + a, zj = Z(j); if (rel.has(i) && a * vx + b * vy < 0) continue; // nicht über den Grat nach hinten
+        if ((z - zj) / d < 0.65 * best) continue;
+        const L = d * res * 0.95, head = me.head - tan * L, o = cells.get(j);
+        if (head > zj && (!o || head > o.head)) { cells.set(j, { head, path: me.path + L }); if (!o) push(j); }
+      }
+    }
+    let zt = -1, zb = 1e9, len = 0; cells.forEach((v, i) => { const z = Z(i); if (rel.has(i)) zt = Math.max(zt, z); zb = Math.min(zb, z); len = Math.max(len, v.path); });
+    // Fläche als Streifen in Viertel-Zellgröße (glatterer Rand); d = Weg ab Anriss für die Animation
+    const F = [], xy = (x, y) => { const my = meta.my0 + y * 2 / meta.h * (meta.my1 - meta.my0); return [(meta.mx0 + x * 2 / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI]; };
+    const has = (x, y) => cells.get(y * hw + x), M = (x, y) => has(x, y) ? 1 : 0;
+    const xs = [], ys = []; cells.forEach((v, i) => { xs.push(i % hw); ys.push(Math.floor(i / hw)); });
+    const X0 = Math.min(...xs) - 1, X1 = Math.max(...xs) + 1, Y0 = Math.min(...ys) - 1, Y1 = Math.max(...ys) + 1;
+    const U = 4;
+    for (let Y = Y0 * U; Y < (Y1 + 1) * U; Y++) {
+      let run = null; const end = X => { if (run) { const a = xy(run.x / U, Y / U), b = xy(X / U, (Y + 1) / U); F.push({ type: 'Feature', properties: { d: run.d, r: run.r }, geometry: { type: 'Polygon', coordinates: [[a, [b[0], a[1]], b, [a[0], b[1]], a]] } }); run = null; } };
+      const v = (Y + 0.5) / U - 0.5, y = Math.floor(v), fy = v - y;
+      for (let X = X0 * U; X <= (X1 + 1) * U; X++) {
+        const u = (X + 0.5) / U - 0.5, x = Math.floor(u), fx = u - x, nx = fx < 0.5 ? x : x + 1, ny = fy < 0.5 ? y : y + 1;
+        const m = (M(x, y) * (1 - fx) + M(x + 1, y) * fx) * (1 - fy) + (M(x, y + 1) * (1 - fx) + M(x + 1, y + 1) * fx) * fy;
+        const k = X < (X1 + 1) * U && m >= 0.45 ? has(nx, ny) || has(x, y) || has(x + 1, y) || has(x, y + 1) || has(x + 1, y + 1) : null;
+        const d = k ? Math.round(k.path / 40) * 40 : 0, r = k && rel.has(ny * hw + nx) ? 1 : 0;
+        if (run && (!k || run.d !== d || run.r !== r)) end(X);
+        if (k && !run) run = { x: X, d, r };
+      }
+    }
+    return { geo: { type: 'FeatureCollection', features: F }, len: Math.round(len), drop: Math.round(zt - zb), size, steep: s0.steep, edge,
+      from: coordOf(x0 * 2, y0 * 2), hits: c => { const t = at(c); return !!t && cells.has(Math.min(hh - 1, t.y >> 1) * hw + Math.min(hw - 1, t.x >> 1)); } };
+  }
 
   // ---------- Kartenschicht (Neigung oder Risiko) ----------
-  let canvas = null, shown = null;
+  let canvas = null, shown = null, full = false, opacity = 0.6;
   function overlay(map, mode) {
     if (!px) return;
-    const subtle = mode === 'risk-subtle'; if (subtle) mode = 'risk'; // dauerhaft an: nur erhöhte/hohe Gefahr zeigen
+    const subtle = mode === 'slope-subtle'; if (subtle) mode = 'slope'; // Normalzustand der Karte: Neigung nur zart
     if (!canvas) { canvas = document.createElement('canvas'); canvas.width = meta.w; canvas.height = meta.h; }
-    const cx = canvas.getContext('2d'), out = cx.createImageData(meta.w, meta.h), o = out.data;
-    const SL = [[45, [143, 42, 156]], [40, [224, 27, 36]], [35, [240, 138, 36]], [30, [246, 211, 45]]];
-    const RC = [null, [249, 168, 37], [239, 108, 0], [198, 40, 40]];
-    // Risiko hängt nur von Region, Höhe, Ausrichtung und Neigung ab → je Kombination einmal rechnen, dann nachschlagen
-    // (vorher ~1 Mio. Einzelrechnungen beim Start: 1 s Standbild am PC, am Handy mehrere Sekunden)
-    const REG = new Map(), memo = new Int8Array(8 * 8 * 256 * 256).fill(-2);
-    for (let y = 0; y < meta.h; y++) {
-      // geografische Breite/Länge der Zeile/Spalte nur für Risiko nötig
-      const my = meta.my0 + (y + 0.5) / meta.h * (meta.my1 - meta.my0);
-      const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI;
-      for (let x = 0; x < meta.w; x++) {
-        const i = (y * meta.w + x) * 4, s = px[i];
-        if (s < 28) continue;
-        let col = null, a = 150;
-        if (mode === 'slope') { if (s >= 30) col = SL.find(z => s >= z[0])[1]; }
-        else {
-          const lon = (meta.mx0 + (x + 0.5) / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180;
-          const reg = regionOf([lon, lat]); let ri = REG.get(reg); if (ri == null) REG.set(reg, ri = REG.size);
-          const asp = Math.round(px[i + 1] / 32) % 8, mk = ((ri * 8 + asp) * 256 + px[i + 2]) * 256 + s;
-          let cls = memo[mk];
-          if (cls === -2) { const rk = risk([lon, lat], { slope: s, asp, ele: px[i + 2] * 20 }); cls = memo[mk] = rk ? rk.cls : -1; }
-          if (cls > (subtle ? 2 : 0)) { col = RC[cls]; a = 110 + cls * 35; }
+    const cx = canvas.getContext('2d'), out = cx.createImageData(meta.w, meta.h), o = out.data, W = meta.w, H = meta.h;
+    const put = (i, c, a) => { o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = a; };
+    if (mode === 'slope') {
+      const SL = [[45, [123, 31, 162]], [40, [213, 0, 0]], [35, [245, 124, 0]], [30, [253, 216, 53]]];
+      for (let i = 0; i < px.length; i += 4) if (px[i] >= 30) put(i, SL.find(z => px[i] >= z[0])[1], 190);
+    } else {
+      const RC = [null, [253, 216, 53], [245, 124, 0], [213, 0, 0], [110, 0, 30]];
+      // Gefahr hängt nur von Region, Höhe, Ausrichtung und Neigung ab → wirksame Stufe je Kombination einmal rechnen, dann nachschlagen
+      const REG = new Map(), effs = [], clsA = new Int8Array(W * H), sizeA = [], regA = new Uint8Array(W * H);
+      for (let y = 0; y < H; y++) {
+        let last = -1, ri = 0;
+        for (let x = 0; x < W; x++) {
+          const k = y * W + x, s = hang ? hang[k * 2] : px[k * 4];
+          if ((x >> 3) !== last) { last = x >> 3; const c = coordOf(x, y), id = regionOf(c); if (!REG.has(id)) { REG.set(id, REG.size); effs.push({ b: bulletinFor(c), m: new Array(64 * 256) }); } ri = REG.get(id); }
+          regA[k] = ri;
+          if (s < 25 || !effs[ri].b) continue;
+          const ez = px[k * 4 + 2], dir = hang ? hang[k * 2 + 1] >> 2 : (Math.round(px[k * 4 + 1] / 32) % 8) * 8, mk = dir * 256 + ez;
+          let e = effs[ri].m[mk]; if (e === undefined) { e = effective(effs[ri].b, ez * 20, dir); effs[ri].m[mk] = e; if (e) sizeA[ri] = e.size; }
+          const cls = clsOf(score(e, s), s, px[k * 4]); clsA[k] = cls;
+          if (cls > 0) put(k * 4, RC[cls], 130 + cls * 25);
         }
-        if (col) { o[i] = col[0]; o[i + 1] = col[1]; o[i + 2] = col[2]; o[i + 3] = a; }
+      }
+      // Auslauf unter Hängen mit hoher Gefahr: blau gestreift, nur wo der Hang selbst nicht schon gefärbt ist
+      if (aus) for (let y = 0; y < hh * 2; y++) for (let x = 0; x < hw * 2; x++) {
+        const k = y * W + x; if (clsA[k] >= 2) continue;
+        const i = ((y >> 1) * hw + (x >> 1)) * 3, ang = aus[i + 2]; if (!ang) continue;
+        const sx = ((x >> 1) + aus[i] - 128) * 2, sy = ((y >> 1) + aus[i + 1] - 128) * 2, q = sy * W + sx;
+        if (Math.max(clsA[q], clsA[q + 1], clsA[q + W], clsA[q + W + 1]) >= 3 && ang >= REACH[sizeA[regA[q]] || 2]) put(k * 4, [57, 73, 200], (x + y) % 8 < 4 ? 190 : 80);
       }
     }
     cx.putImageData(out, 0, 0);
@@ -147,8 +304,8 @@ const SkiTerrain = (() => {
     if (map.getSource('terrain-ov')) map.removeSource('terrain-ov');
     map.addSource('terrain-ov', { type: 'raster', tiles: [`skiov://{z}/{x}/{y}?v=${ovVersion}`], tileSize: 256, minzoom: 9, maxzoom: 16,
       bounds: [meta.corners[0][0], meta.corners[2][1], meta.corners[2][0], meta.corners[0][1]] });
-    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': subtle ? 0.24 : mode === 'risk' ? 0.42 : 0.5, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'piste-areas');
-    shown = mode;
+    map.addLayer({ id: 'terrain-ov', type: 'raster', source: 'terrain-ov', paint: { 'raster-opacity': opacity = subtle ? 0.22 : 0.6, 'raster-fade-duration': 0, 'raster-resampling': 'linear' } }, 'piste-areas');
+    shown = mode; full = !subtle;
   }
   let ovVersion = 0;
   // Kachel z/x/y aus dem Overlay-Canvas schneiden
@@ -166,8 +323,8 @@ const SkiTerrain = (() => {
     const blob = await new Promise(r => t.toBlob(r, 'image/png'));
     return { data: await blob.arrayBuffer() };
   });
-  function hideOverlay(map) { if (map.getLayer('terrain-ov')) map.setLayoutProperty('terrain-ov', 'visibility', 'none'); shown = null; }
+  function hideOverlay(map) { if (map.getLayer('terrain-ov')) map.setLayoutProperty('terrain-ov', 'visibility', 'none'); shown = null; full = false; }
 
-  return { load, ready, at, profile, loadAvalanche, dangerAt, risk, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get bulletins() { return bulletins; },
+  return { load, loadHang, ready, at, profile, loadAvalanche, dangerAt, risk, worst, simulate, effective, score, clsOf, REACH, isStale, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get opacity() { return opacity; }, get full() { return full; }, get bulletins() { return bulletins; },
     ASP_DE, LEVEL_DE, LEVEL_COL, PROB_DE, RISK_DE, RISK_COL, REGION_DE, regionOf };
 })();

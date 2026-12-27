@@ -1,4 +1,4 @@
-// Durchblick (cut.js): naher Berg vor dem angeschauten Hang wird ausgeblendet, sonst bleibt alles wie es war.
+// Durchblick (cut.js): naher Berg vor dem angeschauten Hang wird ausgeblendet; geht das nicht sauber, hebt sich die Kamera. Sonst bleibt alles wie es war.
 // Braucht Internet für Höhenkacheln (s3). App unter localhost:PORT (8765). AREA=flachau für das zweite Gebiet, N = Ansichten je Art, FROM = erste (zum Aufteilen).
 const { chromium } = require('playwright');
 const N = +(process.env.N || 6), SEED = +(process.env.SEED || 77), FROM = +(process.env.FROM || 0);
@@ -13,7 +13,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
   await p.waitForFunction(() => typeof G !== 'undefined' && G && map.getLayer('route') && Object.keys(CABLE).length > 20 && SkiTerrain.ready(), null, { timeout: 60000 });
   ok(await p.evaluate(() => maplibregl.A2B_CUT === 1), 'angepasste Kartenbibliothek geladen (' + await p.evaluate(() => AREA.name) + ')');
   await p.evaluate(() => {
-    ['move', 'moveend', 'idle', 'terrain'].forEach(e => map.off(e, Cut.soon)); // hier wird von Hand entschieden
+    Cut.off(); // hier wird von Hand entschieden
     const MC = maplibregl.MercatorCoordinate, g = SkiTerrain.grid();
     const H = (x, y) => { const i = Math.floor((x - g.mx0) / (g.mx1 - g.mx0) * g.w), j = Math.floor((y - g.my0) / (g.my1 - g.my0) * g.h); return i < 0 || j < 0 || i >= g.w || j >= g.h ? null : g.px[(j * g.w + i) * 4 + 2] * 26; };
     // Zufällige Blicke auf eine Piste: hidden = ein Berg in der vorderen Hälfte verdeckt sie, sonst freie Sicht
@@ -30,8 +30,8 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
       }
       return out;
     };
-    window.go = async v => { // Höhenkacheln laden, ohne dabei zu zeichnen (Software-Grafik ist langsam)
-      const look = () => map.jumpTo(map.calculateCameraOptionsFromTo(new maplibregl.LngLat(...v.from), v.alt, new maplibregl.LngLat(...v.to), v.ta));
+    window.go = async (v, keep) => { // Höhenkacheln laden, ohne dabei zu zeichnen (Software-Grafik ist langsam)
+      const look = () => { map._elevationFreeze = true; map.jumpTo(map.calculateCameraOptionsFromTo(new maplibregl.LngLat(...v.from), v.alt, new maplibregl.LngLat(...v.to), v.ta)); map.transform.elevation = v.ta; };
       Cut.snap(false); map._elevationFreeze = false; const r = map.painter.render; map.painter.render = () => {}; look(); const t0 = performance.now();
       for (;;) { await new Promise(r => setTimeout(r, 120)); const T = Object.values(map.style.sourceCaches.dem._tiles).concat(Object.values(map.terrain.sourceCache.sourceCache._tiles)); if ((T.length && T.every(t => !/loading/.test(t.state))) || performance.now() - t0 > 12000) break; }
       map.painter.render = r; look(); map._elevationFreeze = true;
@@ -48,20 +48,31 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
       for (let y = Math.round(h * 0.6); y < h; y += 3) for (let x = 0; x < w; x += 3) { all++; if (!d[((h - 1 - y) * w + x) * 4 + 3]) hole++; }
       return { v, n, hole: hole / all };
     };
+    // Ist die angeschaute Piste (Umkreis 150 m) zu sehen?
+    window.goal = to => { const T = map.transform, te = map.terrain, m = MC.fromLngLat(to), k = MC.fromLngLat(to, 1).z, w = T.width, h = T.height, q = map.project(to); if (q.x < 0 || q.y < 0 || q.x > w || q.y > h) return false;
+      for (const [a, b] of [[0, 0], [0, -4], [0, 4], [-4, 0], [4, 0], [0, -9], [0, 9]]) { const c = te.pointCoordinate(new maplibregl.Point(q.x + a, q.y + b)); if (c && Math.hypot(c.x - m.x, c.y - m.y) / k < 150) return true; } return false; };
   });
-  const run = v => p.evaluate(async v => { await go(v); const a = seen(), D = Math.round(Cut.snap()), b = seen(); return { D, a, b }; }, v);
+  const run = v => p.evaluate(async v => {
+    await go(v); const a = seen(), ga = goal(v.to), p0 = map.getPitch(), c = Cut.snap(), k = seen(), l = Cut.lift(map.transform), r = { a, ga, cut: c && Math.round(c.m), k, up: 0, clear: null };
+    if (l) { await go({ from: [l.v.lng, l.v.lat], alt: l.v.z, to: [l.to.lng, l.to.lat], ta: l.tz }); r.cut2 = (Cut.snap() || {}).m; r.up = Math.round(p0 - map.getPitch()); }
+    r.b = l ? seen() : k; r.gb = goal(v.to); const T = map.transform, q = T.getCameraPosition(), i = {}; Cut.decide(T, null, i); r.clear = Math.round(i.clear); r.rest = i.q.rest; r.again = !!Cut.lift(T);
+    r.air = Math.round(q.altitude - map.terrain.getElevationForLngLatZoom(q.lngLat, 14)); return r;
+  }, v);
+  const how = r => [r.cut ? 'weg bis ' + r.cut + ' m' : '', r.up ? 'Kamera ' + r.up + '° höher' + (r.cut2 ? ', Rest weg bis ' + Math.round(r.cut2) + ' m' : '') : ''].filter(Boolean).join(' → ') || 'nichts geändert';
+  const pc = o => Math.round(100 * o.v / Math.max(1, o.n)) + ' %';
   for (const v of (await p.evaluate(([n, s]) => views(n, true, s), [FROM + N, SEED])).slice(FROM)) { const r = await run(v);
-    ok(r.D > 0 && r.b.v > r.a.v && r.b.hole <= r.a.hole + 0.03, `verdeckt: ${v.name || 'Piste'} · weg bis ${r.D} m · Pistenpunkte sichtbar ${r.a.v} → ${r.b.v} von ${r.b.n}`); }
+    ok((r.cut || r.up) && r.gb && r.b.v / Math.max(1, r.b.n) >= r.a.v / Math.max(1, r.a.n) && r.b.hole <= r.a.hole + 0.03 && r.k.hole <= r.a.hole + 0.03 && r.rest <= 0.05 && r.air >= 140 && !r.again,
+      `verdeckt: ${v.name || 'Piste'} · ${how(r)} · Piste zu sehen ${r.ga ? 'ja' : 'nein'} → ${r.gb ? 'ja' : 'nein'} · Pistenpunkte ${pc(r.a)} → ${pc(r.b)} · Reste ${Math.round(r.rest * 100)} % · Kamera ${r.air} m über Boden${r.again ? ' · WIEDERHOLT' : ''} · Loch ${r.a.hole.toFixed(2)}/${r.k.hole.toFixed(2)}/${r.b.hole.toFixed(2)}`); }
   for (const v of (await p.evaluate(([n, s]) => views(n, false, s), [FROM + N, SEED])).slice(FROM)) { const r = await run(v);
-    ok(r.D === 0 || r.b.v > r.a.v, `freie Sicht: ${v.name || 'Piste'} · ${r.D ? 'weg bis ' + r.D + ' m, Pistenpunkte ' + r.a.v + ' → ' + r.b.v : 'nichts ausgeblendet'}`); }
+    ok((!r.cut && !r.up) || (r.gb && r.b.v / r.b.n >= r.a.v / r.a.n), `freie Sicht: ${v.name || 'Piste'} · ${how(r)}`); }
   // Gewählter Ort auf dem nahen Berg darf nicht verschwinden
-  const v0 = (await p.evaluate(([n, s]) => views(n, true, s), [1, SEED]))[0]; await run(v0);
-  const kp = await p.evaluate(() => { const D = Cut.snap(); Cut.snap(false); const c = map.transform, q = c.pointCoordinate(new maplibregl.Point(c.width / 2, c.height * 0.55), map.terrain).toLngLat(); state.place = { coord: [q.lng, q.lat] }; const E = Cut.snap(); state.place = null; return [Math.round(D), Math.round(E)]; });
-  ok(kp[0] > 0 && kp[1] < kp[0], 'gewählter Ort auf dem nahen Berg: bleibt sichtbar ' + JSON.stringify(kp));
+  const v0 = (await p.evaluate(([n, s]) => views(n, true, s), [1, SEED]))[0]; await p.evaluate(v => go(v), v0);
+  const kp = await p.evaluate(() => { const D = (Cut.snap() || { m: 0 }).m; Cut.snap(false); const c = map.transform, q = c.pointCoordinate(new maplibregl.Point(c.width / 2, c.height * 0.55), map.terrain).toLngLat(); state.place = { coord: [q.lng, q.lat] }; const E = (Cut.snap() || { m: 0 }).m; state.place = null; return [Math.round(D), Math.round(E)]; });
+  ok(kp[1] < kp[0] || !kp[1], 'gewählter Ort auf dem nahen Berg: bleibt sichtbar ' + JSON.stringify(kp));
   // Von selbst nach einer Bewegung, mit Übergang; Navigation und 2D ohne Ausblenden
-  await p.evaluate(() => { Cut.snap(false); ['move', 'moveend', 'idle', 'terrain'].forEach(e => map.on(e, Cut.soon)); map.fire('moveend'); });
-  ok(await p.waitForFunction(() => Cut.target > 0 && Cut.cur === Cut.target, null, { timeout: 30000 }).then(() => 1, () => 0), 'nach einer Bewegung von selbst ausgeblendet');
-  ok(await p.evaluate(() => { const o = Object.getOwnPropertyDescriptor(Nav, 'active'); Object.defineProperty(Nav, 'active', { configurable: true, get: () => true, set() {} }); const D = Cut.snap(); if (o) Object.defineProperty(Nav, 'active', o); return D; }) === 0, 'in der Navigation nichts ausgeblendet');
+  await p.evaluate(() => { Cut.snap(false); window.p0 = map.getPitch(); Cut.init(); map.fire('moveend'); });
+  ok(await p.waitForFunction(() => map.getPitch() < p0 - 1 && !Cut.riding && !Cut.lift(map.transform), null, { timeout: 40000 }).then(() => 1, () => 0), 'nach einer Bewegung von selbst freie Sicht');
+  ok(await p.evaluate(() => { const o = Object.getOwnPropertyDescriptor(Nav, 'active'); Object.defineProperty(Nav, 'active', { configurable: true, get: () => true, set() {} }); const D = Cut.snap(); if (o) Object.defineProperty(Nav, 'active', o); return D; }) === null, 'in der Navigation nichts ausgeblendet');
   await p.evaluate(() => { map._elevationFreeze = false; set3d(false); });
   ok(await p.waitForFunction(() => !Cut.cur && !map.painter.cut, null, { timeout: 30000 }).then(() => 1, () => 0), '2D: nichts ausgeblendet');
   ok(!errs.length, 'keine Fehler ' + errs.slice(0, 3).join(' | '));

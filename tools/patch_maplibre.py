@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Baut in app/vendor/maplibre-gl.js (4.7.1) das Ausblenden eines verdeckenden Bergs ein ("Durchblick").
 
-Die App setzt map.painter.cut = {m: Abstand in Metern, band: weicher Rand in Metern}. Dann zeichnet MapLibre das Gelände so:
+Die App setzt map.painter.cut = {m: Abstand in Metern, band: weicher Rand in Metern, a, b: Neigung der Schnittebene}. Dann zeichnet MapLibre das Gelände so:
   Modus 0  alles ab diesem Abstand (der Hang dahinter)
   Modus 1  nähere Flächen nur dort, wo dahinter kein Gelände kommt (sonst wäre ein Loch in der Karte)
   Modus 2  Übergang: der Rand des ausgeblendeten Bergs läuft weich aus
@@ -28,13 +28,13 @@ def rep(old, new, n=1):
 rep('function fa(t,e,i){const a=t.context,',
     'function a2bCut(t,m,css){const g=t.context.gl,c=t.cut,r=t.transform;if(!c||!(c.m>0)||!(r._pixelPerMeter>0))return g._cut=null,!1;'
     'const k=r._pixelPerMeter,h=(r.height-r.centerPoint.y+Math.tan(Math.PI/2-r._pitch)*r.cameraToCenterDistance)*t.pixelRatio/(css?devicePixelRatio:1);'
-    'return g._cut=[c.m*k,Math.max(1,c.band*k),m,h],!0}'
+    'return g._cut2=[c.a||0,c.b||0],g._cut=[c.m*k,Math.max(1,c.band*k),m,h],!0}'
     'function fa(t,e,i){const a=t.context,')
 
 # Jeder Zeichenaufruf bekommt u_cut (nur Programme, die es verwenden)
 rep('if(t.program.set(this.program),t.setDepthMode(i)',
     'if(t.program.set(this.program),void 0===this._cl&&(this._cl=v.getUniformLocation(this.program,"u_cut")),'
-    'this._cl&&v.uniform4fv(this._cl,v._cut||[0,0,0,0]),t.setDepthMode(i)')
+    'this._cl&&(v.uniform4fv(this._cl,v._cut||[0,0,0,0]),void 0===this._ct&&(this._ct=v.getUniformLocation(this.program,"u_cut2")),this._ct&&v.uniform2fv(this._ct,v._cut2||[0,0])),t.setDepthMode(i)')
 
 # v_sk > 0 = senkrechte Schürze am Kachelrand (mehrere hundert Meter tief, schließt Ritzen). Im aufgeschnittenen Berg wären
 # sie als Wände zu sehen, darum bleiben sie nur beim Lückenfüllen (Modus 1).
@@ -53,17 +53,17 @@ rep('terrainDepth:me("varying float v_depth;', 'terrainDepth:me("' + FRAG + 'var
 rep('void main() {gl_FragColor=pack(v_depth);}', 'void main() {cutAlpha();gl_FragColor=pack(v_depth);}')
 rep('terrainCoords:me("precision mediump float;', 'terrainCoords:me("precision mediump float;' + FRAG)
 rep('void main() {vec4 rgba=texture2D(u_texture,v_texture_pos);', 'void main() {cutAlpha();vec4 rgba=texture2D(u_texture,v_texture_pos);')
-rep('gl_Position=u_matrix*vec4(a_pos3d.xy,ele-ele_delta,1.0);', 'gl_Position=u_matrix*vec4(a_pos3d.xy,ele-ele_delta,1.0);v_w=gl_Position.w;v_sk=a_pos3d.z;', 3)
+rep('gl_Position=u_matrix*vec4(a_pos3d.xy,ele-ele_delta,1.0);', 'gl_Position=u_matrix*vec4(a_pos3d.xy,ele-ele_delta,1.0);v_w=gl_Position.w+dot(u_cut2,gl_Position.xy);v_sk=a_pos3d.z;', 3)
 rep('"attribute vec3 a_pos3d;uniform mat4 u_matrix;', '"attribute vec3 a_pos3d;varying highp float v_w;varying highp float v_sk;uniform mat4 u_matrix;', 3)
 
 # Beschriftungen und Kreise auf dem ausgeblendeten Berg
 rep('float calculate_visibility(vec4 pos) {\\n#ifdef TERRAIN3D\\n',
-    '\\n#ifdef TERRAIN3D\\nuniform highp vec4 u_cut;\\n#endif\\nfloat calculate_visibility(vec4 pos) {\\n#ifdef TERRAIN3D\\nif (pos.w < u_cut.x) return 0.0;\\n')
+    '\\nuniform highp vec2 u_cut2;\\n#ifdef TERRAIN3D\\nuniform highp vec4 u_cut;\\n#endif\\nfloat calculate_visibility(vec4 pos) {\\n#ifdef TERRAIN3D\\nif (u_cut.x > 0.0 && pos.w + dot(u_cut2,pos.xy) < u_cut.x) return 0.0;\\n')
 # Häuser
 rep('fillExtrusion:me("varying vec4 v_color;void main() {gl_FragColor=v_color;',
-    'fillExtrusion:me("uniform highp vec4 u_cut;varying highp float v_w;varying vec4 v_color;void main() {if (v_w < u_cut.x) discard;gl_FragColor=v_color;')
+    'fillExtrusion:me("uniform highp vec4 u_cut;varying highp float v_w;varying vec4 v_color;void main() {if (u_cut.x > 0.0 && v_w < u_cut.x) discard;gl_FragColor=v_color;')
 rep('gl_Position=u_matrix*vec4(a_pos,t > 0.0 ? height : base,1);float colorvalue',
-    'gl_Position=u_matrix*vec4(a_pos,t > 0.0 ? height : base,1);v_w=gl_Position.w;float colorvalue')
+    'gl_Position=u_matrix*vec4(a_pos,t > 0.0 ? height : base,1);v_w=gl_Position.w+dot(u_cut2,gl_Position.xy);float colorvalue')
 rep('varying vec4 v_color;\\n#pragma mapbox: define highp float base\\n#pragma mapbox: define highp float height\\n#pragma mapbox: define highp vec4 color\\nvoid main() {',
     'varying vec4 v_color;varying highp float v_w;\\n#pragma mapbox: define highp float base\\n#pragma mapbox: define highp float height\\n#pragma mapbox: define highp vec4 color\\nvoid main() {')
 

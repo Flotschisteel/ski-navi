@@ -27,7 +27,8 @@ const ZIELE = { 'Ulmer Hütte': [10.209241, 47.147059], 'Rüfikopf': [10.16627, 
   for (const [ort, c] of Object.entries(ORTE)) for (const [ziel, g] of Object.entries(ZIELE)) {
     const r = await p.evaluate(async ([c, g, ziel]) => {
       me = c; state.mode = 'dir'; state.from = null; state.to = { name: ziel, coord: g }; computeRoute();
-      await state.footP;
+      // Route kommt in mehreren Schritten, Gehwege höchstens einer pro Sekunde: bis zu 12 s warten
+      for (let i = 0; i < 120; i++) { await new Promise(r => setTimeout(r, 100)); const x = state.alts[state.sel]; if (i > 8 && x && x.route.edges.every(e => e.kind !== 'walk' || e.len < 45 || e.real)) break; }
       const R = state.alts[state.sel].route, E = R.edges;
       const firstLift = E.findIndex(e => e.kind === 'lift');
       const before = firstLift < 0 ? [] : E.slice(0, firstLift);

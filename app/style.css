@@ -605,3 +605,5 @@ b.zu { color: #c5221f; } #chips .badge.zu { background: #c5221f; color: #fff; } 
 #legend.mini { padding: 4px 6px; border-radius: 9px; } #legend .slk.mini i { font-size: 10px; line-height: 1.1; gap: 2px; text-align: left; } #legend .slk.mini span { min-width: 29px; height: 5px; }
 /* Willkommen-Blatt ist hoch: nur der Notruf-Knopf bleibt darüber stehen, damit er sichtbar ist */
 body:has(#sheet:not(.hidden) .welcome) #fabs > :not(#btnSos) { display: none; }
+body:has(#sheet:not(.hidden) .welcome) #fabs { z-index: 60; transform: translateY(68px); } /* sitzt neben der Überschrift statt unter der Suchleiste */
+.welcome .wact { position: sticky; bottom: -16px; background: #f8fbff; padding: 6px 0 12px; } /* Knöpfe auch auf kleinen Handys ohne Scrollen sichtbar */

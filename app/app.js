@@ -1054,7 +1054,7 @@ const termsBox = () => `<label class="riskchk" id="tmBox"><input type="checkbox"
       <div class="sm tmlink"><a href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen lesen</a></div>`;
 // Häkchen gesetzt? Sonst darauf hinweisen und nichts speichern
 function takeTerms() {
-  if (!$('tmChk').checked) { const b = $('tmBox'); b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss'); toast('Bitte zuerst das Häkchen setzen'); return false; }
+  if (!$('tmChk').checked) { const b = $('tmBox'); b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss'); b.scrollIntoView({ block: 'center' }); toast('Bitte zuerst das Häkchen setzen'); return false; }
   localStorage.setItem(TERMS_KEY, TERMS_VER); return true;
 }
 // Wer die App schon kennt, bestätigt nur die Bedingungen (Sprache und Mitmachen sind schon beantwortet)
@@ -1080,8 +1080,8 @@ function showWelcome() {
       <div class="betabox"><b>Testversion.</b>${termsKey()}</div>
       ${termsBox()}
       <div class="sm wjoin">Hilf mit: Deine Fahrten zeigen uns anonym, wo die Navigation danebenliegt. So werden die Routen für alle besser. Jederzeit abschaltbar. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
-      <button class="btn primary wide" id="wGo">Mitmachen und los</button>
-      <button class="btn wide wno" id="wNo">Nein danke, nur starten</button>
+      <div class="wact"><button class="btn primary wide" id="wGo">Mitmachen und los</button>
+      <button class="btn wide wno" id="wNo">Nein danke, nur starten</button></div>
       <div class="sm muted">Danach fragt das Handy einmal nach Standort und Kompass: bitte „Erlauben“.</div>
     </div>`);
   $('sheet').classList.add('expanded'); // ganz offen: Knöpfe ohne Scrollen sichtbar

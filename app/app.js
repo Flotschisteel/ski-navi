@@ -1031,7 +1031,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v93';
+window.SKINAVI_VER = 'v94';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1712,20 +1712,20 @@ async function simRun(p, size, el) {
   if (tok !== simTok || state.place !== p) return;
   if (!r) { out.textContent = 'Simulation hier nicht möglich.'; return; }
   // Welche Pisten und Lifte liegen in der Bahn?
-  const hit = new Set();
-  for (const s of G.segs) { if (s.kind === 'lift') continue; const n = s.ref || s.name; if (!n || hit.has(n)) continue; for (let i = 0; i < s.coords.length; i++) if (r.hits(s.coords[i])) { hit.add(n); break; } }
+  const hit = new Set(), far = new Set(); // hit = üblicher Auslauf, far = nur im Extremfall
+  for (const s of G.segs) { if (s.kind === 'lift') continue; const n = s.ref || s.name; if (!n || hit.has(n)) continue; let m = 0; for (let i = 0; i < s.coords.length && m < 2; i++) m = Math.max(m, r.hits(s.coords[i])); if (m === 2) { hit.add(n); far.delete(n); } else if (m) far.add(n); }
   const WHAT = { 2: 'Kann einen Menschen verschütten, verletzen oder töten.', 3: 'Kann ein Auto verschütten und zerstören, Bäume brechen.', 4: 'Kann bis ins Tal laufen und Gebäude zerstören.' };
-  out.innerHTML = `Auslauf bis etwa <b>${nf(Math.round(r.len / 10) * 10)} m</b>, Höhenunterschied <b>${nf(Math.round(r.drop / 10) * 10)} m</b>${r.edge ? ' (am Kartenrand abgeschnitten)' : ''}.<br>${WHAT[size]}${hit.size ? `<br>Pisten in der Bahn: <b class="notranslate">${esc([...hit].slice(0, 6).join(', '))}</b>` : ''}<br><span class="muted">Grobe Schätzung aus der Geländeform (Auslaufwinkel ${SkiTerrain.REACH[size]}°), ohne Wald und Schutzbauten. Echte Lawinen können weiter laufen.</span>`;
+  out.innerHTML = `<i class="simk"></i>Üblicher Auslauf bis etwa <b>${nf(Math.round(r.lenT / 10) * 10)} m</b>, Höhenunterschied <b>${nf(Math.round(r.dropT / 10) * 10)} m</b>.${r.len > r.lenT + 20 ? `<br><i class="simk far"></i>Im Extremfall bis etwa <b>${nf(Math.round(r.len / 10) * 10)} m</b>${r.edge ? ' (am Kartenrand abgeschnitten)' : ''}.` : ''}<br>${WHAT[size]}${hit.size ? `<br>Pisten in der Bahn: <b class="notranslate">${esc([...hit].slice(0, 6).join(', '))}</b>` : ''}${far.size ? `<br>Nur im Extremfall: <b class="notranslate">${esc([...far].slice(0, 6).join(', '))}</b>` : ''}<br><span class="muted">Grobe Schätzung aus Geländeform und Schneemenge, ohne Wald und Schutzbauten. Echte Lawinen können weiter laufen.</span>`;
   if (!map.getSource('sim')) {
     map.addSource('sim', { type: 'geojson', data: r.geo, tolerance: 0 });
-    map.addLayer({ id: 'sim', type: 'fill', source: 'sim', paint: { 'fill-antialias': false, 'fill-color': ['case', ['==', ['get', 'r'], 1], '#c2185b', '#2437c9'], 'fill-opacity': 0 } }, 'pistes-case');
+    map.addLayer({ id: 'sim', type: 'fill', source: 'sim', paint: { 'fill-antialias': false, 'fill-color': ['case', ['==', ['get', 'r'], 1], '#c2185b', ['==', ['get', 't'], 1], '#2437c9', '#5b8def'], 'fill-opacity': 0 } }, 'pistes-case');
   } else map.getSource('sim').setData(r.geo);
   ovDim(true);
   const t0 = performance.now(), dur = Math.min(3500, 900 + r.len * 2);
   const step = now => {
     if (tok !== simTok) return;
     const f = Math.min(1, (now - t0) / dur), d = r.len * f * f * (3 - 2 * f) + 1;
-    map.setPaintProperty('sim', 'fill-opacity', ['case', ['<=', ['get', 'd'], d], 0.72, 0]);
+    map.setPaintProperty('sim', 'fill-opacity', ['case', ['<=', ['get', 'd'], d], ['case', ['==', ['get', 't'], 1], 0.72, 0.42], 0]);
     if (f < 1) simTimer = requestAnimationFrame(step);
   };
   simTimer = requestAnimationFrame(step);

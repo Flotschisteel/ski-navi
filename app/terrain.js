@@ -245,8 +245,13 @@ const SkiTerrain = (() => {
   const RISK_COL = ['#5f6b7a', '#b58900', '#e65100', '#c62828', '#7a0019'];
 
   // ---------- Lawine simulieren ----------
-  // Energielinie über das Gelände: Schnee folgt der Falllinie, bis die Linie mit dem Auslaufwinkel den Boden trifft. Keine Dynamik, kein Wald, keine Verbauung.
-  const AREA_CELLS = [0, 6, 18, 90, 350, 350]; // Anrissfläche je Größe in Zellen à ~26 m
+  // Energielinie über das Gelände: Schnee folgt der Falllinie, bis die Linie mit dem Auslaufwinkel den Boden trifft. Die Schneemenge bleibt gleich und wird
+  // zur Seite hin dünner (sonst wird jede Lawine zum 90°-Fächer, Fehler bis v93). Keine Dynamik, kein Wald, keine Verbauung.
+  // Anrissfläche je Größe in Zellen à ~26 m (0,07 ha): aus dem typischen Volumen der EAWS-Größenklassen (1.000 / 10.000 / 100.000 m³) und 0,45–1 m Anrissdicke;
+  // Größe 2 = mittleres Schneebrett aus Schweizer Daten (50 × 80 m, Schweizer/Lütschg)
+  const AREA_CELLS = [0, 2, 6, 30, 150, 150];
+  const TYP = [36, 38, 34, 31, 27, 25]; // üblicher Auslaufwinkel (Größe 3: Mitte der gemessenen 24–38°; andere Größen so gewählt, dass die Länge zur EAWS-Klasse passt)
+  const SPREAD = 13, THIN = 0.2; // Verteilung nach Flow-Py (D'Amboise u. a. 2022): dort Exponent 8 bei 10-m-Raster; 13 gibt im 26-m-Raster dieselbe Streuung je Meter. Wo weniger als 20 % der Anrissdicke ankommt (rund 10 cm), endet die Lawine
   async function simulate(c, size) {
     await loadHang();
     if (!aus) return null;
@@ -267,24 +272,35 @@ const SkiTerrain = (() => {
       }
     }
     const th = s0.dir * 5.625 * Math.PI / 180, vx = Math.sin(th), vy = -Math.cos(th);
-    const tan = Math.tan(REACH[size] * Math.PI / 180), cells = new Map(), heap = [];
+    const tan = Math.tan(REACH[size] * Math.PI / 180), tanT = Math.tan(TYP[size] * Math.PI / 180), cells = new Map(), heap = [], done = new Set();
     const push = i => { let k = heap.push(i) - 1; while (k) { const u = (k - 1) >> 1; if (Z(heap[u]) >= Z(heap[k])) break; [heap[u], heap[k]] = [heap[k], heap[u]]; k = u; } };
     const pop = () => { const r = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let k = 0; for (;;) { let m = k; for (const u of [2 * k + 1, 2 * k + 2]) if (u < heap.length && Z(heap[u]) > Z(heap[m])) m = u; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return r; };
-    rel.forEach(i => { cells.set(i, { head: Z(i) + 1, path: 0 }); push(i); });
-    const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]; let edge = false;
+    // Je Zelle: Schneemenge q (Anriss = 1), Bewegungsrichtung mx/my, Energiehöhe für den weitesten (head) und den üblichen (typ) Auslauf
+    const open = new Map(); rel.forEach(i => { open.set(i, { q: 1, mx: vx, my: vy, head: Z(i) + 1, typ: Z(i) + 1, path: 0 }); push(i); });
+    const N8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]; let edge = false;
     while (heap.length) {
-      const i = pop(), x = i % hw, y = (i - x) / hw, z = Z(i), me = cells.get(i);
+      const i = pop(), x = i % hw, y = (i - x) / hw, z = Z(i), me = open.get(i); done.add(i);
+      if (me.q < THIN && !rel.has(i)) continue;
+      cells.set(i, me);
       if (x < 1 || y < 1 || x >= hw - 1 || y >= hh - 1) { edge = true; continue; }
-      let best = 0; for (const [a, b] of N8) best = Math.max(best, (z - Z((y + b) * hw + x + a)) / Math.hypot(a, b));
-      if (best <= 0) continue;
+      // Menge auf die Nachbarn verteilen: steilste Richtung zuerst (tan^8), und nur dorthin, wohin der Schnee schon fließt
+      const ml = Math.hypot(me.mx, me.my) || 1, w = []; let sum = 0;
       for (const [a, b] of N8) {
-        const d = Math.hypot(a, b), j = (y + b) * hw + x + a, zj = Z(j); if (rel.has(i) && a * vx + b * vy < 0) continue; // nicht über den Grat nach hinten
-        if ((z - zj) / d < 0.65 * best) continue;
-        const L = d * res * 0.95, head = me.head - tan * L, o = cells.get(j);
-        if (head > zj && (!o || head > o.head)) { cells.set(j, { head, path: me.path + L }); if (!o) push(j); }
+        const d = Math.hypot(a, b), j = (y + b) * hw + x + a, dz = z - Z(j); if (dz < 0 || done.has(j)) { w.push(0); continue; }
+        const dir = Math.max(0, (a * me.mx + b * me.my) / d / ml), t = Math.tan((Math.atan(dz / (d * res)) + Math.PI / 2) / 2) ** SPREAD * dir;
+        w.push(t); sum += t;
       }
+      if (!sum) continue;
+      N8.forEach(([a, b], n) => {
+        const q = me.q * w[n] / sum; if (q < 1e-3) return;
+        const d = Math.hypot(a, b), j = (y + b) * hw + x + a, zj = Z(j), L = d * res * 0.95, head = me.head - tan * L; if (head <= zj) return;
+        const o = open.get(j), e = Math.max(0.1, head - zj) * q;
+        if (o) { o.q += q; o.mx += a / d * e; o.my += b / d * e; if (head > o.head) { o.head = head; o.path = me.path + L; } o.typ = Math.max(o.typ, me.typ > z ? me.typ - tanT * L : -1); }
+        else { open.set(j, { q, mx: a / d * e, my: b / d * e, head, typ: me.typ > z ? me.typ - tanT * L : -1, path: me.path + L }); push(j); }
+      });
     }
-    let zt = -1, zb = 1e9, len = 0; cells.forEach((v, i) => { const z = Z(i); if (rel.has(i)) zt = Math.max(zt, z); zb = Math.min(zb, z); len = Math.max(len, v.path); });
+    let zt = -1, zb = 1e9, len = 0, zbT = 1e9, lenT = 0; const usual = (v, i) => rel.has(i) || v.typ > Z(i);
+    cells.forEach((v, i) => { const z = Z(i); if (rel.has(i)) zt = Math.max(zt, z); zb = Math.min(zb, z); len = Math.max(len, v.path); v.t = usual(v, i) ? 1 : 0; if (v.t) { lenT = Math.max(lenT, v.path); zbT = Math.min(zbT, z); } });
     // Fläche als Streifen in Viertel-Zellgröße (glatterer Rand); d = Weg ab Anriss für die Animation
     const F = [], xy = (x, y) => { const my = meta.my0 + y * 2 / meta.h * (meta.my1 - meta.my0); return [(meta.mx0 + x * 2 / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI]; };
     const has = (x, y) => cells.get(y * hw + x), M = (x, y) => has(x, y) ? 1 : 0;
@@ -292,19 +308,19 @@ const SkiTerrain = (() => {
     const X0 = Math.min(...xs) - 1, X1 = Math.max(...xs) + 1, Y0 = Math.min(...ys) - 1, Y1 = Math.max(...ys) + 1;
     const U = 4;
     for (let Y = Y0 * U; Y < (Y1 + 1) * U; Y++) {
-      let run = null; const end = X => { if (run) { const a = xy(run.x / U, Y / U), b = xy(X / U, (Y + 1) / U); F.push({ type: 'Feature', properties: { d: run.d, r: run.r }, geometry: { type: 'Polygon', coordinates: [[a, [b[0], a[1]], b, [a[0], b[1]], a]] } }); run = null; } };
+      let run = null; const end = X => { if (run) { const a = xy(run.x / U, Y / U), b = xy(X / U, (Y + 1) / U); F.push({ type: 'Feature', properties: { d: run.d, r: run.r, t: run.t }, geometry: { type: 'Polygon', coordinates: [[a, [b[0], a[1]], b, [a[0], b[1]], a]] } }); run = null; } };
       const v = (Y + 0.5) / U - 0.5, y = Math.floor(v), fy = v - y;
       for (let X = X0 * U; X <= (X1 + 1) * U; X++) {
         const u = (X + 0.5) / U - 0.5, x = Math.floor(u), fx = u - x, nx = fx < 0.5 ? x : x + 1, ny = fy < 0.5 ? y : y + 1;
         const m = (M(x, y) * (1 - fx) + M(x + 1, y) * fx) * (1 - fy) + (M(x, y + 1) * (1 - fx) + M(x + 1, y + 1) * fx) * fy;
         const k = X < (X1 + 1) * U && m >= 0.45 ? has(nx, ny) || has(x, y) || has(x + 1, y) || has(x, y + 1) || has(x + 1, y + 1) : null;
-        const d = k ? Math.round(k.path / 40) * 40 : 0, r = k && rel.has(ny * hw + nx) ? 1 : 0;
-        if (run && (!k || run.d !== d || run.r !== r)) end(X);
-        if (k && !run) run = { x: X, d, r };
+        const d = k ? Math.round(k.path / 40) * 40 : 0, r = k && rel.has(ny * hw + nx) ? 1 : 0, t = k ? k.t : 0;
+        if (run && (!k || run.d !== d || run.r !== r || run.t !== t)) end(X);
+        if (k && !run) run = { x: X, d, r, t };
       }
     }
-    return { geo: { type: 'FeatureCollection', features: F }, len: Math.round(len), drop: Math.round(zt - zb), size, steep: s0.steep, edge,
-      from: coordOf(x0 * 2, y0 * 2), hits: c => { const t = at(c); return !!t && cells.has(Math.min(hh - 1, t.y >> 1) * hw + Math.min(hw - 1, t.x >> 1)); } };
+    return { geo: { type: 'FeatureCollection', features: F }, len: Math.round(len), drop: Math.round(zt - zb), lenT: Math.round(lenT), dropT: Math.round(zt - zbT), size, steep: s0.steep, edge,
+      from: coordOf(x0 * 2, y0 * 2), hits: c => { const t = at(c), k = t && cells.get(Math.min(hh - 1, t.y >> 1) * hw + Math.min(hw - 1, t.x >> 1)); return k ? (k.t ? 2 : 1) : 0; } };
   }
 
   // ---------- Kartenschicht (Neigung oder Risiko) ----------

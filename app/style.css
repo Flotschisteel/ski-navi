@@ -581,3 +581,5 @@ b.zu { color: #c5221f; } #chips .badge.zu { background: #c5221f; color: #fff; } 
 .lbr { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 44px; padding: 7px 2px; border: 0; border-bottom: 1px solid #e6ebf1; background: none; text-align: left; font: inherit; font-size: 14.5px; color: inherit; }
 .lbr i { width: 10px; height: 10px; border-radius: 50%; background: #1e8e3e; flex: none; } .lbr b { flex: 1; min-width: 0; } .lbr span { color: #1e8e3e; font-size: 13px; } .lbr small { color: var(--muted); width: 82px; text-align: right; }
 .lbr.closed i { background: #c5221f; } .lbr.closed span { color: #c5221f; font-weight: 600; } .lbr.soon i, .lbr.over i { background: #9aa0a6; } .lbr.soon span, .lbr.over span { color: var(--muted); }
+
+.simk{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;background:#2437c9;opacity:.8}.simk.far{background:#5b8def;opacity:.6}

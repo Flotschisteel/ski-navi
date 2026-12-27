@@ -1031,7 +1031,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v97';
+window.SKINAVI_VER = 'v98';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1085,6 +1085,7 @@ function showAbout() {
       <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. Weitere Orte: Overture Maps Foundation (CDLA-Permissive-2.0). A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg, Ski amadé oder den Liftgesellschaften.</div>
       <div class="sm muted">Fußwege: routing.openstreetmap.de (FOSSGIS). Ortssuche: Nominatim. Bus: Fahrplandaten der Mobilitätsverbünde Österreich (CC BY 4.0). Event-Fotos: Wikimedia Commons, Urheber und Lizenz beim Foto.</div>
       <div class="sm muted">Lawinenbericht Tirol: Lawinenwarndienst des Landes Tirol (CC BY 4.0).${riskOn() ? ' „Gefahr pro Hang“ und die Simulation rechnet A2B Ski selbst, sie sind nicht amtlich.' : ''}</div>
+      ${riskOn() ? '<div class="sm muted notranslate">Baumhöhen: Meta und World Resources Institute, Canopy Height Maps v2 (2026), <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>, bearbeitet; Bilder © 2016 Vantor. Lawinenverbauungen: © OpenStreetMap-Mitwirkende (ODbL).</div>' : ''}
       <div class="sm muted notranslate">Datenquelle: Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at<br>© offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich<br><a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a> · <a href="https://cdla.dev/permissive-2-0/" target="_blank" rel="noopener">CDLA-Permissive-2.0</a> · <a href="https://docs.overturemaps.org/attribution" target="_blank" rel="noopener">Overture</a> · <a href="https://lawinen.report" target="_blank" rel="noopener">lawinen.report</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">OpenStreetMap: Fix the map</a></div>
       <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
     </div>`);
@@ -1614,7 +1615,7 @@ async function showAvSheet() {
     ${me ? `<div class="nowarn"><b>„Gefahr pro Hang“ und Simulation: kein Verlass, nur zum Ausprobieren.</b> <span>Eigene Berechnung von A2B Ski, nicht amtlich. Es zählt der offizielle Lawinenbericht.</span></div>
     <div class="muted small" style="margin:-2px 0 6px">Schalte „Gefahr pro Hang“ ein und tippe auf einen Hang: Einschätzung und Lawine mit Auslauf.</div>` : ''}
     ${rows ? `<ul class="avl">${rows}</ul>` : ''}
-    <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. ${me ? `Gefahr pro Hang = Warnstufe × steilste Stelle im Umkreis von 40 m × Hangrichtung und Höhe aus dem Bericht, gewichtet nach Schweizer Unfalldaten (SLF, Skitourenguru). Auslauf = grobe Simulation ohne Wald und Schutzbauten. ` : ''}Ungefärbt heißt nicht sicher. Geöffnete Pisten und Skirouten sichert der Pistendienst${me ? '; die Einstufung gilt fürs freie Gelände' : ''}. Vor Ort zählen Sperren und Lawinenwarnlampen.
+    <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. ${me ? `Gefahr pro Hang = Warnstufe × steilste Stelle im Umkreis von 40 m × Hangrichtung und Höhe aus dem Bericht, gewichtet nach Schweizer Unfalldaten (SLF, Skitourenguru). Auslauf = grobe Simulation. Dichter Wald und eingetragene Lawinenverbauungen zählen als Schutz, gerodete Flächen und fehlende Einträge kennt die App nicht. ` : ''}Ungefärbt heißt nicht sicher. Geöffnete Pisten und Skirouten sichert der Pistendienst${me ? '; die Einstufung gilt fürs freie Gelände' : ''}. Vor Ort zählen Sperren und Lawinenwarnlampen.
     <br>Offizielle Berichte: ${AREA.av.links.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}</div>`);
   document.querySelectorAll('.segb').forEach(b => b.onclick = async () => {
     const m = b.dataset.m;
@@ -1647,7 +1648,7 @@ function showUnlock() {
     $('unGo').disabled = true; let st = 0;
     try { st = (await fetch('/api/admin?what=summary', { headers: { 'X-Admin-Key': k }, cache: 'no-store' })).status; } catch (e) { /* offline oder ungültige Zeichen */ }
     if ($('unGo')) $('unGo').disabled = false;
-    if (st === 200) { localStorage.setItem(ME_KEY, '1'); toast('Freigeschaltet'); showAvSheet(); }
+    if (st === 200) { localStorage.setItem(ME_KEY, '1'); SkiTerrain.reload(); toast('Freigeschaltet'); showAvSheet(); }
     else toast(st === 403 ? 'Passwort falsch' : 'Server nicht erreichbar');
   };
 }
@@ -1696,6 +1697,7 @@ function riskHtml(rk) {
   return (rk.stale ? li('warn', '<b style="color:#c62828">Lawinenbericht abgelaufen</b>') : '')
     + li('mountain', `Lawinenwarnstufe <b>${rk.level} (${T.LEVEL_DE[rk.level]})</b>${rk.problems.length ? ' · ' + rk.problems.join(', ') : ''}${why.length ? `<br><span class="muted">${why.join(' ')}</span>` : ''}`)
     + li('slope', `Freies Gelände bis ${rk.steep}° steil (Umkreis 40 m): <b style="color:${T.RISK_COL[rk.cls]}">${rk.steep < 25 ? 'eher flach' : 'Lawinengefahr ' + T.RISK_DE[rk.cls]}</b>${rk.steep < 25 ? '<br><span class="muted">Hier lösen sich selten Lawinen, sie können aber von oben kommen.</span>' : ''}`)
+    + (rk.prot ? li(rk.prot === 1 ? 'tree' : 'barrier', `<b>${rk.prot === 1 ? 'Dichter Wald' : 'Lawinenverbauung'}</b>${rk.less ? ': eine Klasse weniger Gefahr' : ''}<br><span class="muted">${rk.prot === 1 ? 'Schneebretter lösen sich hier seltener, in Lücken und auf Schneisen trotzdem.' : 'Hält große Lawinen meist zurück. Zwischen den Werken können sich trotzdem Schneebretter lösen.'}</span>`) : '')
     + (rk.from ? li('warn', `<b style="color:#3949c8">Im Auslauf:</b> Der Hang darüber (${rk.from.steep}°, ${nf(rk.from.ele)} m) hat Lawinengefahr ${T.RISK_DE[rk.from.cls]}.`) : '');
 }
 // Schneedecke (Lagebericht) und Wind (Wettermodell) an dieser Stelle, in Worten
@@ -1765,8 +1767,9 @@ async function simRun(p, cm, el, L, anim) {
   for (const s of G.segs) { if (s.kind === 'lift') continue; const n = s.ref || s.name; if (!n || hit.has(n)) continue; let m = 0; for (let i = 0; i < s.coords.length && m < 2; i++) m = Math.max(m, r.hits(s.coords[i])); if (m === 2) { hit.add(n); far.delete(n); } else if (m) far.add(n); }
   const WHAT = { 1: 'Kann einen Menschen mitreißen und zum Absturz bringen.', 2: 'Kann einen Menschen verschütten, verletzen oder töten.', 3: 'Kann ein Auto verschütten und zerstören, Bäume brechen.', 4: 'Kann bis ins Tal laufen und Gebäude zerstören.' }, SZ = ['', 'klein', 'mittel', 'groß', 'sehr groß'];
   const m10 = v => nf(Math.round(v / 10) * 10), vol = r.vol >= 1000 ? Math.round(r.vol / 100) * 100 : Math.round(r.vol / 10) * 10, more = r.len > r.lenT + 20;
-  out.innerHTML = `Volumen etwa <b>${nf(vol)} m³</b> · Lawinengröße <b>${r.size} (<span>${SZ[r.size]}</span>)</b><br><i class="simk"></i>Üblicher Auslauf bis etwa <b>${m10(r.lenT)} m</b>, Höhenunterschied <b>${m10(r.dropT)} m</b>.<br>${WHAT[r.size]}${hit.size ? `<br>Pisten in der Bahn: <b class="notranslate">${esc([...hit].slice(0, 6).join(', '))}</b>` : ''}
-    ${L.big > r.size ? `<br><b>Der Bericht rechnet hier mit Lawinen bis Größe ${L.big}.</b>` : ''}${more ? `<div class="simx"><button class="simb" id="simFar" aria-pressed="${simFar}">${simFar ? 'Extremfall ausblenden' : 'Extremfall zeigen'}</button> <span><i class="simk far"></i>Möglich bis etwa <b>${m10(r.len)} m</b>${r.edge ? ' (am Kartenrand abgeschnitten)' : ''}.</span></div>${simFar && far.size ? `Nur im Extremfall: <b class="notranslate">${esc([...far].slice(0, 6).join(', '))}</b><br>` : ''}` : '<br>'}<span class="muted">Grobe Schätzung aus Geländeform und Schneemenge, ohne Wald und Schutzbauten. Echte Lawinen können weiter laufen.</span>`;
+  const guard = r.prot ? `<b>${r.prot === 1 ? 'Hier steht dichter Wald: ein Anriss ist unwahrscheinlich.' : 'Hier stehen Lawinenverbauungen: ein Anriss ist unwahrscheinlich.'}</b> <span>So sähe es aus, falls doch eine abgeht.</span><br>` : '';
+  out.innerHTML = `${guard}Volumen etwa <b>${nf(vol)} m³</b> · Lawinengröße <b>${r.size} (<span>${SZ[r.size]}</span>)</b><br><i class="simk"></i>Üblicher Auslauf bis etwa <b>${m10(r.lenT)} m</b>, Höhenunterschied <b>${m10(r.dropT)} m</b>.<br><span>${WHAT[r.size]}</span>${r.wood >= 0.15 ? '<br><span>Wald in der Bahn bremst sie.</span>' : ''}${hit.size ? `<br>Pisten in der Bahn: <b class="notranslate">${esc([...hit].slice(0, 6).join(', '))}</b>` : ''}
+    ${L.big > r.size ? `<br><b>Der Bericht rechnet hier mit Lawinen bis Größe ${L.big}.</b>` : ''}${more ? `<div class="simx"><button class="simb" id="simFar" aria-pressed="${simFar}">${simFar ? 'Extremfall ausblenden' : 'Extremfall zeigen'}</button> <span><i class="simk far"></i>Möglich bis etwa <b>${m10(r.len)} m</b>${r.edge ? ' (am Kartenrand abgeschnitten)' : ''}.</span></div>${simFar && far.size ? `Nur im Extremfall: <b class="notranslate">${esc([...far].slice(0, 6).join(', '))}</b><br>` : ''}` : '<br>'}<span class="muted">Grobe Schätzung aus Geländeform, Schneemenge und Wald (Luftbilder, meist 2015 bis 2019). Echte Lawinen können weiter laufen.</span>`;
   const fb = out.querySelector('#simFar'); if (fb) fb.onclick = () => { simFar = !simFar; simRun(p, cm, el, L); };
   if (!map.getSource('sim')) {
     map.addSource('sim', { type: 'geojson', data: r.geo, tolerance: 0 });

@@ -4,10 +4,11 @@ Aufruf: python3 tools/hang.py app/data/terrain<suffix> [app/data/hang<suffix>]  
 hang.png    R = maßgebliche Neigung: 85. Perzentil im Umkreis 40 m ohne Gegenhang (MSA40 nach SLABS, Schmudlach u. a. ISSW 2024), aus z14 (~6,5 m)
             G = Ausrichtung in 64 Schritten * 4 (0 = Nord, im Uhrzeigersinn), Mittel der steilen Flächen (> 25°) im selben Umkreis
 hang-auslauf.png (halbe Auflösung)  B = Winkel zum oberen Rand des Anrissgebiets darüber (Fahrböschung, 0 = kein Auslauf)
+            Hat das Gebiet hang-schutz.png (tools/schutz.py, vorher laufen lassen), ist die Bremswirkung des Waldes schon im Winkel; aus dichtem Wald und Verbauungen startet nichts
             R, G = Versatz (+128 Zellen) zur steilsten Stelle dieses Anrissgebiets; dessen Gefahr entscheidet in der App
 hang-hoehe.png    (halbe Auflösung)  Höhe in m = R * 256 + G, nur für die Auslauf-Simulation (wird erst beim Antippen geladen)
 """
-import io, json, math, sys, urllib.request, concurrent.futures as cf
+import io, json, math, os, sys, urllib.request, concurrent.futures as cf
 import numpy as np
 from numba import njit, prange
 from PIL import Image
@@ -100,23 +101,33 @@ Image.fromarray(np.dstack([(He >> 8).astype(np.uint8), (He & 255).astype(np.uint
 TAN_MIN = math.tan(math.radians(22))  # flachste Fahrböschung, die die App je braucht (sehr große Lawinen)
 
 
+# Wald wie in Flow-Py (D'Amboise u. a.; AvaFrame com4FlowPy, Modul forestFriction): 10° mehr Reibung für langsame Lawinen, abnehmend auf 2° bei 30 m/s (= 46 m Energiehöhe).
+# Wirkung 0 bis 20 % Kronendeckung, voll ab 60 % (eigene Annahme um die Grenze 50 % „dichter Wald“); gleiche Zahlen in app/terrain.js
+if os.path.exists(out + '-schutz.png'):
+    P = np.array(Image.open(out + '-schutz.png').convert('RGB'))
+    FOR = np.clip((P[..., 0] - 20.0) / 40, 0, 1); SAFE = (P[..., 1] >= 50) | (P[..., 2] >= 50)
+else:
+    FOR = np.zeros((hh, hw)); SAFE = np.zeros((hh, hw), bool)
+
+
 @njit
-def runout(E, M, order, rh, tmin):
+def runout(E, M, FOR, SAFE, order, rh, tmin):
     H, W = E.shape
     head = np.full((H, W), -1e9)      # Energielinie: bis zu welcher Höhe kommt die Lawine hier noch
     top = np.zeros((H, W)); path = np.zeros((H, W))
     sy = np.zeros((H, W), np.int32); sx = np.zeros((H, W), np.int32)
     ang = np.zeros((H, W), np.uint8)
+    loss = np.zeros((H, W)); a0 = math.atan(tmin)  # Höhe, die der Wald zusätzlich gekostet hat
     for i in order:
         y, x = i // W, i % W
         z = E[y, x]
-        rel = 30 <= M[y, x] <= 60
+        rel = 30 <= M[y, x] <= 60 and not SAFE[y, x]
         if head[y, x] < z:
             if not rel:
                 continue
-            head[y, x] = z; top[y, x] = z; path[y, x] = 0; sy[y, x] = y; sx[y, x] = x
+            head[y, x] = z; top[y, x] = z; path[y, x] = 0; loss[y, x] = 0; sy[y, x] = y; sx[y, x] = x
         elif path[y, x] > 0:
-            ang[y, x] = min(90, int(math.degrees(math.atan((top[y, x] - z) / path[y, x])) + 0.5))
+            ang[y, x] = min(90, int(math.degrees(math.atan(max(0.0, top[y, x] - z - loss[y, x]) / path[y, x])) + 0.5))
             if rel and M[y, x] > M[sy[y, x], sx[y, x]]:
                 sy[y, x] = y; sx[y, x] = x
         best = 0.0
@@ -136,9 +147,11 @@ def runout(E, M, order, rh, tmin):
                 if (z - E[yy, xx]) / d < 0.72 * best:
                     continue
                 L = d * rh * 0.95     # Zickzack des Rasters macht Wege etwas zu lang
-                e = head[y, x] - tmin * L
+                f = FOR[yy, xx]
+                add = 0.0 if f <= 0 else (math.tan(a0 + math.radians(f * max(2.0, 10 - 8 * (head[y, x] - z) / 45.9))) - tmin) * L
+                e = head[y, x] - tmin * L - add
                 if e > E[yy, xx] and e > head[yy, xx]:
-                    head[yy, xx] = e; top[yy, xx] = top[y, x]; path[yy, xx] = path[y, x] + L
+                    head[yy, xx] = e; top[yy, xx] = top[y, x]; path[yy, xx] = path[y, x] + L; loss[yy, xx] = loss[y, x] + add
                     sy[yy, xx] = sy[y, x]; sx[yy, xx] = sx[y, x]
     r = np.zeros((H, W, 3), np.uint8)
     for y in range(H):
@@ -150,7 +163,7 @@ def runout(E, M, order, rh, tmin):
     return r
 
 
-a = runout(E, M, np.argsort(-E, axis=None), rh, TAN_MIN)
+a = runout(E, M, FOR, SAFE, np.argsort(-E, axis=None), rh, TAN_MIN)
 Image.fromarray(a).save(out + '-auslauf.png', optimize=True)
 m = o[..., 0]
 print(out, m.shape, 'Neigung ≥30°: %.0f %%, ≥35°: %.0f %%, ≥40°: %.0f %%' % tuple((m >= t).mean() * 100 for t in (30, 35, 40)),

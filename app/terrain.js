@@ -4,7 +4,7 @@ const SkiTerrain = (() => {
   const ASP = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
   const ASP_DE = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
   let meta = null, px = null, loading = null;
-  let hang = null, aus = null, hoehe = null, hw = 0, hh = 0; // Lawinengelände (tools/hang.py): Neigung im Umkreis, Auslauf, Höhe für die Simulation
+  let hang = null, aus = null, hoehe = null, sch = null, hw = 0, hh = 0; // Lawinengelände (tools/hang.py): Neigung im Umkreis, Auslauf, Höhe für die Simulation; sch = Wald und Verbauung (tools/schutz.py)
   // PNG → Uint8 (n Kanäle je Punkt), Zwischen-Canvas gleich wieder frei (iPhone-Speicher)
   async function pngData(url, n) {
     const img = new Image(); img.src = url; await img.decode();
@@ -34,10 +34,12 @@ const SkiTerrain = (() => {
   }
   // Lawinengelände extra laden: Bus und Fußwege brauchen nur die Höhe und sollen darauf nicht warten.
   // Fehlt es (offline, alter Speicher): Rechnung läuft mit der einfachen Neigung weiter, ohne Auslauf; nächster Aufruf versucht es neu
+  // hang-schutz.png (~1 MB) nur, wenn „Gefahr pro Hang“ freigeschaltet ist
   let hangP = null;
   const loadHang = () => Promise.all([hangOnly(), loadWind()]).then(r => r[0]); // Wind darf fehlen (offline): dann rechnet nur der Bericht
+  const reload = () => { hangP = null; };
   function hangOnly() {
-    if (!hangP) hangP = load().then(() => Promise.all([pngData(AREA.files.hang + '.png', 2), pngData(AREA.files.hang + '-auslauf.png', 3)])).then(r => { [hang, aus] = r; return true; }).catch(() => { hangP = null; return !!px; });
+    if (!hangP) hangP = load().then(() => Promise.all([pngData(AREA.files.hang + '.png', 2), pngData(AREA.files.hang + '-auslauf.png', 3), localStorage.getItem('skinavi.riskMe') === '1' ? pngData(AREA.files.hang + '-schutz.png', 3).catch(() => null) : null])).then(r => { [hang, aus, sch] = r; return true; }).catch(() => { hangP = null; return !!px; });
     return hangP;
   }
   // Wert an einer Stelle: Neigung (°), Ausrichtung (0..7), Höhe (m)
@@ -49,10 +51,13 @@ const SkiTerrain = (() => {
     if (x < 0 || y < 0 || x >= meta.w || y >= meta.h) return null;
     return cell(x, y);
   }
+  // Schutz am Anriss: 1 = dichter Wald (Kronendeckung ≥ 50 % samt Umgebung), 2 = Stützverbauung, 0 = keiner oder unbekannt
+  const prot = i => !sch ? 0 : sch[i * 3 + 2] >= 50 ? 2 : sch[i * 3 + 1] >= 50 ? 1 : 0;
+  const half = (x, y) => Math.min(hh - 1, y >> 1) * hw + Math.min(hw - 1, x >> 1);
   // steep = maßgebliche Neigung (steilste Stelle im Umkreis 40 m), dir = Ausrichtung in 64 Schritten
   function cell(x, y) {
     const k = y * meta.w + x, i = k * 4;
-    return { slope: px[i], asp: Math.round(px[i + 1] / 32) % 8, ele: px[i + 2] * 20, steep: hang ? hang[k * 2] : px[i], dir: hang ? hang[k * 2 + 1] >> 2 : (Math.round(px[i + 1] / 32) % 8) * 8, x, y };
+    return { slope: px[i], asp: Math.round(px[i + 1] / 32) % 8, ele: px[i + 2] * 20, steep: hang ? hang[k * 2] : px[i], dir: hang ? hang[k * 2 + 1] >> 2 : (Math.round(px[i + 1] / 32) % 8) * 8, prot: prot(half(x, y)), x, y };
   }
   // Steilste Stelle entlang einer Linie (alle ~10 m abtasten)
   function profile(coords) {
@@ -209,6 +214,9 @@ const SkiTerrain = (() => {
     const k = x >= STEP - 0.01 ? 4 : x >= -0.01 ? 3 : x >= -STEP - 0.01 ? 2 : x >= -2 * STEP - 0.01 ? 1 : 0;
     return steep < 30 || here < 25 ? Math.min(2, k) : k; // unter 30° lösen Skifahrer nur rund 3 % der tödlichen Lawinen aus (SLF)
   }
+  // Wald und Verbauung senken die Gefahr höchstens um eine Klasse und nie auf „gering“: Skifahrer lösen auch zwischen Bäumen und Werken Schneebretter aus, die Daten können alt sein.
+  // Ab Stufe 4 bleibt es mindestens „erhöht“ (viel Schnee kann Werke überdecken).
+  const shield = (cls, prot, lvl) => prot && cls > 1 ? Math.min(cls, Math.max(lvl >= 3.5 ? 2 : 1, cls - 1)) : cls;
   // Wie weit läuft sie aus: Winkel vom oberen Anrissrand bis zum Ende. Gemessen im Mittel 32°, bei Größe 3 24–38°, Minimum 20° (88 Lawinen); Flow-Py 26°
   const REACH = [30, 34, 30, 26, 22, 22];
   // Liegt die Stelle im Auslauf eines steilen Hangs darüber? → dessen Zelle
@@ -226,11 +234,11 @@ const SkiTerrain = (() => {
     if (!t) return null;
     const d = dangerAt(c, t.ele, t.asp);
     if (!d || !d.level) return null;
-    const e = effective(d.b, t.ele, t.dir), x = score(e, t.steep), cls = clsOf(x, t.steep, t.slope);
+    const e = effective(d.b, t.ele, t.dir), x = score(e, t.steep), raw0 = clsOf(x, t.steep, t.slope), cls = shield(raw0, t.prot, e ? e.lvl : 0);
     let from = null;
     const a = t.x == null ? null : above(t.x, t.y);
-    if (a) { const ca = coordOf(a.x, a.y), ba = bulletinFor(ca), ea = ba && effective(ba, a.ele, a.dir), k = ea ? clsOf(score(ea, a.steep), a.steep, a.slope) : 0; if (k >= 3 && a.ang >= REACH[ea.size]) from = { cls: k, steep: a.steep, ele: a.ele, c: ca }; }
-    return Object.assign(d, { x, cls, eff: e, times: Math.exp(x - REF), slope: t.slope, steep: t.steep, asp: t.asp, from, stale: isStale(d.b) });
+    if (a) { const ca = coordOf(a.x, a.y), ba = bulletinFor(ca), ea = ba && effective(ba, a.ele, a.dir), k = ea ? shield(clsOf(score(ea, a.steep), a.steep, a.slope), a.prot, ea.lvl) : 0; if (k >= 3 && a.ang >= REACH[ea.size]) from = { cls: k, steep: a.steep, ele: a.ele, c: ca }; }
+    return Object.assign(d, { x, cls, prot: raw0 >= 0 && t.steep >= 25 ? t.prot : 0, less: cls < raw0, eff: e, times: Math.exp(x - REF), slope: t.slope, steep: t.steep, asp: t.asp, from, stale: isStale(d.b) });
   }
   // Gefährlichste Stelle entlang einer Linie (Skiroute)
   function worst(coords) {
@@ -246,7 +254,8 @@ const SkiTerrain = (() => {
 
   // ---------- Lawine simulieren ----------
   // Energielinie über das Gelände: Schnee folgt der Falllinie, bis die Linie mit dem Auslaufwinkel den Boden trifft. Die Schneemenge bleibt gleich und wird
-  // zur Seite hin dünner (sonst wird jede Lawine zum 90°-Fächer, Fehler bis v93). Keine Dynamik, kein Wald, keine Verbauung.
+  // zur Seite hin dünner (sonst wird jede Lawine zum 90°-Fächer, Fehler bis v93). Keine Dynamik.
+  // Wald bremst wie in Flow-Py (Modul forestFriction): bis 10° mehr Reibung, bei schnellen Lawinen (ab 30 m/s = 46 m Energiehöhe) nur noch 2°. Verbauungen verhindern nur den Anriss, sie bremsen hier nicht.
   // Alles folgt aus der Dicke der abrutschenden Schicht (Gleitschicht, D in m): Schneebretter sind sich ähnlich, Breite und Länge des Anrisses wachsen mit der Dicke.
   //   Anrissfläche ≈ 20.000 · D² m² (Schweizer Daten: 45 cm → 50 × 80 m, Schweizer/Lütschg; McClung 2009: 10.000–20.000 · D²), Volumen = Fläche × Dicke
   const slab = cm => { const D = cm / 100, area = 2e4 * D * D, vol = area * D; return { area, vol, size: vol < 316 ? 1 : vol < 3162 ? 2 : vol < 31623 ? 3 : 4 }; }; // EAWS-Größen: rund 100 / 1.000 / 10.000 / 100.000 m³
@@ -266,6 +275,8 @@ const SkiTerrain = (() => {
     let [cm, why] = o.sort((a, b) => b[0] - a[0])[0]; cm = Math.min(cm, CAP[Math.min(4, big || 2)]); if (hs >= 20) cm = Math.min(cm, hs);
     return { cm: Math.max(10, Math.min(200, Math.round(cm / 5) * 5)), why, n72, hs, big };
   }
+  const FOR = i => sch ? Math.max(0, Math.min(1, (sch[i * 3] - 20) / 40)) : 0; // Bremswirkung: 0 bis 20 % Kronendeckung, voll ab 60 % (wie tools/hang.py)
+  const brems = (tan, f, e) => f > 0 ? Math.tan(Math.atan(tan) + f * Math.max(2, 10 - 8 * e / 45.9) * Math.PI / 180) : tan;
   async function simulate(c, cm) {
     const S = slab(cm), size = S.size;
     await loadHang();
@@ -277,13 +288,14 @@ const SkiTerrain = (() => {
     if (s0.steep < 30) { const a = above(p.x, p.y); if (!a) return null; x0 = a.x >> 1; y0 = a.y >> 1; s0 = steepH(x0, y0); } // unten im Auslauf getippt → Hang darüber
     if (s0.steep < 30) return null;
     // Anriss: zusammenhängend ≥ 30°, ähnliche Ausrichtung, vom getippten Punkt nach außen
-    const res = meta.res * 2, rel = new Set([y0 * hw + x0]), q = [y0 * hw + x0], nRel = Math.max(1, Math.round(S.area / (res * res)));
+    // Aus dichtem Wald und Verbauungen startet nichts mit; steht der angetippte Hang selbst darin, wird trotzdem gerechnet („falls doch“)
+    const res = meta.res * 2, own = prot(y0 * hw + x0), rel = new Set([y0 * hw + x0]), q = [y0 * hw + x0], nRel = Math.max(1, Math.round(S.area / (res * res)));
     for (let h = 0; h < q.length && rel.size < nRel; h++) {
       const x = q[h] % hw, y = (q[h] - x) / hw;
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const xx = x + a, yy = y + b, i = yy * hw + xx; if (xx < 1 || yy < 1 || xx >= hw - 1 || yy >= hh - 1 || rel.has(i) || rel.size >= nRel) continue;
         const k = steepH(xx, yy), dd = Math.abs(((k.dir - s0.dir + 96) % 64) - 32);
-        if (k.steep >= 30 && k.steep <= 60 && dd <= 9) { rel.add(i); q.push(i); }
+        if (k.steep >= 30 && k.steep <= 60 && dd <= 9 && (own || !prot(i))) { rel.add(i); q.push(i); }
       }
     }
     const th = s0.dir * 5.625 * Math.PI / 180, vx = Math.sin(th), vy = -Math.cos(th);
@@ -309,14 +321,15 @@ const SkiTerrain = (() => {
       if (!sum) continue;
       N8.forEach(([a, b], n) => {
         const q = me.q * w[n] / sum; if (q < 1e-3) return;
-        const d = Math.hypot(a, b), j = (y + b) * hw + x + a, zj = Z(j), L = d * res * 0.95, head = me.head - tan * L; if (head <= zj) return;
+        const d = Math.hypot(a, b), j = (y + b) * hw + x + a, zj = Z(j), L = d * res * 0.95, f = FOR(j), head = me.head - brems(tan, f, me.head - z) * L; if (head <= zj) return;
         const o = open.get(j), e = Math.max(0.1, head - zj) * q;
-        if (o) { o.q += q; o.mx += a / d * e; o.my += b / d * e; if (head > o.head) { o.head = head; o.path = me.path + L; } o.typ = Math.max(o.typ, me.typ > z ? me.typ - tanT * L : -1); }
-        else { open.set(j, { q, mx: a / d * e, my: b / d * e, head, typ: me.typ > z ? me.typ - tanT * L : -1, path: me.path + L }); push(j); }
+        const typ = me.typ > z ? me.typ - brems(tanT, f, me.typ - z) * L : -1;
+        if (o) { o.q += q; o.mx += a / d * e; o.my += b / d * e; if (head > o.head) { o.head = head; o.path = me.path + L; } o.typ = Math.max(o.typ, typ); }
+        else { open.set(j, { q, mx: a / d * e, my: b / d * e, head, typ, path: me.path + L }); push(j); }
       });
     }
-    let zt = -1, zb = 1e9, len = 0, zbT = 1e9, lenT = 0; const usual = (v, i) => rel.has(i) || v.typ > Z(i);
-    cells.forEach((v, i) => { const z = Z(i); v.path += res; if (rel.has(i)) zt = Math.max(zt, z); zb = Math.min(zb, z); len = Math.max(len, v.path); v.t = usual(v, i) ? 1 : 0; if (v.t) { lenT = Math.max(lenT, v.path); zbT = Math.min(zbT, z); } });
+    let zt = -1, zb = 1e9, len = 0, zbT = 1e9, lenT = 0, wood = 0, nT = 0; const usual = (v, i) => rel.has(i) || v.typ > Z(i);
+    cells.forEach((v, i) => { const z = Z(i); v.path += res; if (rel.has(i)) zt = Math.max(zt, z); zb = Math.min(zb, z); len = Math.max(len, v.path); v.t = usual(v, i) ? 1 : 0; if (v.t && !rel.has(i)) { nT++; if (FOR(i) >= 0.5) wood++; } if (v.t) { lenT = Math.max(lenT, v.path); zbT = Math.min(zbT, z); } });
     // Fläche als Streifen in Viertel-Zellgröße (glatterer Rand); d = Weg ab Anriss für die Animation
     const F = [], xy = (x, y) => { const my = meta.my0 + y * 2 / meta.h * (meta.my1 - meta.my0); return [(meta.mx0 + x * 2 / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI]; };
     const has = (x, y) => cells.get(y * hw + x), M = (x, y) => has(x, y) ? 1 : 0;
@@ -335,7 +348,7 @@ const SkiTerrain = (() => {
         if (k && !run) run = { x: X, d, r, t };
       }
     }
-    return { geo: { type: 'FeatureCollection', features: F }, len: Math.round(len), drop: Math.round(zt - zb), lenT: Math.round(lenT), dropT: Math.round(zt - zbT), cm, size, vol: S.vol, steep: s0.steep, edge,
+    return { geo: { type: 'FeatureCollection', features: F }, len: Math.round(len), drop: Math.round(zt - zb), lenT: Math.round(lenT), dropT: Math.round(zt - zbT), cm, size, vol: S.vol, steep: s0.steep, edge, prot: own, wood: nT ? wood / nT : 0,
       from: coordOf(x0 * 2, y0 * 2), hits: c => { const t = at(c), k = t && cells.get(Math.min(hh - 1, t.y >> 1) * hw + Math.min(hw - 1, t.x >> 1)); return k ? (k.t ? 2 : 1) : 0; } };
   }
 
@@ -363,7 +376,7 @@ const SkiTerrain = (() => {
           if (s < 25 || !effs[ri].b) continue;
           const ez = px[k * 4 + 2], dir = hang ? hang[k * 2 + 1] >> 2 : (Math.round(px[k * 4 + 1] / 32) % 8) * 8, mk = dir * 256 + ez;
           let e = effs[ri].m[mk]; if (e === undefined) { e = effective(effs[ri].b, ez * 20, dir); effs[ri].m[mk] = e; if (e) sizeA[ri] = e.size; }
-          const cls = clsOf(score(e, s), s, px[k * 4]); clsA[k] = cls;
+          const cls = shield(clsOf(score(e, s), s, px[k * 4]), prot(half(x, y)), e ? e.lvl : 0); clsA[k] = cls;
           if (cls > 0) put(k * 4, RC[cls], 130 + cls * 25);
         }
       }
@@ -403,6 +416,6 @@ const SkiTerrain = (() => {
   });
   function hideOverlay(map) { if (map.getLayer('terrain-ov')) map.setLayoutProperty('terrain-ov', 'visibility', 'none'); shown = null; full = false; }
 
-  return { load, loadHang, loadWind, setWind, drift, get windAt() { return windAt; }, ready, at, profile, loadAvalanche, dangerAt, risk, worst, simulate, slab, layer, effective, score, clsOf, REACH, isStale, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get opacity() { return opacity; }, get full() { return full; }, get bulletins() { return bulletins; },
+  return { load, reload, loadHang, loadWind, setWind, drift, get windAt() { return windAt; }, ready, at, profile, loadAvalanche, dangerAt, risk, worst, simulate, slab, layer, effective, score, clsOf, shield, REACH, isStale, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get opacity() { return opacity; }, get full() { return full; }, get bulletins() { return bulletins; },
     ASP_DE, LEVEL_DE, LEVEL_COL, PROB_DE, RISK_DE, RISK_COL, REGION_DE, regionOf };
 })();

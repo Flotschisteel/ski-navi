@@ -25,6 +25,16 @@ const I18N = (() => {
     ["^Hier stehen Lawinenverbauungen: ein Anriss ist unwahrscheinlich\\.$", "Avalanche barriers here: a release is unlikely.", "Hier staan lawineweringen: een breuk is onwaarschijnlijk."],
     ["^So sähe es aus, falls doch eine abgeht\\.$", "This is how it would look if one released anyway.", "Zo zou het eruitzien als er toch een losgaat."],
     ["^Wald in der Bahn bremst sie\\.$", "Forest in the path slows it down.", "Bos in de baan remt ze af."],
+    // Nutzungsbedingungen
+    ["^Ja, ich fahre auf eigenes Risiko und bin mit den Nutzungsbedingungen einverstanden\\.$", "Yes, I ski at my own risk and accept the terms of use.", "Ja, ik ski op eigen risico en ga akkoord met de gebruiksvoorwaarden."],
+    ["^Nutzungsbedingungen lesen$", "Read the terms of use", "Gebruiksvoorwaarden lezen"],
+    ["^Nutzungsbedingungen$", "Terms of use", "Gebruiksvoorwaarden"],
+    ["^Bitte zuerst das Häkchen setzen$", "Please tick the box first", "Zet eerst het vinkje"],
+    ["^Bitte einmal bestätigen$", "Please confirm once", "Graag één keer bevestigen"],
+    ["^Bestätigen und weiter$", "Confirm and continue", "Bevestigen en verder"],
+    ["^A2B Ski ist eine Testversion und kann falsch liegen\\.$", "A2B Ski is a test version and can be wrong.", "A2B Ski is een testversie en kan fouten maken."],
+    ["^Sperren, Schilder und die Pistenrettung vor Ort gehen immer vor\\.$", "Closures, signs and ski patrol on site always come first.", "Afsluitingen, borden en de pistedienst ter plaatse gaan altijd voor."],
+    ["^Die App ersetzt keinen Lawinenbericht\\.$", "The app does not replace the avalanche bulletin.", "De app vervangt geen lawinebericht."],
     // Gefahr pro Hang + Auslauf (ganze Sätze zuerst)
     ["^Lawinengefahr gering, aber nicht null$", "low avalanche danger, but not zero", "laag lawinegevaar, maar niet nul"],
     ["^Gefahr pro Hang: bitte bestätigen$", "Danger per slope: please confirm", "Gevaar per helling: graag bevestigen"],
@@ -549,6 +559,15 @@ const I18N = (() => {
   ];
   // Spanisch (4. Sprache, 21.12.): Schlüssel = deutsches Muster aus R. Fehlt ein Eintrag, gilt Englisch.
   const ES = {
+    "^Ja, ich fahre auf eigenes Risiko und bin mit den Nutzungsbedingungen einverstanden\\.$": "Sí, esquío por mi cuenta y riesgo y acepto las condiciones de uso.",
+    "^Nutzungsbedingungen lesen$": "Leer las condiciones de uso",
+    "^Nutzungsbedingungen$": "Condiciones de uso",
+    "^Bitte zuerst das Häkchen setzen$": "Marca primero la casilla",
+    "^Bitte einmal bestätigen$": "Confírmalo una vez",
+    "^Bestätigen und weiter$": "Confirmar y seguir",
+    "^A2B Ski ist eine Testversion und kann falsch liegen\\.$": "A2B Ski es una versión de prueba y puede equivocarse.",
+    "^Sperren, Schilder und die Pistenrettung vor Ort gehen immer vor\\.$": "Los cierres, las señales y el servicio de pistas tienen siempre prioridad.",
+    "^Die App ersetzt keinen Lawinenbericht\\.$": "La app no sustituye el boletín de aludes.",
     "^Dichter Wald$": "Bosque denso",
     "^Lawinenverbauung$": "Barreras contra aludes",
     "^: eine Klasse weniger Gefahr$": ": una clase menos de peligro",

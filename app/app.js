@@ -285,7 +285,7 @@ onMapReady(async () => {
   geoInit(); afterAreaSwitch();
   // Erster Start: Testversion-Hinweis sofort nach dem Startbild, Mitmach-Frage später; nicht über ein offenes Blatt legen
   // Erster Start: EIN Blatt (Sprache, Testversion, Mitmachen) und EIN Knopf, der Standort + Kompass gleich mit anfragt (Flo 21.12.: „alles mit einmal“)
-  if (needWelcome()) { let n = 0; const first = () => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) showWelcome(); else if (++n < 40) setTimeout(first, 800); }; setTimeout(first, 400); }
+  if (needWelcome()) { let n = 0; const first = () => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) { if (needWelcome()) askTerms(); } else if (++n < 40) setTimeout(first, 800); }; setTimeout(first, 400); }
   SkiTerrain.loadAvalanche().then(ok => {
     if (!ok) return;
     updateAvBtn();
@@ -1032,7 +1032,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v99';
+window.SKINAVI_VER = 'v100';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1044,7 +1044,31 @@ function showBeta(then) {
     </div>`);
   $('betaOk').onclick = () => { localStorage.setItem(BETA_KEY, '1'); hideSheet(); if (then) setTimeout(then, 300); };
 }
-const needWelcome = () => !I18N.chosen || !localStorage.getItem(BETA_KEY) || !REC.asked;
+// Nutzungsbedingungen (Flo 27.12.): beim ersten Start mit Häkchen bestätigen. TERMS_VER = Fassung in nutzungsbedingungen.html; ändert sich der Text, hochzählen → alle werden neu gefragt.
+const TERMS_KEY = 'skinavi.terms', TERMS_VER = '1', termsOk = () => localStorage.getItem(TERMS_KEY) === TERMS_VER;
+const firstRun = () => !I18N.chosen || !localStorage.getItem(BETA_KEY) || !REC.asked;
+const needWelcome = () => firstRun() || !termsOk();
+const termsBox = () => `<label class="riskchk" id="tmBox"><input type="checkbox" id="tmChk"><span>Ja, ich fahre auf eigenes Risiko und bin mit den Nutzungsbedingungen einverstanden.</span></label>
+      <div class="sm tmlink"><a href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen lesen</a></div>`;
+// Häkchen gesetzt? Sonst darauf hinweisen und nichts speichern
+function takeTerms() {
+  if (!$('tmChk').checked) { const b = $('tmBox'); b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss'); toast('Bitte zuerst das Häkchen setzen'); return false; }
+  localStorage.setItem(TERMS_KEY, TERMS_VER); return true;
+}
+// Wer die App schon kennt, bestätigt nur die Bedingungen (Sprache und Mitmachen sind schon beantwortet)
+function showTerms() {
+  sheet(`<h2>Bitte einmal bestätigen</h2>
+    <div class="beta">
+      <ul><li>A2B Ski ist eine Testversion und kann falsch liegen.</li><li>Sperren, Schilder und die Pistenrettung vor Ort gehen immer vor.</li><li>Die App ersetzt keinen Lawinenbericht.</li></ul>
+      ${termsBox()}
+      <button class="btn primary wide" id="tmGo">Bestätigen und weiter</button>
+    </div>`);
+  $('sheet').classList.add('expanded');
+  $('tmGo').onclick = () => { if (!takeTerms()) return; hideSheet(); startGps(); routeAfterTerms(); };
+}
+const askTerms = () => firstRun() ? showWelcome() : showTerms();
+// Wollte jemand schon eine Route, wird sie nach dem Bestätigen gerechnet
+const routeAfterTerms = () => { if (state.mode === 'dir' && state.to) computeRoute(); };
 function showWelcome() {
   sheet(`<h2>Willkommen bei A2B Ski</h2>
     <div class="beta welcome">
@@ -1052,6 +1076,7 @@ function showWelcome() {
       <div class="wq">Zuerst dein Standort</div>
       <div class="sm">Dein Skigebiet öffnet sich dann von selbst. Oben kannst du jederzeit umschalten.</div>
       <div class="betabox"><b>Testversion.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
+      ${termsBox()}
       <div class="sm wjoin">Hilf mit: Deine Fahrten zeigen uns anonym, wo die Navigation danebenliegt. So werden die Routen für alle besser. Jederzeit abschaltbar. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
       <button class="btn primary wide" id="wGo">Mitmachen und los</button>
       <button class="btn wide wno" id="wNo">Nein danke, nur starten</button>
@@ -1061,6 +1086,7 @@ function showWelcome() {
   bindLang(() => showWelcome()); // Sprache wechseln: Blatt bleibt offen, gleich übersetzt
   // Einwilligung nur durch eigenen Tipp (kein vorab gesetztes Häkchen, DSGVO/EuGH Planet49)
   const go = rec => () => {
+    if (!takeTerms()) return;
     localStorage.setItem('skinavi.lang', I18N.lang); localStorage.setItem(BETA_KEY, '1');
     REC.setConsent(rec); if (rec) { REC.set(true); toast('Danke fürs Mitmachen!'); }
     hideSheet(); $('btnLocate').classList.remove('pulse');
@@ -1068,6 +1094,7 @@ function showWelcome() {
     startCompass(); try { Nav.unlock(); } catch (e) {}
     pendingArea = !areaPinned();
     if (navigator.geolocation) { if (pendingArea) searchArea(); wantCenter = true; navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); } else if (pendingArea) { pendingArea = false; chooseArea('Ich habe keinen Standort bekommen.'); }
+    routeAfterTerms();
   };
   $('wGo').onclick = go(true); $('wNo').onclick = go(false);
 }
@@ -1088,7 +1115,8 @@ function showAbout() {
       <div class="sm muted">Lawinenbericht Tirol: Lawinenwarndienst des Landes Tirol (CC BY 4.0).${riskOn() ? ' „Gefahr pro Hang“ und die Simulation rechnet A2B Ski selbst, sie sind nicht amtlich.' : ''}</div>
       ${riskOn() ? '<div class="sm muted notranslate">Baumhöhen: Meta und World Resources Institute, Canopy Height Maps v2 (2026), <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a>, bearbeitet; Bilder © 2016 Vantor. Lawinenverbauungen: © OpenStreetMap-Mitwirkende (ODbL).</div>' : ''}
       <div class="sm muted notranslate">Datenquelle: Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at<br>© offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich<br><a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a> · <a href="https://cdla.dev/permissive-2-0/" target="_blank" rel="noopener">CDLA-Permissive-2.0</a> · <a href="https://docs.overturemaps.org/attribution" target="_blank" rel="noopener">Overture</a> · <a href="https://lawinen.report" target="_blank" rel="noopener">lawinen.report</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">OpenStreetMap: Fix the map</a></div>
-      <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
+      ${ownerHtml() ? `<h3>Impressum</h3><div class="sm notranslate">${ownerHtml()}</div>` : ''}
+      <div class="actions"><a class="btn" href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen</a><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
     </div>`);
   $('abFb').onclick = () => showFeedback();
   let taps = 0; $('abVer').onclick = () => { if (++taps >= 5) { taps = 0; showUnlock(); } }; // versteckter Zugang für Flo
@@ -1867,6 +1895,7 @@ function computeRoute(phase) {
   let a = endpoint(state.from); const b = state.to && state.to.coord;
   if (!a) { if (!state.from) { needGps(); return; } openPick('from', 'Start wählen'); return; }
   if (!b) { openPick('to'); return; }
+  if (!termsOk() && !state.to.sos) { askTerms(); return; } // keine Route ohne Bestätigung; der Weg aus dem Notruf geht immer
   setMarker('start', a); setMarker('goal', b);
   // Start: alle zu Fuß erreichbaren Einstiege (Talstationen, nahe Pisten) – Dijkstra wählt den schnellsten
   // Es gibt immer eine Route: notfalls die nächsten Talstationen ohne Umkreis-Grenze, sonst reiner Fußweg

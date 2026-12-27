@@ -7,7 +7,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await b.newContext({ viewport: { width: 300, height: 600 }, serviceWorkers: 'block' }), p = await ctx.newPage(), errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' && !/Failed to load/.test(m.text())) errs.push(m.text().slice(0, 300)); });
-  await p.addInitScript(a => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); if (a) localStorage.setItem('skinavi.area', a); }, process.env.AREA || '');
+  await p.addInitScript(a => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.terms', '1'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); if (a) localStorage.setItem('skinavi.area', a); }, process.env.AREA || '');
   await p.route(/^https?:\/\/(?!localhost)/, r => /elevation-tiles-prod/.test(r.request().url()) ? r.continue() : r.fulfill({ status: 404, body: '' }));
   await p.goto(`http://localhost:${process.env.PORT || 8765}/index.html`);
   await p.waitForFunction(() => typeof G !== 'undefined' && G && map.getLayer('route') && Object.keys(CABLE).length > 20 && SkiTerrain.ready(), null, { timeout: 60000 });

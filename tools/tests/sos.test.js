@@ -7,7 +7,7 @@ const SHOTS = process.env.SHOTS;
   let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log(c ? 'OK  ' : 'FAIL', n, x === undefined ? '' : '| ' + x); };
   async function open(area, lang = 'de', size = { width: 390, height: 844 }) {
     const ctx = await b.newContext({ viewport: size, deviceScaleFactor: SHOTS ? 2 : 1, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' });
-    const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    const p = await ctx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1')); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
     await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' }));
     await p.clock.setSystemTime(new Date('2026-12-23T11:00:00+01:00'));
     await p.addInitScript(([a, l]) => { localStorage.setItem('skinavi.area', a); localStorage.setItem('skinavi.lang', l); localStorage.setItem('skinavi.welcome', '1'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); }, [area, lang]);

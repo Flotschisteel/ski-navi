@@ -98,7 +98,7 @@ const SOS = (() => {
     if ($('sosRoute')) $('sosRoute').onclick = () => {
       hide(); if (Nav.active) Nav.stop();
       setChip(null); poiFocus(null);
-      state.from = null; state.to = { name: st.s.name + ' ' + st.what, sub: st.what, icon: '🚡', coord: st.c }; computeRoute();
+      state.from = null; state.to = { name: st.s.name + ' ' + st.what, sub: st.what, icon: '🚡', coord: st.c, sos: true }; computeRoute();
     };
     $('sosDoc').onclick = () => { hide(); if (Nav.active) Nav.stop(); showCatQuery(CAT_WORDS.find(c => c[0] === 'health')); };
     drawn = { me: me && me.slice(), t: Date.now(), g: !!G };

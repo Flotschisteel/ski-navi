@@ -6,7 +6,7 @@ const SHOTS = process.env.SHOTS; // Ordner für Bilder (optional)
   let bad = 0; const ok = (n, c, x) => { if (!c) bad++; console.log(c ? 'OK  ' : 'FAIL', n, x === undefined ? '' : '| ' + x); };
   async function open(when, area, lang, pos) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: SHOTS ? 2 : 1, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' });
-    const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    const p = await ctx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1')); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
     await p.route(/^https?:\/\/(?!localhost)/, r => /openfreemap|terrarium/.test(r.request().url()) && SHOTS ? r.continue() : r.fulfill({ status: 404, body: '' }));
     await p.clock.setSystemTime(new Date(when));
     await p.addInitScript(([a, l]) => { localStorage.setItem('skinavi.area', a); localStorage.setItem('skinavi.lang', l); localStorage.setItem('skinavi.welcome', '1'); }, [area, lang]);

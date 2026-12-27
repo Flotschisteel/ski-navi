@@ -10,7 +10,7 @@ const TIMES = (process.env.TIMES || '10:00,15:45,22:45').split(',');
   let fails = 0;
   for (const tm of TIMES) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Vienna' });
-    const p = await ctx.newPage();
+    const p = await ctx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1'));
     await p.clock.setFixedTime(new Date(`2026-12-21T${tm}:00+01:00`));
     await p.addInitScript(() => localStorage.setItem('skinavi.lang', 'de'));
     await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' }));

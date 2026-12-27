@@ -16,7 +16,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     await p.goto('http://localhost:8765/index.html' + qs); await ready(p); return p;
   };
   const ready = async p => { await p.waitForTimeout(3000); await p.evaluate(() => { if (!G) map.fire('load'); }); await p.waitForFunction(() => typeof G !== 'undefined' && G && SkiPOI.all().length, null, { timeout: 40000 }); };
-  const DONE = { 'skinavi.lang': 'de', 'skinavi.beta': '1', 'skinavi.share': '0' };
+  const DONE = { 'skinavi.terms': '1', 'skinavi.lang': 'de', 'skinavi.beta': '1', 'skinavi.share': '0' };
   await Promise.all([(async () => { // 1) neues Gebiet
     const p = await open('?gebiet=flachau', DONE);
     const r = await p.evaluate(async () => {
@@ -57,11 +57,11 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     ok(!(await p.$('.welcome [data-area]')) && /Zuerst dein Standort/.test(await p.textContent('.welcome')), `Erster Start (${n}): Standort zuerst, keine Gebietsauswahl`);
     if (OUT && n === 'Flachau') await p.screenshot({ path: OUT + '/willkommen.png' });
     if (n === 'Flachau') {
-      await Promise.all([p.waitForNavigation(), p.click('#wNo')]); await ready(p); await p.waitForFunction(() => me && $('toast').textContent, null, { timeout: 15000 }).catch(() => {});
+      await p.click('#wNo'); ok(await p.evaluate(() => !$('sheet').classList.contains('hidden') && needWelcome()), 'ohne Häkchen geht es nicht weiter'); await p.check('#tmChk'); await Promise.all([p.waitForNavigation(), p.click('#wNo')]); await ready(p); await p.waitForFunction(() => me && $('toast').textContent, null, { timeout: 15000 }).catch(() => {});
       const r = await p.evaluate(() => ({ a: AREA_ID, sheet: $('sheet').classList.contains('hidden'), toast: $('toast').textContent, chip: $('areaChip').textContent, me, c: map.getCenter().toArray() }));
       ok(r.a === 'flachau' && r.sheet && /Standort erkannt: Flachau/.test(r.toast) && /Flachau/.test(r.chip) && !!r.me, 'öffnet Flachau von selbst, Umschalter oben ' + JSON.stringify(r)); if (OUT) await p.screenshot({ path: OUT + '/nach-standort.png' });
     } else {
-      await p.click('#wNo'); await p.waitForTimeout(2500);
+      await p.check('#tmChk'); await p.click('#wNo'); await p.waitForTimeout(2500);
       const r = await p.evaluate(() => ({ a: AREA_ID, hid: $('sheet').classList.contains('hidden'), t: $('sheetBody').textContent, pins: document.querySelectorAll('#sheetBody [data-area]').length }));
       if (n === 'Arlberg') ok(r.a === 'arlberg' && r.hid, 'bleibt am Arlberg'); else { ok(r.pins === 2 && /Wo fährst du/.test(r.t), n + ': Gebiet selbst wählen'); if (OUT) await p.screenshot({ path: `${OUT}/${n.replace(' ', '-')}.png` });
         await Promise.all([p.waitForNavigation(), p.click('[data-area=flachau]')]); await ready(p); ok(await p.evaluate(() => AREA_ID === 'flachau' && !needWelcome()), n + ': gewähltes Gebiet lädt'); }

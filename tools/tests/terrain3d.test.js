@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
 let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if (!c) fail++; };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await b.newContext({ viewport: { width: 390, height: 700 }, serviceWorkers: 'block' }), p = await ctx.newPage();
+  const ctx = await b.newContext({ viewport: { width: 390, height: 700 }, serviceWorkers: 'block' }), p = await ctx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1'));
   let mode = 'ok', n = 0;
   await p.addInitScript(() => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); });
   await p.route(/^https?:\/\/(?!localhost)/, r => {

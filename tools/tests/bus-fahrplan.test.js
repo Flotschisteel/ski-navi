@@ -4,7 +4,7 @@ const { chromium } = require('playwright');
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   for (const tm of ['10:00', '22:45']) {
     const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Vienna', deviceScaleFactor: 2 });
-    const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+    const p = await ctx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1')); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.clock.setFixedTime(new Date(`2026-12-21T${tm}:00+01:00`));
     await p.addInitScript(() => localStorage.setItem('skinavi.lang', 'de'));
     await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' }));

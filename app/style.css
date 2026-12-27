@@ -592,6 +592,8 @@ b.zu { color: #c5221f; } #chips .badge.zu { background: #c5221f; color: #fff; } 
 .rnote { font-size: 12.5px; line-height: 1.4; color: #5b3d00; background: #fff4cc; border-radius: 10px; padding: 7px 10px; margin: 8px 0; }
 .nowarn ul { margin: 6px 0 0; padding-left: 18px; } .nowarn li { margin: 3px 0; }
 .riskchk { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.4; margin: 12px 0; cursor: pointer; } .riskchk input { width: 24px; height: 24px; flex: none; margin: 0; }
+.welcome .riskchk { margin: 10px 0 2px; } .tmlink { margin: 0 0 10px 36px; }
+.riskchk.miss { animation: miss .35s; outline: 2px solid #d93025; outline-offset: 6px; border-radius: 6px; } @keyframes miss { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 #riskGo:disabled { opacity: .45; }
 
 /* Legende Hangneigung (v96): durchgehender Farbbalken mit Klassen darunter, auf der Karte und im Lawinenblatt */
@@ -600,3 +602,5 @@ b.zu { color: #c5221f; } #chips .badge.zu { background: #c5221f; color: #fff; } 
 #slopeKey { margin: 10px 0; } #slopeKey .slk i { font-size: 13px; } #slopeKey .slk i span { height: 12px; } #slopeKey .small { margin-top: 6px; }
 /* Auf der Karte klein (Flo 27.12.): nur schmaler Balken mit Gradzahlen, Klassen stehen im Lawinenblatt */
 #legend.mini { padding: 4px 6px; border-radius: 9px; } #legend .slk.mini i { font-size: 10px; line-height: 1.1; gap: 2px; text-align: left; } #legend .slk.mini span { min-width: 29px; height: 5px; }
+/* Willkommen-Blatt ist hoch: nur der Notruf-Knopf bleibt darüber stehen, damit er sichtbar ist */
+body:has(#sheet:not(.hidden) .welcome) #fabs > :not(#btnSos) { display: none; }

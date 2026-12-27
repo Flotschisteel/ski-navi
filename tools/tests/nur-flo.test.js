@@ -11,7 +11,7 @@ const B = { bulletins: [bul(['AT-07-07', 'AT-07-10', 'AT-07-11', 'AT-07-01']), b
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), errs = [];
   const open = async (lang, ls = {}) => {
     const cx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: OUT ? 2 : 1, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' });
-    const p = await cx.newPage(); p.on('pageerror', e => errs.push(e.message));
+    const p = await cx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1')); p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(o => { for (const k in o) if (localStorage.getItem('t.' + k) === null) { localStorage.setItem('t.' + k, '1'); localStorage.setItem(k, o[k]); } }, Object.assign({ 'skinavi.lang': lang, 'skinavi.beta1': '1', 'skinavi.share': '0', 'skinavi.area': 'arlberg' }, ls));
     await p.route(/^https?:\/\/(?!localhost)/, r => { const u = r.request().url();
       if (/CAAMLv6/.test(u)) return r.fulfill({ json: B, headers: { 'access-control-allow-origin': '*' } });

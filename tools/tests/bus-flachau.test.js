@@ -8,7 +8,7 @@ const PAIRS = [['Altenmarkt', 'Zauchensee'], ['Zauchensee', 'Altenmarkt'], ['Rad
     const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' })).newPage();
     const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.clock.setFixedTime(new Date(when));
-    await p.addInitScript(l => { localStorage.setItem('skinavi.lang', l); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); }, lang || 'de');
+    await p.addInitScript(l => { localStorage.setItem('skinavi.lang', l); localStorage.setItem('skinavi.terms', '1'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); }, lang || 'de');
     await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' }));
     await p.goto('http://localhost:8765/index.html?gebiet=flachau');
     await p.waitForTimeout(3000); await p.evaluate(() => { if (!G) map.fire('load'); });

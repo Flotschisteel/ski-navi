@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Vienna', deviceScaleFactor: 2 }), p = await ctx.newPage(), errs = [];
+  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Vienna', deviceScaleFactor: 2 }), p = await ctx.newPage(), errs = []; await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1'));
   p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(() => localStorage.setItem('skinavi.lang', 'de'));
   await p.clock.install({ time: new Date('2026-12-24T09:10:00+01:00') });

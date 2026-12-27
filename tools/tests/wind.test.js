@@ -26,5 +26,12 @@ const B = (asp, v = 'considerable', type = 'persistent_weak_layers') => ({ publi
   T.setWind({ time: [], wind_speed_700hPa: [], wind_direction_700hPa: [], snowfall: [], temperature_2m: [] }); const base = cases.map(sc);
   for (const w of [0, 45, 135, 270]) { set(60, w, 0.5); cases.forEach((c, i) => { const q = sc(c); if (q < base[i] - 1e-9 || q > Math.max(base[i], full(c)) + 1e-9) bad++; }); }
   ok(!bad, cases.length * 4 + ' Fälle: nie harmloser, nie über der Stufe im Bericht');
+  // Startwert der Gleitschicht und Volumen
+  const L = (types, size, s, hs) => { const h = { time, wind_speed_700hPa: f(20), wind_direction_700hPa: f(270), snowfall: f(s), temperature_2m: f(-8) }; if (hs != null) h.snow_depth = f(hs / 100); T.setWind(h); return T.layer(types && { raw: types.map(problemType => ({ problemType, avalancheSize: size })) }, {}); };
+  ok(L(['new_snow'], 2, 0.5).cm === 35 && L(['wind_slab'], 3, 0.5).cm === 70, 'Startwert: 36 cm Neuschnee → 35 cm, als Triebschnee das Doppelte');
+  ok(L(['persistent_weak_layers'], 2, 0).cm === 45 && L(['persistent_weak_layers'], 3, 1).cm === 70, 'Startwert Altschnee: mindestens 45 cm');
+  ok(L(['wind_slab'], 2, 1).cm === 50 && L(['new_snow'], 3, 1, 40).cm === 40, 'Startwert nie dicker als Lawinengröße im Bericht und Schneehöhe erlauben');
+  ok(L([], 0, 0).why === 'none' && L(null, 0, 0).why === 'std', 'Startwert ohne Problem / ohne Bericht');
+  ok(Math.round(T.slab(20).vol) === 160 && T.slab(20).size === 1 && T.slab(45).size === 2 && T.slab(80).size === 3 && T.slab(170).size === 4, 'Volumen und Größe aus der Schichtdicke');
   console.log(fail ? fail + ' FEHLER' : 'alles ok'); process.exit(fail ? 1 : 0);
 })();

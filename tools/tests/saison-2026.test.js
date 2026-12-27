@@ -59,11 +59,11 @@ const day = d => ({ 7: { bulletins: [bul(d, ['AT-07-07', 'AT-07-01'], TI[d]), bu
   // Seekopf, Zürs, 12.12.2026 9:30, Stufe 4: Schneebrett ~400 m lang, bis 80 m breit, lief auf die blaue Piste 157
   const g = out.p12, q = await g.evaluate(async () => {
     const top = [10.1427, 47.1754], P = G.segs.filter(s => /\b157\b/.test(s.ref || '')), dense = []; for (const s of P) for (let i = 1; i < s.coords.length; i++) for (let k = 0; k < 4; k++) dense.push([0, 1].map(j => s.coords[i - 1][j] + (s.coords[i][j] - s.coords[i - 1][j]) * k / 4));
-    const o = []; for (let x = -0.004; x <= 0.012; x += 0.0006) for (let y = -0.004; y <= 0.004; y += 0.0004) { const c = [top[0] + x, top[1] + y], t = SkiTerrain.at(c); if (!t || t.steep < 30 || t.slope < 28) continue; const z = SkiTerrain.risk(c, t), e = { c: c.map(v => +v.toFixed(5)), s: t.slope, st: t.steep, asp: t.asp, ele: t.ele, cls: z.cls, def: z.eff.size }; for (const k of [2, 3, 4]) { const r = await SkiTerrain.simulate(c, k); if (r) e[k] = [r.len, r.drop, dense.some(r.hits) ? 1 : 0]; } o.push(e); }
+    const o = []; for (let x = -0.004; x <= 0.012; x += 0.0006) for (let y = -0.004; y <= 0.004; y += 0.0004) { const c = [top[0] + x, top[1] + y], t = SkiTerrain.at(c); if (!t || t.steep < 30 || t.slope < 28) continue; const z = SkiTerrain.risk(c, t), e = { c: c.map(v => +v.toFixed(5)), s: t.slope, st: t.steep, asp: t.asp, ele: t.ele, cls: z.cls, def: z.eff.size }; for (const k of [2, 3, 4]) { const r = await SkiTerrain.simulate(c, { 2: 45, 3: 80, 4: 170 }[k]); if (r) e[k] = [r.len, r.drop, dense.some(r.hits) ? 1 : 0, r.lenT]; /* weitester Auslauf, dazu üblicher */ } o.push(e); }
     return o;
   });
   const n = q.length, h = k => q.filter(e => e[k] && e[k][2]);
-  console.log(`Seekopf: ${n} Steilstellen, hoch/sehr hoch ${q.filter(e => e.cls >= 3).length}; erreicht Piste 157: mittel ${h(2).length}, groß ${h(3).length}, sehr groß ${h(4).length}`);
+  console.log(`Seekopf: ${n} Steilstellen, hoch/sehr hoch ${q.filter(e => e.cls >= 3).length}; weitester Auslauf erreicht Piste 157: 45 cm ${h(2).length}, 80 cm ${h(3).length}, 170 cm ${h(4).length}`);
   const like = h(3).concat(h(2)).filter(e => [2, 3].some(k => e[k] && e[k][2] && Math.abs(e[k][0] - 400) <= 100)); console.log('ähnlich wie echt (300–500 m, trifft 157): ' + like.length); like.slice(0, 6).forEach(e => console.log(JSON.stringify(e)));
   ok(q.filter(e => e.cls >= 3).length / n > 0.9, 'Hänge am Seekopf an dem Tag hoch/sehr hoch'); ok(like.length > 0, 'Simulation trifft Piste 157 mit ähnlicher Länge');
   // weitere Unglücke mit veröffentlichter Neigung (Gelände außerhalb der App, nur Rechenregel)

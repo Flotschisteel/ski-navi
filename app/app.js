@@ -1631,7 +1631,7 @@ function legend(m) {
   const sw = (c, t) => `<i><span style="background:${c}"></span>${t}</i>`;
   el.innerHTML = m === 'slope'
     ? '<b>Neigung</b>' + sw('#fdd835', '30°') + sw('#f57c00', '35°') + sw('#d50000', '40°') + sw('#7b1fa2', '45°+')
-    : '<b>Gefahr</b>' + sw('#fdd835', 'mittel') + sw('#f57c00', 'erhöht') + sw('#d50000', 'hoch') + sw('#6e001e', 'sehr hoch') + '<i><span class="ausl"></span>Auslauf unter dem Hang</i>' + (old ? '<b class="old">Lawinenbericht abgelaufen</b>' : '');
+    : '<b>Gefahr</b>' + sw('#fdd835', 'mittel') + sw('#f57c00', 'erhöht') + sw('#d50000', 'hoch') + sw('#6e001e', 'sehr hoch') + '<i><span class="ausl"></span>Auslauf im Extremfall</i>' + (old ? '<b class="old">Lawinenbericht abgelaufen</b>' : '');
   el.classList.remove('hidden');
 }
 $('btnAv').onclick = showAvSheet;
@@ -1692,40 +1692,46 @@ async function hangInfo(p) {
   await SkiTerrain.loadAvalanche().catch(() => {});
   if (state.place !== p) return;
   const t = SkiTerrain.at(p.coord); if (!t) return;
-  const rk = SkiTerrain.risk(p.coord, t), size = rk && rk.eff ? Math.min(4, Math.max(2, rk.eff.size)) : 3;
-  const el = document.createElement('div');
+  const rk = SkiTerrain.risk(p.coord, t), top = t.steep >= 30 ? t : null;
+  const el = document.createElement('div'), L = SkiTerrain.layer(rk, top || t);
+  const WHY = { new: `Startwert: Neuschnee der letzten 3 Tage (${L.n72} cm).`, wind: `Startwert: Triebschnee, geschätzt aus ${L.n72} cm Neuschnee und Wind.`, old: 'Startwert: mittlere Dicke bei Skifahrer-Lawinen, der Bericht nennt eine schwache Schicht.', std: 'Startwert: mittlere Dicke bei Skifahrer-Lawinen, aktuelle Daten fehlen.', none: 'Startwert: kaum Neuschnee, kein Lawinenproblem im Bericht genannt.' }[L.why];
   el.innerHTML = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Genau hier <b>${t.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[t.asp]} · ${nf(t.ele)} m</span></li>${rk ? riskHtml(rk) + snowHtml(rk, t) : '<li><span class="li"></span><span class="muted">Lawinenbericht gerade nicht erreichbar</span></li>'}</ul>
-    ${t.steep >= 30 || (rk && rk.from) ? `<div class="simh">Lawine simulieren</div><div class="seg3">${[[2, 'Mittel'], [3, 'Groß'], [4, 'Sehr groß']].map(([k, n]) => `<button class="segb" data-size="${k}">${n}</button>`).join('')}</div><div id="simOut" class="small"></div>` : ''}
+    ${top || (rk && rk.from) ? `<div class="simh">Lawine simulieren</div><label class="simr"><span>So viel Schnee rutscht ab: <b id="simCm" class="notranslate">${L.cm} cm</b></span><input type="range" id="simIn" min="10" max="200" step="5" value="${L.cm}" aria-label="Dicke der Gleitschicht"></label>
+    <div class="muted small">${WHY} Geschätzt, nicht gemessen.${L.hs != null ? ` <span>Schneehöhe laut Wettermodell: ${L.hs} cm.</span>` : ''}</div><div id="simOut" class="small"></div>` : ''}
     <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Wind und Neuschnee kommen aus einem Wettermodell (Open-Meteo), die Schneedecke aus dem Bericht für die Region. Genau diesen Hang kennt die App nicht.</div>`;
   $('sheetBody').appendChild(el);
-  el.querySelectorAll('[data-size]').forEach(b => b.onclick = () => simRun(p, +b.dataset.size, el));
-  if (el.querySelector('[data-size]')) simRun(p, size, el);
+  const inp = el.querySelector('#simIn'); if (!inp) return;
+  let wait = 0; inp.oninput = () => { el.querySelector('#simCm').textContent = inp.value + ' cm'; clearTimeout(wait); wait = setTimeout(() => simRun(p, +inp.value, el, L), 120); };
+  simRun(p, L.cm, el, L, true);
 }
 let simTimer = 0, simTok = 0;
 // Kartenfarben während der Simulation blasser, damit die Lawine heraussticht
 const ovDim = on => { if (map.getLayer('terrain-ov')) map.setPaintProperty('terrain-ov', 'raster-opacity', on ? 0.25 : SkiTerrain.opacity); };
 function simClear() { simTok++; cancelAnimationFrame(simTimer); ovDim(false); if (map.getSource('sim')) map.getSource('sim').setData({ type: 'FeatureCollection', features: [] }); }
-async function simRun(p, size, el) {
+let simFar = false; // Extremfall nur auf Knopfdruck
+async function simRun(p, cm, el, L, anim) {
   simClear(); const tok = simTok;
-  el.querySelectorAll('[data-size]').forEach(b => b.classList.toggle('on', +b.dataset.size === size));
-  const r = await SkiTerrain.simulate(p.coord, size).catch(() => null), out = el.querySelector('#simOut');
+  const r = await SkiTerrain.simulate(p.coord, cm).catch(() => null), out = el.querySelector('#simOut');
   if (tok !== simTok || state.place !== p) return;
   if (!r) { out.textContent = 'Simulation hier nicht möglich.'; return; }
   // Welche Pisten und Lifte liegen in der Bahn?
   const hit = new Set(), far = new Set(); // hit = üblicher Auslauf, far = nur im Extremfall
   for (const s of G.segs) { if (s.kind === 'lift') continue; const n = s.ref || s.name; if (!n || hit.has(n)) continue; let m = 0; for (let i = 0; i < s.coords.length && m < 2; i++) m = Math.max(m, r.hits(s.coords[i])); if (m === 2) { hit.add(n); far.delete(n); } else if (m) far.add(n); }
-  const WHAT = { 2: 'Kann einen Menschen verschütten, verletzen oder töten.', 3: 'Kann ein Auto verschütten und zerstören, Bäume brechen.', 4: 'Kann bis ins Tal laufen und Gebäude zerstören.' };
-  out.innerHTML = `<i class="simk"></i>Üblicher Auslauf bis etwa <b>${nf(Math.round(r.lenT / 10) * 10)} m</b>, Höhenunterschied <b>${nf(Math.round(r.dropT / 10) * 10)} m</b>.${r.len > r.lenT + 20 ? `<br><i class="simk far"></i>Im Extremfall bis etwa <b>${nf(Math.round(r.len / 10) * 10)} m</b>${r.edge ? ' (am Kartenrand abgeschnitten)' : ''}.` : ''}<br>${WHAT[size]}${hit.size ? `<br>Pisten in der Bahn: <b class="notranslate">${esc([...hit].slice(0, 6).join(', '))}</b>` : ''}${far.size ? `<br>Nur im Extremfall: <b class="notranslate">${esc([...far].slice(0, 6).join(', '))}</b>` : ''}<br><span class="muted">Grobe Schätzung aus Geländeform und Schneemenge, ohne Wald und Schutzbauten. Echte Lawinen können weiter laufen.</span>`;
+  const WHAT = { 1: 'Kann einen Menschen mitreißen und zum Absturz bringen.', 2: 'Kann einen Menschen verschütten, verletzen oder töten.', 3: 'Kann ein Auto verschütten und zerstören, Bäume brechen.', 4: 'Kann bis ins Tal laufen und Gebäude zerstören.' }, SZ = ['', 'klein', 'mittel', 'groß', 'sehr groß'];
+  const m10 = v => nf(Math.round(v / 10) * 10), vol = r.vol >= 1000 ? Math.round(r.vol / 100) * 100 : Math.round(r.vol / 10) * 10, more = r.len > r.lenT + 20;
+  out.innerHTML = `Volumen etwa <b>${nf(vol)} m³</b> · Lawinengröße <b>${r.size} (<span>${SZ[r.size]}</span>)</b><br><i class="simk"></i>Üblicher Auslauf bis etwa <b>${m10(r.lenT)} m</b>, Höhenunterschied <b>${m10(r.dropT)} m</b>.<br>${WHAT[r.size]}${hit.size ? `<br>Pisten in der Bahn: <b class="notranslate">${esc([...hit].slice(0, 6).join(', '))}</b>` : ''}
+    ${L.big > r.size ? `<br><b>Der Bericht rechnet hier mit Lawinen bis Größe ${L.big}.</b>` : ''}${more ? `<div class="simx"><button class="simb" id="simFar" aria-pressed="${simFar}">${simFar ? 'Extremfall ausblenden' : 'Extremfall zeigen'}</button> <span><i class="simk far"></i>Möglich bis etwa <b>${m10(r.len)} m</b>${r.edge ? ' (am Kartenrand abgeschnitten)' : ''}.</span></div>${simFar && far.size ? `Nur im Extremfall: <b class="notranslate">${esc([...far].slice(0, 6).join(', '))}</b><br>` : ''}` : '<br>'}<span class="muted">Grobe Schätzung aus Geländeform und Schneemenge, ohne Wald und Schutzbauten. Echte Lawinen können weiter laufen.</span>`;
+  const fb = out.querySelector('#simFar'); if (fb) fb.onclick = () => { simFar = !simFar; simRun(p, cm, el, L); };
   if (!map.getSource('sim')) {
     map.addSource('sim', { type: 'geojson', data: r.geo, tolerance: 0 });
     map.addLayer({ id: 'sim', type: 'fill', source: 'sim', paint: { 'fill-antialias': false, 'fill-color': ['case', ['==', ['get', 'r'], 1], '#c2185b', ['==', ['get', 't'], 1], '#2437c9', '#5b8def'], 'fill-opacity': 0 } }, 'pistes-case');
   } else map.getSource('sim').setData(r.geo);
   ovDim(true);
-  const t0 = performance.now(), dur = Math.min(3500, 900 + r.len * 2);
+  const span = simFar ? r.len : r.lenT, t0 = performance.now(), dur = anim ? Math.min(3500, 900 + span * 2) : 1;
   const step = now => {
     if (tok !== simTok) return;
-    const f = Math.min(1, (now - t0) / dur), d = r.len * f * f * (3 - 2 * f) + 1;
-    map.setPaintProperty('sim', 'fill-opacity', ['case', ['<=', ['get', 'd'], d], ['case', ['==', ['get', 't'], 1], 0.72, 0.42], 0]);
+    const f = Math.min(1, (now - t0) / dur), d = span * f * f * (3 - 2 * f) + 1 + (f === 1 ? 1e5 : 0);
+    map.setPaintProperty('sim', 'fill-opacity', ['case', ['<=', ['get', 'd'], d], ['case', ['==', ['get', 't'], 1], 0.72, simFar ? 0.42 : 0], 0]);
     if (f < 1) simTimer = requestAnimationFrame(step);
   };
   simTimer = requestAnimationFrame(step);

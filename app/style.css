@@ -593,6 +593,7 @@ b.zu { color: #c5221f; } #chips .badge.zu { background: #c5221f; color: #fff; } 
 .nowarn ul { margin: 6px 0 0; padding-left: 18px; } .nowarn li { margin: 3px 0; }
 .riskchk { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.4; margin: 12px 0; cursor: pointer; } .riskchk input { width: 24px; height: 24px; flex: none; margin: 0; }
 .welcome .riskchk { margin: 10px 0 2px; } .tmlink { margin: 0 0 10px 36px; }
+.tmkey { margin: 4px 0 0; padding-left: 18px; line-height: 1.35; } .tmkey li { margin: 2px 0; } .welcome .betabox .tmkey { font-size: 13px; margin-bottom: 0; }
 .riskchk.miss { animation: miss .35s; outline: 2px solid #d93025; outline-offset: 6px; border-radius: 6px; } @keyframes miss { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 #riskGo:disabled { opacity: .45; }
 

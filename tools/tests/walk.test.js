@@ -9,7 +9,7 @@ const ORTE = {
 const ZIELE = { 'Ulmer Hütte': [10.209241, 47.147059], 'Rüfikopf': [10.16627, 47.20226] };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const p = await b.newPage({ viewport: { width: 375, height: 812 }, serviceWorkers: 'block' }); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1'));
+  const p = await b.newPage({ viewport: { width: 375, height: 812 }, serviceWorkers: 'block' }); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '2'));
   let osrm = 0;
   await p.route(/routing\.openstreetmap\.de/, r => { // Gehweg-Router simulieren: Weg mit Knick (wie Straße)
     osrm++;

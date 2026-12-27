@@ -6,7 +6,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
 (async () => {
   const b = await chromium.launch(), PARTS = 2;
   const run = async (area, part) => {
-    const p = await (await b.newContext({ serviceWorkers: 'block' })).newPage(); await p.addInitScript(a => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.terms', '1'); localStorage.setItem('skinavi.area', a); }, area); if (process.env.WALD) await p.addInitScript(() => localStorage.setItem('skinavi.riskMe', '1'));
+    const p = await (await b.newContext({ serviceWorkers: 'block' })).newPage(); await p.addInitScript(a => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.terms', '2'); localStorage.setItem('skinavi.area', a); }, area); if (process.env.WALD) await p.addInitScript(() => localStorage.setItem('skinavi.riskMe', '1'));
     await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' })); await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(800);
     return p.evaluate(async ([n, part, parts]) => {
       await SkiTerrain.loadHang(); let seed = 7 + part; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, B = AREA.box, out = []; let tries = 0;

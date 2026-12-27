@@ -26,7 +26,7 @@ function fake(url) {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, locale: 'de-DE' });
   await ctx.addInitScript(l => localStorage.setItem('skinavi.lang', l), LANG);
-  const p = await ctx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1'));
+  const p = await ctx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '2'));
   if (HOUR) { const t = new Date(); t.setHours(+HOUR, 20, 0, 0); await p.clock.setFixedTime(t); }
   await p.route(/^https?:\/\/(?!localhost)/, r => /open-meteo/.test(r.request().url()) ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(fake(r.request().url())) }) : r.fulfill({ status: 404, body: '' }));
   const errs = []; p.on('pageerror', e => errs.push(e.message));

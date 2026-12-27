@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const p = await b.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1'));
+  const p = await b.newPage({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true }); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '2'));
   await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' }));
   let bad = 0; const ok = (n, c, x = '') => { console.log(c ? 'OK  ' : 'FAIL', n, x); if (!c) bad++; };
   p.on('pageerror', e => { console.log('PAGEERR', e.message); bad++; });

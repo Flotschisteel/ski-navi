@@ -16,7 +16,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     await p.goto('http://localhost:8765/index.html' + qs); await ready(p); return p;
   };
   const ready = async p => { await p.waitForTimeout(3000); await p.evaluate(() => { if (!G) map.fire('load'); }); await p.waitForFunction(() => typeof G !== 'undefined' && G && SkiPOI.all().length, null, { timeout: 40000 }); };
-  const DONE = { 'skinavi.terms': '1', 'skinavi.lang': 'de', 'skinavi.beta': '1', 'skinavi.share': '0' };
+  const DONE = { 'skinavi.terms': '2', 'skinavi.lang': 'de', 'skinavi.beta': '1', 'skinavi.share': '0' };
   await Promise.all([(async () => { // 1) neues Gebiet
     const p = await open('?gebiet=flachau', DONE);
     const r = await p.evaluate(async () => {

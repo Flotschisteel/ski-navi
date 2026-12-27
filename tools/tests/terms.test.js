@@ -14,12 +14,12 @@ let bad = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if
     await p.waitForSelector('#tmChk', { timeout: 40000 }); return p;
   };
   const known = l => ({ 'skinavi.lang': l, 'skinavi.beta1': '1', 'skinavi.share': '0', 'skinavi.area': 'arlberg' });
-  const words = { de: 'Bedingungen', en: 'terms of use', nl: 'gebruiksvoorwaarden', es: 'condiciones de uso' };
+  const words = { de: 'Nutzungsbedingungen', en: 'terms of use', nl: 'gebruiksvoorwaarden', es: 'condiciones de uso' };
   await Promise.all(Object.keys(words).map(async l => {
     const p = await open(known(l)); const t = await p.textContent('#sheetBody');
     ok(new RegExp(words[l], 'i').test(t) && !(await p.$('#wGo')), l + ': Bestandsnutzer sehen nur die Bedingungen');
-    if (l !== 'de') ok(!/[äöß]|Häkchen|Sperren|Bitte/.test(t), l + ': kein Deutsch übrig');
-    ok(!(await p.isChecked('#tmChk')), l + ': Häkchen ist nicht vorab gesetzt');
+    if (l !== 'de') ok(!/[äöß]|Häkchen|Sperren|Bitte|Verletzungen|Karte/.test(t), l + ': kein Deutsch übrig');
+    ok(await p.evaluate(() => document.querySelectorAll('.tmkey li').length === 4), l + ': Hinweise samt Haftung sichtbar'); ok(!(await p.isChecked('#tmChk')), l + ': Häkchen ist nicht vorab gesetzt');
     if (OUT) await p.screenshot({ path: `${OUT}/bestaetigen-${l}.png` });
     if (l === 'de') {
       await p.click('#tmGo'); ok(await p.evaluate(() => !termsOk() && !!$('tmChk')), 'ohne Häkchen wird nichts gespeichert');
@@ -36,6 +36,7 @@ let bad = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if
     }
     ok(!p.errs.length, l + ': keine Fehler ' + p.errs.join('|'));
   }));
+  const q = await open(Object.assign(known('de'), { 'skinavi.terms': '1' })); ok(/Neue Nutzungsbedingungen/.test(await q.textContent('#sheetBody')), 'alte Fassung bestätigt: neue wird gefragt');
   const p = await open({}); ok(!!(await p.$('#wGo')), 'Erststart: alles auf einem Blatt');
   if (OUT) await p.screenshot({ path: OUT + '/erststart.png' });
   await b.close(); console.log(bad ? bad + ' FAIL' : 'alle ok'); process.exit(bad ? 1 : 0);

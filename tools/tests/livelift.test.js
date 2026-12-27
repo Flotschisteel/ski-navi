@@ -15,7 +15,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
     await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' }));
     await p.route(/\/api\//, r => !/api\/lifts/.test(r.request().url()) || mode === 'down' ? r.fulfill({ status: 503, body: '{}' })
       : r.fulfill({ json: { at: now - (mode === 'old' ? 40 : 1) * 60e3, lifts: mode === 'allopen' || mode === 'one' ? LIFTS.lifts.map(l => ({ ...l, s: mode === 'one' && l.n === 'Vallugalift' ? 'closed' : 'open' })) : LIFTS.lifts } }));
-    await p.addInitScript(() => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.terms', '1'); localStorage.setItem('skinavi.beta', '1'); localStorage.setItem('skinavi.share', '0'); });
+    await p.addInitScript(() => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.terms', '2'); localStorage.setItem('skinavi.beta', '1'); localStorage.setItem('skinavi.share', '0'); });
     await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(3000);
     await p.evaluate(() => { if (!G) map.fire('load'); }); await p.waitForFunction(() => typeof G !== 'undefined' && G, null, { timeout: 40000 }); await p.waitForTimeout(2500);
     console.log('--', name); await fn(p); ok(!errs.length, 'keine JS-Fehler ' + errs.slice(0, 2)); await cx.close();

@@ -5,7 +5,7 @@ const now = Date.now(), bul = (ids, lvl) => ({ bulletinID: ids.join() + lvl, pub
 (async () => {
   const b = await chromium.launch(), errs = [];
   const run = async (area, mit, lvl) => {
-    const p = await (await b.newContext({ serviceWorkers: 'block' })).newPage(); p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(a => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.terms', '1'); localStorage.setItem('skinavi.riskMe', '1'); localStorage.setItem('skinavi.area', a); }, area);
+    const p = await (await b.newContext({ serviceWorkers: 'block' })).newPage(); p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(a => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.terms', '2'); localStorage.setItem('skinavi.riskMe', '1'); localStorage.setItem('skinavi.area', a); }, area);
     await p.route(/^https?:\/\/(?!localhost)/, r => /CAAMLv6/.test(r.request().url()) ? r.fulfill({ json: { bulletins: [bul(['AT-07-07', 'AT-07-10', 'AT-07-11', 'AT-07-01', 'AT-08-03-01', 'AT-08-03-02', 'AT-08-04', 'AT-08-02'], lvl)] }, headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, body: '' }));
     if (!mit) await p.route(/-schutz\.png/, r => r.fulfill({ status: 404, body: '' }));
     await p.goto('http://localhost:8765/index.html', { timeout: 90000 }); await p.waitForTimeout(800);

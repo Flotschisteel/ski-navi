@@ -5,7 +5,7 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await (await b.newContext({ viewport: { width: 390, height: 844 }, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' })).newPage(), errs = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (/line-color|line-width|expression/i.test(m.text())) errs.push(m.text()); });
-  await p.addInitScript(() => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.terms', '1'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); });
+  await p.addInitScript(() => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.terms', '2'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); });
   await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' }));
   await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(2500); await p.evaluate(() => { if (!G) map.fire('load'); });
   await p.waitForFunction(() => typeof G !== 'undefined' && G && BUS.ready() && map.getLayer('route'), null, { timeout: 60000 });

@@ -13,7 +13,7 @@ const B = lvl => ({ bulletins: [bul(['AT-07-07', 'AT-07-10', 'AT-07-11', 'AT-07-
   const errs = [];
   const open = async (lang, lvl) => {
     const cx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: OUT ? 2 : 1, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' });
-    const p = await cx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '1')); p.on('pageerror', e => errs.push(e.message));
+    const p = await cx.newPage(); await p.addInitScript(() => localStorage.setItem('skinavi.terms', '2')); p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(l => { localStorage.setItem('skinavi.lang', l); localStorage.setItem('skinavi.riskMe', '1'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); localStorage.setItem('skinavi.area', 'arlberg'); }, lang);
     await p.route(/^https?:\/\/(?!localhost)/, r => {
       const u = r.request().url();

@@ -1045,9 +1045,11 @@ function showBeta(then) {
   $('betaOk').onclick = () => { localStorage.setItem(BETA_KEY, '1'); hideSheet(); if (then) setTimeout(then, 300); };
 }
 // Nutzungsbedingungen (Flo 27.12.): beim ersten Start mit Häkchen bestätigen. TERMS_VER = Fassung in nutzungsbedingungen.html; ändert sich der Text, hochzählen → alle werden neu gefragt.
-const TERMS_KEY = 'skinavi.terms', TERMS_VER = '1', termsOk = () => localStorage.getItem(TERMS_KEY) === TERMS_VER;
+const TERMS_KEY = 'skinavi.terms', TERMS_VER = '2', termsOk = () => localStorage.getItem(TERMS_KEY) === TERMS_VER;
 const firstRun = () => !I18N.chosen || !localStorage.getItem(BETA_KEY) || !REC.asked;
 const needWelcome = () => firstRun() || !termsOk();
+// Das Wichtigste steht sichtbar beim Häkchen, auch die Haftung: versteckte, ungewöhnliche Klauseln gelten nicht (§ 864a ABGB)
+const termsKey = () => `<ul class="tmkey"><li>Karte und Routen können falsch, unvollständig oder veraltet sein.</li><li>Sperren, Schilder und die Pistenrettung vor Ort gehen immer vor.</li><li>Ein Hang ohne Farbe oder mit Verbauungen ist nicht automatisch sicher.</li><li>Bei Verletzungen haften wir nach dem Gesetz, für andere Schäden nur bei Vorsatz oder grober Fahrlässigkeit.</li></ul>`;
 const termsBox = () => `<label class="riskchk" id="tmBox"><input type="checkbox" id="tmChk"><span>Ja, ich fahre auf eigenes Risiko und bin mit den Nutzungsbedingungen einverstanden.</span></label>
       <div class="sm tmlink"><a href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen lesen</a></div>`;
 // Häkchen gesetzt? Sonst darauf hinweisen und nichts speichern
@@ -1057,9 +1059,9 @@ function takeTerms() {
 }
 // Wer die App schon kennt, bestätigt nur die Bedingungen (Sprache und Mitmachen sind schon beantwortet)
 function showTerms() {
-  sheet(`<h2>Bitte einmal bestätigen</h2>
+  sheet(`<h2>${localStorage.getItem(TERMS_KEY) ? 'Neue Nutzungsbedingungen' : 'Bitte einmal bestätigen'}</h2>
     <div class="beta">
-      <ul><li>A2B Ski ist eine Testversion und kann falsch liegen.</li><li>Sperren, Schilder und die Pistenrettung vor Ort gehen immer vor.</li><li>Die App ersetzt keinen Lawinenbericht.</li></ul>
+      ${termsKey()}
       ${termsBox()}
       <button class="btn primary wide" id="tmGo">Bestätigen und weiter</button>
     </div>`);
@@ -1075,7 +1077,7 @@ function showWelcome() {
       ${langButtons()}
       <div class="wq">Zuerst dein Standort</div>
       <div class="sm">Dein Skigebiet öffnet sich dann von selbst. Oben kannst du jederzeit umschalten.</div>
-      <div class="betabox"><b>Testversion.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
+      <div class="betabox"><b>Testversion.</b>${termsKey()}</div>
       ${termsBox()}
       <div class="sm wjoin">Hilf mit: Deine Fahrten zeigen uns anonym, wo die Navigation danebenliegt. So werden die Routen für alle besser. Jederzeit abschaltbar. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
       <button class="btn primary wide" id="wGo">Mitmachen und los</button>

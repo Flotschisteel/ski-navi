@@ -26,7 +26,7 @@ const day = d => ({ 7: { bulletins: [bul(d, ['AT-07-07', 'AT-07-01'], TI[d]), bu
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const one = async d => {
-    const cx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: OUT ? 2 : 1, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' }), g = await cx.newPage(), D = day(d); await g.addInitScript(() => localStorage.setItem('skinavi.terms', '1'));
+    const cx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: OUT ? 2 : 1, timezoneId: 'Europe/Vienna', serviceWorkers: 'block' }), g = await cx.newPage(), D = day(d); await g.addInitScript(() => localStorage.setItem('skinavi.terms', '2'));
     await g.clock.setFixedTime(new Date(`2026-12-${d}T09:30:00+01:00`));
     await g.addInitScript(() => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.riskMe', '1'); localStorage.setItem('skinavi.beta1', '1'); localStorage.setItem('skinavi.share', '0'); localStorage.setItem('skinavi.area', 'arlberg'); });
     await g.route(/^https?:\/\/(?!localhost)/, q => { const u = q.request().url(), h = { 'access-control-allow-origin': '*' };

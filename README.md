@@ -48,3 +48,4 @@ cd app && python3 -m http.server 8000
 - Pisten/Lifte: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap.org
 - Kartenbild: OpenTopoMap (CC-BY-SA)
 - MapLibre GL JS (BSD-3)
+- v96: „Gefahr pro Hang“ + Simulation nur nach Freischaltung je Gerät (`riskOn`/`showUnlock` in `app.js`: Über A2B Ski → 5× auf „Testversion“ tippen → Admin-Passwort, geprüft über `/api/admin`). Nur ausgeblendet, der Code ist öffentlich. Legende Hangneigung für alle (`SLOPE_CLS`, Farben wie `SL` in `terrain.js`). Test `nur-flo.test.js`.

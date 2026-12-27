@@ -10,6 +10,11 @@ const I18N = (() => {
 
   // [deutsches Muster, Englisch, Niederländisch] – längere Muster zuerst. $1 … = eingesetzte Teile (z. B. Namen, Zahlen).
   const R = [
+    // Legende Hangneigung + Lawinenblatt ohne Gefahr pro Hang (v96)
+    ["^Unter 30° bleibt die Karte ungefärbt\\. Lawinen lösen sich meist ab etwa 30° Neigung, können aber bis in flaches Gelände laufen\\.$", "Below 30° the map stays uncoloured. Most avalanches start on slopes of about 30° or steeper, but they can run out into flat terrain.", "Onder 30° blijft de kaart ongekleurd. Lawines ontstaan meestal vanaf ongeveer 30° helling, maar kunnen tot in vlak terrein doorlopen."],
+    ["^⚠️ Nur ein Hinweis, keine Freigabe\\. Ungefärbt heißt nicht sicher\\. Geöffnete Pisten und Skirouten sichert der Pistendienst\\. Vor Ort zählen Sperren und Lawinenwarnlampen\\.", "⚠️ Only a hint, not a clearance. Uncoloured does not mean safe. Open runs and ski routes are secured by ski patrol. On site, closures and avalanche warning lights count.", "⚠️ Alleen een aanwijzing, geen vrijgave. Ongekleurd betekent niet veilig. Geopende pistes en skiroutes worden door de pistedienst beveiligd. Ter plaatse tellen afsluitingen en lawinewaarschuwingslampen."],
+    ["^Lawinenbericht Tirol: Lawinenwarndienst des Landes Tirol \\(CC BY 4\\.0\\)\\.$", "Avalanche report for Tyrol: Lawinenwarndienst des Landes Tirol (CC BY 4.0).", "Lawinebericht Tirol: Lawinenwarndienst des Landes Tirol (CC BY 4.0)."],
+    ["^über 45°$", "over 45°", "boven 45°"],
     // Gefahr pro Hang + Auslauf (ganze Sätze zuerst)
     ["^Lawinengefahr gering, aber nicht null$", "low avalanche danger, but not zero", "laag lawinegevaar, maar niet nul"],
     ["^Gefahr pro Hang: bitte bestätigen$", "Danger per slope: please confirm", "Gevaar per helling: graag bevestigen"],
@@ -534,6 +539,10 @@ const I18N = (() => {
   ];
   // Spanisch (4. Sprache, 21.12.): Schlüssel = deutsches Muster aus R. Fehlt ein Eintrag, gilt Englisch.
   const ES = {
+    "^Unter 30° bleibt die Karte ungefärbt\\. Lawinen lösen sich meist ab etwa 30° Neigung, können aber bis in flaches Gelände laufen\\.$": "Por debajo de 30° el mapa queda sin color. La mayoría de los aludes se desprenden a partir de unos 30°, pero pueden llegar hasta terreno llano.",
+    "^⚠️ Nur ein Hinweis, keine Freigabe\\. Ungefärbt heißt nicht sicher\\. Geöffnete Pisten und Skirouten sichert der Pistendienst\\. Vor Ort zählen Sperren und Lawinenwarnlampen\\.": "⚠️ Solo es una indicación, no una autorización. Sin color no significa seguro. Las pistas e itinerarios abiertos los asegura el servicio de pistas. En el lugar cuentan los cierres y las luces de aviso de aludes.",
+    "^Lawinenbericht Tirol: Lawinenwarndienst des Landes Tirol \\(CC BY 4\\.0\\)\\.$": "Boletín de aludes del Tirol: Lawinenwarndienst des Landes Tirol (CC BY 4.0).",
+    "^über 45°$": "más de 45°",
     "^Lawinengefahr gering, aber nicht null$": "peligro de aludes bajo, pero no nulo",
     "^Gefahr pro Hang: bitte bestätigen$": "Peligro por ladera: confirma, por favor",
     "^Farben und Simulation sind eine eigene Schätzung von A2B Ski, nicht amtlich, und können falsch sein\\.$": "Los colores y la simulación son una estimación propia de A2B Ski, no oficial, y pueden ser erróneos.",

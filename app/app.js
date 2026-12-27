@@ -291,7 +291,7 @@ onMapReady(async () => {
     updateAvBtn();
   }).catch(() => {});
   // Start: Hangneigung dezent oder aus (gemerkt). Gefahr + Auslauf nie von selbst, nur wenn man sie einschaltet (Flo 27.12.)
-  if (localStorage.getItem('skinavi.ov') !== 'off') SkiTerrain.load().then(() => { if (!SkiTerrain.shown) SkiTerrain.overlay(map, 'slope-subtle'); }).catch(() => {});
+  if (localStorage.getItem('skinavi.ov') !== 'off') SkiTerrain.load().then(() => { if (!SkiTerrain.shown) { SkiTerrain.overlay(map, 'slope-subtle'); syncLegend(); } }).catch(() => {});
   // Neuer Lawinenbericht (17 Uhr) oder Nachmittagsstufe: Karte neu färben, auch wenn die App offen bleibt
   const avSig = () => (SkiTerrain.bulletins || []).map(b => b.bulletinID + (b.validTime || {}).endTime).join() + (new Date().getHours() >= 12) + SkiTerrain.windAt;
   let avLast = null; const avTick = () => { if (document.hidden) return; Promise.all([SkiTerrain.loadAvalanche(), SkiTerrain.shown === 'risk' ? SkiTerrain.loadWind() : 0]).then(([ok]) => { if (!ok) return; const n = avSig(); if (avLast !== null && n !== avLast) { updateAvBtn(); if (SkiTerrain.shown === 'risk' && !(typeof Nav !== 'undefined' && Nav.active)) SkiTerrain.overlay(map, 'risk'); else if (SkiTerrain.shown === 'risk') return; } avLast = n; }).catch(() => {}); };
@@ -1031,7 +1031,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v95';
+window.SKINAVI_VER = 'v96';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1074,7 +1074,7 @@ function firstRunNext() { if (!localStorage.getItem(BETA_KEY)) showBeta(() => { 
 function showAbout() {
   sheet(`<h2>Über A2B Ski</h2>
     <div class="about">
-      <div class="betabox"><b>Testversion ${esc(window.SKINAVI_VER)}.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
+      <div class="betabox"><b id="abVer">Testversion ${esc(window.SKINAVI_VER)}.</b> Routen, Pistenzustand und Lawinen-Einschätzung sind <b>nur Hinweise</b>. Es gelten immer Sperren, Markierungen und der Pistendienst vor Ort.</div>
       <h3>App weitergeben</h3>
       <div class="qrbox"><img src="qr.svg" alt="QR-Code a2bski.pages.dev" width="180" height="180"><div class="sm muted">Freunde scannen den Code mit der Handykamera.</div><div class="notranslate"><b>a2bski.pages.dev</b></div></div>
       <button class="btn wide" id="abShare">${ico('web')} Link teilen</button>
@@ -1084,11 +1084,12 @@ function showAbout() {
       <h3>Daten</h3>
       <div class="sm muted">Pisten, Lifte, Hütten: © OpenStreetMap-Mitwirkende (ODbL), aufbereitet von OpenSkiMap. Karte: OpenFreeMap. Gelände: Mapzen/AWS Terrain Tiles. Wetter: Open-Meteo. Lawinen: avalanche.report und lawinen-warnung.eu. Weitere Orte: Overture Maps Foundation (CDLA-Permissive-2.0). A2B Ski ist ein privates Projekt und gehört nicht zu Ski Arlberg, Ski amadé oder den Liftgesellschaften.</div>
       <div class="sm muted">Fußwege: routing.openstreetmap.de (FOSSGIS). Ortssuche: Nominatim. Bus: Fahrplandaten der Mobilitätsverbünde Österreich (CC BY 4.0). Event-Fotos: Wikimedia Commons, Urheber und Lizenz beim Foto.</div>
-      <div class="sm muted">Lawinenbericht Tirol: Lawinenwarndienst des Landes Tirol (CC BY 4.0). „Gefahr pro Hang“ und die Simulation rechnet A2B Ski selbst, sie sind nicht amtlich.</div>
+      <div class="sm muted">Lawinenbericht Tirol: Lawinenwarndienst des Landes Tirol (CC BY 4.0).${riskOn() ? ' „Gefahr pro Hang“ und die Simulation rechnet A2B Ski selbst, sie sind nicht amtlich.' : ''}</div>
       <div class="sm muted notranslate">Datenquelle: Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at<br>© offene Daten Österreichs – Digitales Geländemodell (DGM) Österreich<br><a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a> · <a href="https://creativecommons.org/licenses/by/4.0/deed.de" target="_blank" rel="noopener">CC BY 4.0</a> · <a href="https://cdla.dev/permissive-2-0/" target="_blank" rel="noopener">CDLA-Permissive-2.0</a> · <a href="https://docs.overturemaps.org/attribution" target="_blank" rel="noopener">Overture</a> · <a href="https://lawinen.report" target="_blank" rel="noopener">lawinen.report</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">OpenStreetMap: Fix the map</a></div>
       <div class="actions"><a class="btn" href="datenschutz.html" target="_blank">Datenschutz</a></div>
     </div>`);
   $('abFb').onclick = () => showFeedback();
+  let taps = 0; $('abVer').onclick = () => { if (++taps >= 5) { taps = 0; showUnlock(); } }; // versteckter Zugang für Flo
   $('abShare').onclick = async () => {
     const url = 'https://a2bski.pages.dev', text = 'A2B Ski – Navi für Pisten und Lifte';
     USE.x('feat', 'App geteilt');
@@ -1545,7 +1546,7 @@ function wxSet(i) { wxIdx = Math.max(0, Math.min(SkiWeather.mapData.times.length
 function wxMapOff() {
   if (wxPlay) { clearInterval(wxPlay); wxPlay = null; $('wxPlay').textContent = '▶'; }
   ['wx-arrows', 'wx-labels'].forEach(id => map.getLayer(id) && map.setLayoutProperty(id, 'visibility', 'none'));
-  $('wxBar').classList.add('hidden'); document.body.classList.remove('wxmap'); legend(null);
+  $('wxBar').classList.add('hidden'); document.body.classList.remove('wxmap'); syncLegend();
 }
 $('wxRange').oninput = e => wxSet(+e.target.value);
 $('wxClose').onclick = wxMapOff;
@@ -1606,19 +1607,21 @@ async function showAvSheet() {
   const b0 = SkiTerrain.bulletins && SkiTerrain.bulletins[0];
   const until = b0 && b0.validTime ? new Date(b0.validTime.endTime) : null, pub = b0 && b0.publicationTime ? new Date(b0.publicationTime) : null;
   const fmtT = d => d.toLocaleString(I18N.lang === 'de' ? 'de-AT' : I18N.lang, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
-  const sh = SkiTerrain.shown;
+  const sh = SkiTerrain.shown, me = riskOn();
   sheet(`<h2>Lawinenlage & Hangneigung</h2><div class="sub">${ok ? AREA.av.by + (pub ? ` · ausgegeben ${fmtT(pub)}` : '') + (until ? ` · gültig bis ${fmtT(until)}` : '') + ' · neuer Bericht meist um 17 Uhr' : 'Lawinenbericht gerade nicht erreichbar'}</div>
-    <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button><button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button></div>
-    <div class="nowarn"><b>„Gefahr pro Hang“ und Simulation: kein Verlass, nur zum Ausprobieren.</b> <span>Eigene Berechnung von A2B Ski, nicht amtlich. Es zählt der offizielle Lawinenbericht.</span></div>
-    <div class="muted small" style="margin:-2px 0 6px">Schalte „Gefahr pro Hang“ ein und tippe auf einen Hang: Einschätzung und Lawine mit Auslauf.</div>
+    <div class="seg3"><button class="segb ${!sh ? 'on' : ''}" data-m="">Aus</button><button class="segb ${sh === 'slope' ? 'on' : ''}" data-m="slope">Hangneigung</button>${me ? `<button class="segb ${sh === 'risk' ? 'on' : ''}" data-m="risk" ${ok ? '' : 'disabled'}>Gefahr pro Hang</button>` : ''}</div>
+    <div id="slopeKey" class="${sh === 'slope' ? '' : 'hidden'}">${slopeKey()}</div>
+    ${me ? `<div class="nowarn"><b>„Gefahr pro Hang“ und Simulation: kein Verlass, nur zum Ausprobieren.</b> <span>Eigene Berechnung von A2B Ski, nicht amtlich. Es zählt der offizielle Lawinenbericht.</span></div>
+    <div class="muted small" style="margin:-2px 0 6px">Schalte „Gefahr pro Hang“ ein und tippe auf einen Hang: Einschätzung und Lawine mit Auslauf.</div>` : ''}
     ${rows ? `<ul class="avl">${rows}</ul>` : ''}
-    <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Gefahr pro Hang = Warnstufe × steilste Stelle im Umkreis von 40 m × Hangrichtung und Höhe aus dem Bericht, gewichtet nach Schweizer Unfalldaten (SLF, Skitourenguru). Auslauf = grobe Simulation ohne Wald und Schutzbauten. Ungefärbt heißt nicht sicher. Geöffnete Pisten und Skirouten sichert der Pistendienst; die Einstufung gilt fürs freie Gelände. Vor Ort zählen Sperren und Lawinenwarnlampen.
+    <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. ${me ? `Gefahr pro Hang = Warnstufe × steilste Stelle im Umkreis von 40 m × Hangrichtung und Höhe aus dem Bericht, gewichtet nach Schweizer Unfalldaten (SLF, Skitourenguru). Auslauf = grobe Simulation ohne Wald und Schutzbauten. ` : ''}Ungefärbt heißt nicht sicher. Geöffnete Pisten und Skirouten sichert der Pistendienst${me ? '; die Einstufung gilt fürs freie Gelände' : ''}. Vor Ort zählen Sperren und Lawinenwarnlampen.
     <br>Offizielle Berichte: ${AREA.av.links.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}</div>`);
   document.querySelectorAll('.segb').forEach(b => b.onclick = async () => {
     const m = b.dataset.m;
+    if (m === 'risk' && !riskOn()) return;
     if (m === 'risk' && !riskOk()) { confirmRisk(); return; }
     localStorage.setItem('skinavi.ov', m || 'off'); USE.x('feat', 'Karte: ' + (m || 'aus'));
-    document.querySelectorAll('.segb').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('.segb').forEach(x => x.classList.toggle('on', x === b)); $('slopeKey').classList.toggle('hidden', m !== 'slope');
     if (!m) { SkiTerrain.hideOverlay(map); simClear(); legend(null); return; }
     toast(m === 'slope' ? 'Berechne Hangneigung …' : 'Berechne Gefahr pro Hang …');
     try { await SkiTerrain.load(); if (m === 'risk') await SkiTerrain.loadHang(); } catch (e) { toast('Geländedaten nicht erreichbar'); return; }
@@ -1630,6 +1633,24 @@ async function showAvSheet() {
 }
 // „Gefahr pro Hang“ erst nach eigener Bestätigung (Flo 27.12.): nur beim Antippen, einmal pro Tag, Häkchen nie vorab gesetzt
 const RISK_KEY = 'skinavi.riskOk', riskDay = () => '1:' + new Date().toLocaleDateString('sv-SE'); // 1 = Textfassung; ändert sich der Text, neu bestätigen lassen
+// Gefahr pro Hang + Simulation seit v96 nur für Flo (27.12.): Freischaltung je Gerät mit dem Admin-Passwort, der Server prüft es, gespeichert wird nur „an“.
+// Das blendet aus, es ist kein Tresor: der Programmcode selbst ist wie bei jeder Web-App öffentlich.
+const ME_KEY = 'skinavi.riskMe', riskOn = () => localStorage.getItem(ME_KEY) === '1';
+function showUnlock() {
+  const on = riskOn();
+  sheet(`<h2>Gefahr pro Hang (nur intern)</h2>` + (on
+    ? `<p>Auf diesem Gerät freigeschaltet.</p><button class="btn wide" id="unOff">Auf diesem Gerät ausblenden</button>`
+    : `<p>Zum Freischalten das Admin-Passwort eingeben.</p><input id="unKey" type="password" autocomplete="current-password" class="lbq" placeholder="Admin-Passwort"><button class="btn primary wide" id="unGo">Freischalten</button>`));
+  if (on) { $('unOff').onclick = () => { localStorage.removeItem(ME_KEY); if (SkiTerrain.shown === 'risk') { simClear(); SkiTerrain.overlay(map, 'slope'); } syncLegend(); hideSheet(); toast('Ausgeblendet'); }; return; }
+  $('unGo').onclick = async () => {
+    const k = $('unKey').value; if (!k) return;
+    $('unGo').disabled = true; let st = 0;
+    try { st = (await fetch('/api/admin?what=summary', { headers: { 'X-Admin-Key': k }, cache: 'no-store' })).status; } catch (e) { /* offline oder ungültige Zeichen */ }
+    if ($('unGo')) $('unGo').disabled = false;
+    if (st === 200) { localStorage.setItem(ME_KEY, '1'); toast('Freigeschaltet'); showAvSheet(); }
+    else toast(st === 403 ? 'Passwort falsch' : 'Server nicht erreichbar');
+  };
+}
 const riskOk = () => localStorage.getItem(RISK_KEY) === riskDay();
 function confirmRisk() {
   sheet(`<h2>Gefahr pro Hang: bitte bestätigen</h2>
@@ -1646,13 +1667,18 @@ function confirmRisk() {
     await showAvSheet(); const b = document.querySelector('.segb[data-m="risk"]'); if (b && !b.disabled) b.click();
   };
 }
+// Neigungsklassen: gleiche Farben wie terrain.js (SL)
+const SLOPE_CLS = [['#fdd835', '30–35°'], ['#f57c00', '35–40°'], ['#d50000', '40–45°'], ['#7b1fa2', 'über 45°']];
+const slopeKey = () => `<div class="slk">${SLOPE_CLS.map(([c, t]) => `<i><span style="background:${c}"></span>${t}</i>`).join('')}</div><div class="muted small">Unter 30° bleibt die Karte ungefärbt. Lawinen lösen sich meist ab etwa 30° Neigung, können aber bis in flaches Gelände laufen.</div>`;
+function syncLegend() { if (!document.body.classList.contains('wxmap')) legend(SkiTerrain.shown); }
+$('legend').onclick = () => { if (!document.body.classList.contains('wxmap')) showAvSheet(); };
 function legend(m) {
   const el = $('legend');
   if (!m) { el.classList.add('hidden'); return; }
   const old = m === 'risk' && SkiTerrain.bulletins && SkiTerrain.bulletins.every(SkiTerrain.isStale);
   const sw = (c, t) => `<i><span style="background:${c}"></span>${t}</i>`;
   el.innerHTML = m === 'slope'
-    ? '<b>Neigung</b>' + sw('#fdd835', '30°') + sw('#f57c00', '35°') + sw('#d50000', '40°') + sw('#7b1fa2', '45°+')
+    ? `<b>Hangneigung</b><div class="slk">${SLOPE_CLS.map(([c, t]) => sw(c, t)).join('')}</div>`
     : '<b>Gefahr</b>' + sw('#fdd835', 'mittel') + sw('#f57c00', 'erhöht') + sw('#d50000', 'hoch') + sw('#6e001e', 'sehr hoch') + '<i><span class="ausl"></span>Auslauf im Extremfall</i><b class="nov">Kein Verlass, nur zum Ausprobieren</b>' + (old ? '<b class="old">Lawinenbericht abgelaufen</b>' : '');
   el.classList.remove('hidden');
 }
@@ -1705,7 +1731,7 @@ async function hangInfo(p) {
     try { await SkiTerrain.load(); } catch (e) { return; }
     const t = SkiTerrain.at(p.coord); if (!t || state.place !== p) return;
     const el = document.createElement('div');
-    el.innerHTML = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Genau hier <b>${t.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[t.asp]} · ${nf(t.ele)} m</span></li></ul><div class="muted small">Lawinengefahr und Simulation: beim Lawinen-Knopf „Gefahr pro Hang“ einschalten.</div>`;
+    el.innerHTML = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Genau hier <b>${t.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[t.asp]} · ${nf(t.ele)} m</span></li></ul>${riskOn() ? '<div class="muted small">Lawinengefahr und Simulation: beim Lawinen-Knopf „Gefahr pro Hang“ einschalten.</div>' : ''}`;
     $('sheetBody').appendChild(el); return;
   }
   try { await SkiTerrain.load(); await SkiTerrain.loadHang(); } catch (e) { return; }
@@ -2155,7 +2181,7 @@ function renderRoute(fit) {
   const steps = r.steps.map(s => {
     const cls = s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : s.kind === 'bus' ? 'bus' : `d${s.diff ?? 1}`;
     const ic = ico(s.kind === 'lift' ? 'lift' : s.kind === 'walk' ? 'walk' : s.kind === 'bus' ? 'bus' : 'ski');
-    const rw = s.risk ? `<div class="sm" style="color:${SkiTerrain.RISK_COL[s.risk.cls]};font-weight:600">⚠ Skiroute: nicht präpariert, nur gesichert wenn offen · steilste Stelle ${s.risk.steep}° · Lawinenstufe ${s.risk.level}</div>` : '';
+    const rw = s.risk ? `<div class="sm" style="color:${riskOn() ? SkiTerrain.RISK_COL[s.risk.cls] : '#b45309'};font-weight:600">⚠ Skiroute: nicht präpariert, nur gesichert wenn offen · steilste Stelle ${s.risk.steep}° · Lawinenstufe ${s.risk.level}</div>` : '';
     const zu = s.kind === 'lift' && !s.riding && shutNow.includes(s.name);
     return `<li><span class="si ${cls}${zu ? ' shut' : ''}">${ic}</span><span><div class="st">${esc(s.label)}${s.sub ? ` <span class="pname notranslate">${esc(s.sub)}</span>` : ''}</div><div class="sm">${s.kind === 'bus' ? esc(s.info) : `${fmtLen(s.len)} · ${fmtMin(s.time)}`}${zu ? ' · <b class="zu">Geschlossen</b>' : ''}</div>${rw}</span></li>`;
   }).join('');

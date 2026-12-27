@@ -394,18 +394,18 @@ const CableLayer = {
   onAdd(m, gl) {
     this.gl = gl;
     const vs = `attribute vec3 a_pos; attribute vec3 a_oth; attribute float a_side; attribute vec4 a_col; attribute float a_w;
-      uniform float u_k; uniform mat4 u_m; uniform vec2 u_res; varying vec4 v_col; varying float v_e; varying float v_h;
+      uniform float u_k; uniform float u_cut; uniform mat4 u_m; uniform vec2 u_res; varying vec4 v_col; varying float v_e; varying float v_h;
       void main() { vec4 p = u_m * vec4(a_pos, 1.0), o = u_m * vec4(a_oth, 1.0);
         vec2 a = p.xy / p.w, b = o.xy / o.w, d = (b - a) * u_res; float L = length(d);
         vec2 n = L > 0.0 ? vec2(-d.y, d.x) / L : vec2(0.0, 1.0);
         v_h = a_w * u_k * 0.5; v_e = a_side * (v_h + 1.0); // 1 px Rand zum Weichzeichnen der Kante
-        p.xy += n * v_e * 2.0 / u_res * p.w; p.z -= 0.0004 * p.w; gl_Position = p; v_col = a_col; }`;
+        p.xy += n * v_e * 2.0 / u_res * p.w; p.z -= 0.0004 * p.w; gl_Position = p; v_col = a_col * vec4(1.0, 1.0, 1.0, u_cut > 0.0 ? smoothstep(u_cut * 0.84, u_cut, p.w) : 1.0); }`; // Seile auf dem ausgeblendeten Berg (cut.js) weg
     const fs = `precision mediump float; varying vec4 v_col; varying float v_e; varying float v_h; void main() { float a = v_col.a * clamp(v_h + 0.5 - abs(v_e), 0.0, 1.0); gl_FragColor = vec4(v_col.rgb * a, a); }`;
     const sh = (t, src) => { const x = gl.createShader(t); gl.shaderSource(x, src); gl.compileShader(x); return x; };
     const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr);
     this.pr = pr; this.buf = gl.createBuffer(); this.loc = {};
     ['a_pos', 'a_oth', 'a_side', 'a_col', 'a_w'].forEach(k => this.loc[k] = gl.getAttribLocation(pr, k));
-    this.u = { m: gl.getUniformLocation(pr, 'u_m'), res: gl.getUniformLocation(pr, 'u_res'), k: gl.getUniformLocation(pr, 'u_k') };
+    this.u = { m: gl.getUniformLocation(pr, 'u_m'), res: gl.getUniformLocation(pr, 'u_res'), k: gl.getUniformLocation(pr, 'u_k'), cut: gl.getUniformLocation(pr, 'u_cut') };
     this.rebuild();
   },
   rebuild() {
@@ -440,6 +440,7 @@ const CableLayer = {
     for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let v = 0; for (let k = 0; k < 4; k++) v += M[k * 4 + r] * S[c * 4 + k]; R[c * 4 + r] = v; }
     gl.useProgram(this.pr);
     gl.uniformMatrix4fv(this.u.m, false, R); gl.uniform2f(this.u.res, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.uniform1f(this.u.cut, flat || typeof Cut === 'undefined' ? 0 : Cut.px());
     gl.uniform1f(this.u.k, Math.max(0.5, Math.min(1.3, 0.65 + (map.getZoom() - 11) * 0.16))); // weit weg schmaler, nah breiter
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
     const st = 48, L = this.loc;
@@ -503,14 +504,14 @@ const LiftLabels = {
     const z = map.getZoom(), flat = !map.getTerrain(), names = !flat && z >= 12.5;
     if (!G || (!names && !this.shut.size) || z < 10) return;
     if (this.dirty) this.atlas(gl);
-    const tr = map.transform, M = tr.modelViewProjectionMatrix, ws = tr.worldSize, w = tr.width, h = tr.height, V = [], boxes = [];
+    const tr = map.transform, M = tr.modelViewProjectionMatrix, ws = tr.worldSize, w = tr.width, h = tr.height, V = [], boxes = [], cut = flat || typeof Cut === 'undefined' ? 0 : Cut.px();
     const hit = b => boxes.some(o => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]);
     const quad = (p, r, cw, ch, ux, uy, off) => { // Mitte p, Richtung (ux, uy), off = Pixel quer zum Seil nach oben
       const cx = p[0] + uy * off, cy = p[1] - ux * off, W = p[3], Z = p[2] - 0.0008 * W;
       const v = (a, b) => { const X = cx + ux * a * cw / 2 - uy * b * ch / 2, Y = cy + uy * a * cw / 2 + ux * b * ch / 2; V.push((X / w * 2 - 1) * W, (1 - Y / h * 2) * W, Z, W, (r[0] + (a + 1) / 2 * r[2]) / this.W, (r[1] + (b + 1) / 2 * r[3]) / this.Hh); };
       v(-1, -1); v(1, -1); v(-1, 1); v(1, -1); v(1, 1); v(-1, 1);
     };
-    const inside = p => p && p[0] > -40 && p[1] > -40 && p[0] < w + 40 && p[1] < h + 40;
+    const inside = p => p && p[3] > cut && p[0] > -40 && p[1] > -40 && p[0] < w + 40 && p[1] < h + 40;
     this.shut.forEach(si => { // X zuerst: sie haben Vorrang vor Namen
       const C = CABLE[si]; if (!C) return;
       [0.2, 0.8].forEach(f => { const p = this.at(C, f, M, ws, flat, w, h); if (!inside(p)) return; const q = this.X / 2; const b = [p[0] - q, p[1] - q, p[0] + q, p[1] + q]; if (hit(b)) return; boxes.push(b); quad(p, this.xr, this.X, this.X, 1, 0, 0); });
@@ -1031,7 +1032,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v97';
+window.SKINAVI_VER = 'v98';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {

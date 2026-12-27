@@ -42,6 +42,7 @@ const SkiTerrain = (() => {
   }
   // Wert an einer Stelle: Neigung (°), Ausrichtung (0..7), Höhe (m)
   const ready = () => !!px;
+  const grid = () => px && { px, w: meta.w, h: meta.h, mx0: meta.mx0, my0: meta.my0, mx1: meta.mx1, my1: meta.my1 }; // Rohraster für cut.js
   function at(c) {
     if (!px) return null;
     const [mx, my] = merc(c[0], c[1]);
@@ -403,6 +404,6 @@ const SkiTerrain = (() => {
   });
   function hideOverlay(map) { if (map.getLayer('terrain-ov')) map.setLayoutProperty('terrain-ov', 'visibility', 'none'); shown = null; full = false; }
 
-  return { load, loadHang, loadWind, setWind, drift, get windAt() { return windAt; }, ready, at, profile, loadAvalanche, dangerAt, risk, worst, simulate, slab, layer, effective, score, clsOf, REACH, isStale, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get opacity() { return opacity; }, get full() { return full; }, get bulletins() { return bulletins; },
+  return { load, loadHang, loadWind, setWind, drift, get windAt() { return windAt; }, ready, grid, at, profile, loadAvalanche, dangerAt, risk, worst, simulate, slab, layer, effective, score, clsOf, REACH, isStale, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get opacity() { return opacity; }, get full() { return full; }, get bulletins() { return bulletins; },
     ASP_DE, LEVEL_DE, LEVEL_COL, PROB_DE, RISK_DE, RISK_COL, REGION_DE, regionOf };
 })();

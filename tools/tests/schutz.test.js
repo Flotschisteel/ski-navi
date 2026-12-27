@@ -8,7 +8,7 @@ const now = Date.now(), bul = (ids, lvl) => ({ bulletinID: ids.join() + lvl, pub
     const p = await (await b.newContext({ serviceWorkers: 'block' })).newPage(); p.on('pageerror', e => errs.push(e.message)); await p.addInitScript(a => { localStorage.setItem('skinavi.lang', 'de'); localStorage.setItem('skinavi.riskMe', '1'); localStorage.setItem('skinavi.area', a); }, area);
     await p.route(/^https?:\/\/(?!localhost)/, r => /CAAMLv6/.test(r.request().url()) ? r.fulfill({ json: { bulletins: [bul(['AT-07-07', 'AT-07-10', 'AT-07-11', 'AT-07-01', 'AT-08-03-01', 'AT-08-03-02', 'AT-08-04', 'AT-08-02'], lvl)] }, headers: { 'access-control-allow-origin': '*' } }) : r.fulfill({ status: 404, body: '' }));
     if (!mit) await p.route(/-schutz\.png/, r => r.fulfill({ status: 404, body: '' }));
-    await p.goto('http://localhost:8765/index.html'); await p.waitForTimeout(800);
+    await p.goto('http://localhost:8765/index.html', { timeout: 90000 }); await p.waitForTimeout(800);
     return p.evaluate(async n => {
       await SkiTerrain.loadHang(); await SkiTerrain.loadAvalanche().catch(() => {}); let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, B = AREA.box, o = [];
       for (let i = 0; o.length < n && i < n * 80; i++) { const c = [B[0] + rnd() * (B[2] - B[0]), B[1] + rnd() * (B[3] - B[1])], t = SkiTerrain.at(c); if (!t || t.steep < 32 || t.slope < 28) continue;

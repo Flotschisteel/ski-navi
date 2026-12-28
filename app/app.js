@@ -96,7 +96,7 @@ function set3d(on) {
   else { map.setTerrain(null); if (cam) map.easeTo({ pitch: 0, bearing: 0, duration: 600 }); }
   $('btn3d').textContent = on ? '2D' : '3D';
   Bauten.show();
-  liftGround();
+  liftGround(); stackLayers();
 }
 // Nur der eigene Tipp auf 2D/3D wird gemerkt. Früher speicherte auch der Netz-Notbehelf unten „2D“ → Karte blieb nach einem
 // Funkloch bei jedem Start flach (Flo 23.12.). Neuer Schlüssel, damit so entstandene alte Werte nicht mehr gelten.
@@ -121,52 +121,62 @@ map.on('moveend', () => { setTimeout(() => { if (map._elevationFreeze && !map.is
 let demErrors = 0, demOk = false, demOff = false, demT = 0;
 map.on('sourcedata', e => { if (e.sourceId === 'dem' && e.tile && e.tile.state === 'loaded') { demOk = true; demErrors = 0; } });
 map.on('error', e => {
-  if (e.sourceId === 'dem' && is3d && !demOk && ++demErrors >= 3) { demOff = true; set3d(false); toast('3D-Gelände lädt nicht, zeige kurz 2D'); demRetry(); }
+  if (e.sourceId !== 'dem' || !is3d || demOk || ++demErrors < 3 || demAsk) return;
+  // wackeliges Netz: erst nachfragen, ob wirklich gar nichts kommt (2 Versuche), sonst klappt die Karte unnötig um
+  demAsk = true; demProbe().then(ok => ok || demProbe()).then(ok => { demAsk = false; demErrors = 0; if (ok || demOk || !is3d) return; demOff = true; set3d(false); toast('3D-Gelände lädt nicht, zeige kurz 2D'); demRetry(); });
 });
+let demAsk = false;
+const demProbe = () => {
+  const n = 2 ** 10, la = AREA.center[1] * Math.PI / 180;
+  const x = Math.floor((AREA.center[0] + 180) / 360 * n), y = Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n);
+  return fetch(DEM_URL.replace('{z}', 10).replace('{x}', x).replace('{y}', y)).then(r => r.ok, () => false);
+};
 function demRetry() {
   clearTimeout(demT);
   demT = setTimeout(async () => {
     if (!demOff) return;
-    const n = 2 ** 10, la = AREA.center[1] * Math.PI / 180;
-    const x = Math.floor((AREA.center[0] + 180) / 360 * n), y = Math.floor((1 - Math.log(Math.tan(la) + 1 / Math.cos(la)) / Math.PI) / 2 * n);
-    const ok = await fetch(DEM_URL.replace('{z}', 10).replace('{x}', x).replace('{y}', y)).then(r => r.ok, () => false);
+    const ok = await demProbe();
     if (!demOff) return;
     if (ok) { demOff = false; demErrors = 0; set3d(true); } else demRetry();
   }, 5000);
 }
 addEventListener('online', () => { if (demOff) demRetry(); });
 
+// Ebenenfolge für 3D: erst alles, was auf dem Gelände liegt (Flächen, Linien, Bilder), dann alles Stehende (Häuser, Seile, Schilder).
+// Jeder Wechsel dazwischen lässt MapLibre das ganze Gelände noch einmal zeichnen und braucht je Kachel eine weitere 1024er-Textur; bei
+// 3 Durchgängen reichte der Texturspeicher (30) nicht und alles wurde in jedem Bild neu gemalt. In 2D liegt die Route über den Seilen.
+const LIES = /^(background|fill|line|raster|hillshade)$/, ROUTE_LAYERS = ['alts-case', 'alts', 'alts-hit', 'route-walk', 'route-casing', 'route'];
+function stackLayers() {
+  if (!map.getLayer('route') || !map.getLayer('lift-labels')) return;
+  const o = map.style._order, lies = id => LIES.test(map.style._layers[id].type);
+  if (is3d) { const top = o.find(id => !lies(id)); if (top) o.slice(o.indexOf(top)).filter(lies).forEach(id => map.moveLayer(id, top)); }
+  else if (o.indexOf('route') < o.indexOf('lift-cables')) ROUTE_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id, 'lift-labels'));
+}
+
 async function loadData() {
   const r = await fetch(AREA.files.ski);
   if (!r.ok) throw new Error('Daten ' + r.status);
   const txt = await r.text();
   let h = txt.length; for (let i = 0; i < txt.length; i += 61) h = (h * 31 + txt.charCodeAt(i)) | 0; // Fingerabdruck der Pistendaten
-  return { osm: JSON.parse(txt), fp: AREA.files.ski + '|' + txt.length + '|' + h };
+  return { osm: JSON.parse(txt), fp: [txt.length, h] };
 }
-// Routennetz: die teure Lücken-Suche (Fußwege zwischen Pisten/Liften) einmal rechnen und im Handy speichern.
-// Ab dem 2. Start nur noch laden (Graph identisch, geprüft per Fingerabdruck der Daten + GRAPH_VER in graph.js).
-const PACK_URL = fp => '/__graphpack/' + encodeURIComponent(fp);
-async function loadPack(fp) {
-  try {
-    const c = await caches.open('graphpack'), r = await c.match(PACK_URL(fp)); if (!r) return null;
-    const buf = await r.arrayBuffer(), hd = new Int32Array(buf, 0, 3), m = hd[2];
-    return { v: hd[0], n: hd[1], a: new Int32Array(buf, 12, m), b: new Int32Array(buf, 12 + 4 * m, m), d: new Float64Array(buf.slice(12 + 8 * m)) };
-  } catch (e) { return null; }
+// Routennetz: die teure Lücken-Suche (Fußwege zwischen Pisten/Liften, am Handy ~1 s) ist vorab gerechnet: tools/graphpack.js → data/<gebiet>.pack.
+// Der Graph ist identisch. Passt die Datei nicht zu den Pistendaten (Fingerabdruck, GRAPH_VER), rechnet buildGraph selbst.
+const PACK_P = fetch(AREA.files.ski.replace('.json', '.pack')).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+function readPack(buf, fp) {
+  if (!buf || buf.byteLength < 20) return null;
+  const [v, n, m, len, h] = new Int32Array(buf, 0, 5), u = new Uint8Array(buf, 20); if (len !== fp[0] || h !== fp[1]) return null;
+  const a = new Int32Array(m), b = new Int32Array(m); let p = 0, last = 0;
+  const num = () => { let x = 0, s = 0, c; do { c = u[p++]; x |= (c & 127) << s; s += 7; } while (c > 127); return x & 1 ? -(x + 1) / 2 : x / 2; };
+  for (let k = 0; k < m; k++) { a[k] = last += num(); b[k] = last + num(); }
+  return p === u.length ? { v, n, a, b } : null;
 }
-async function savePack(fp, p) {
-  try {
-    const m = p.a.length;
-    const c = await caches.open('graphpack');
-    for (const k of await c.keys()) await c.delete(k); // nur die aktuelle Fassung behalten
-    await c.put(PACK_URL(fp), new Response(new Blob([new Int32Array([p.v, p.n, m]), p.a, p.b, p.d])));
-  } catch (e) {}
-}
+if (window.caches) caches.delete('graphpack').catch(() => {}); // alter Zwischenspeicher bis v103
 // Pistendaten sofort laden und den Routen-Graphen bauen – parallel zur Karte, nicht erst nach deren „load“
 // (das kommt erst, wenn alle Kacheln der ersten Ansicht da sind: am Handy oft Sekunden später)
 const DATA_P = loadData().then(async ({ osm, fp }) => {
-  const segs = SkiGraph.extractSegments(osm), pack = await loadPack(fp);
+  const segs = SkiGraph.extractSegments(osm), pack = readPack(await PACK_P, fp);
   const g = SkiGraph.buildGraph(segs, pack); g.LIFT_NAMES = SkiGraph.LIFT_NAMES;
-  if (g.walkPack !== pack) setTimeout(() => savePack(fp, g.walkPack), 3000); // nach dem Start speichern
   return { segs, g };
 });
 DATA_P.catch(() => {});
@@ -282,6 +292,7 @@ onMapReady(async () => {
   if (is3d) map.jumpTo({ pitch: 50, bearing: -15, zoom: map.getZoom() + 0.9 });
   // Beschriftungen (Orte, Gipfel) über Pisten und Lifte legen
   LABEL_LAYERS.forEach(id => map.getLayer(id) && map.moveLayer(id));
+  stackLayers(); map.on('styledata', stackLayers);
   map.once('idle', () => $('splash').classList.add('done')); setTimeout(() => $('splash').classList.add('done'), 2500); // nicht ewig auf die letzte Kachel warten
   LiftLive.start(G, liftLiveMap, liftChip); liftChip();
   geoInit(); afterAreaSwitch();
@@ -1031,7 +1042,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v103';
+window.SKINAVI_VER = 'v104';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -2672,7 +2683,13 @@ let lastTouchEnd = 0;
 document.addEventListener('touchend', e => { const now = Date.now(); if (now - lastTouchEnd < 350 && !e.target.closest('#map')) e.preventDefault(); lastTouchEnd = now; }, { passive: false });
 
 // Offline-Fähigkeit (App + Daten + angesehene Karte)
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) {
+  // Die App startet aus dem eigenen Speicher (sofort, auch bei schlechtem Netz). Ist inzwischen eine neue Fassung da und wurde noch nichts
+  // angetippt, einmal neu laden; sonst gilt sie ab dem nächsten Öffnen.
+  let used = !navigator.serviceWorker.controller, t0 = performance.now(); addEventListener('pointerdown', () => { used = true; }, { capture: true, once: true });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!used && performance.now() - t0 < 30000) { used = true; location.reload(); } });
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
+}
 
 // Anonyme Zählung, welche Bereiche geöffnet werden (nur Summen, siehe rec.js USE)
 [['showSettings', 'Einstellungen'], ['showAbout', 'Über'], ['showFeedback', 'Feedback geöffnet'], ['showEvents', 'Events'], ['showWx', 'Wetter'], ['showAvSheet', 'Lawine'], ['showCatQuery', 'Kategorie-Suche']].forEach(([fn, label]) => {

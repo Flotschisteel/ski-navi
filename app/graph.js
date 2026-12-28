@@ -203,7 +203,7 @@
     segs.forEach(s => { if (s.kind === 'lift') { isLiftEnd.add(s.nodeIds[0]); isLiftEnd.add(s.nodeIds[s.nodeIds.length - 1]); } });
     const walk = (i, j, d) => add(i, j, { cost: 10 + d / WALK_SPEED + climbCost(i, j), kind: 'walk', len: d });
     if (pack && pack.v === GRAPH_VER && pack.n === nodes.length) {
-      for (let k = 0; k < pack.a.length; k++) walk(pack.a[k], pack.b[k], pack.d[k]);
+      for (let k = 0; k < pack.a.length; k++) walk(pack.a[k], pack.b[k], dist(nodes[pack.a[k]], nodes[pack.b[k]]));
       return { nodes, ele, edges, segs, near, walkPack: pack };
     }
     const PA = [], PB = [], PD = [];

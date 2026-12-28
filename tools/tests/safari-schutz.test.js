@@ -25,13 +25,14 @@ const schutz = () => {
       const violett = async bmp => { const gl = Object.assign(document.createElement('canvas'), { width: 256, height: 256 }).getContext('webgl', { preserveDrawingBuffer: true }), t = gl.createTexture(), f = gl.createFramebuffer(), d = new Uint8Array(262144); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bmp); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.readPixels(0, 0, 256, 256, gl.RGBA, gl.UNSIGNED_BYTE, d); let v = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] && d[i + 2] > d[i]) v++; return v / 65536; };
       const c = [10.113971, 47.213954], x = Math.floor((c[0] + 180) / 360 * 16384), y = Math.floor(maplibregl.MercatorCoordinate.fromLngLat(c).y * 16384), xy = z => [x >> (14 - z), y >> (14 - z)];
       const out = { noisy, raster: sum(SkiTerrain.grid().px), hoehen: sum(await Dem.heights(13, ...xy(13))), punkt: await SkiTerrain.fine(c), nah: await violett(await Dem.slope(14, x, y)), seil: Math.round(Math.max(...Object.values(CABLE).flatMap(s => s.dh || []))) };
-      const g = SkiTerrain.grid(); out.fern = await violett(await Dem.raster({ mx0: g.mx0, mx1: g.mx1, my0: g.my0, my1: g.my1 }, 12, ...xy(12))); return out;
+      const g = SkiTerrain.grid(); { const o = map.style._order.map(id => LIES.test(map.style._layers[id].type)); out.folge = o.lastIndexOf(true) < o.indexOf(false); } out.fern = await violett(await Dem.raster({ mx0: g.mx0, mx1: g.mx1, my0: g.my0, my1: g.my1 }, 12, ...xy(12))); return out;
     });
     ok(!errs.length, (mit ? 'mit' : 'ohne') + ' Schutz: keine Skriptfehler ' + errs.slice(0, 2)); return r;
   };
   const [a, m] = await Promise.all([run(false), run(true)]);
   ok(!a.noisy && m.noisy, 'Safari-Schutz ist nachgestellt');
   for (const k of ['raster', 'hoehen', 'punkt', 'nah', 'fern', 'seil']) ok(JSON.stringify(a[k]) === JSON.stringify(m[k]), `${k}: gleich mit und ohne Schutz (${JSON.stringify(a[k])}${JSON.stringify(a[k]) === JSON.stringify(m[k]) ? '' : ' / ' + JSON.stringify(m[k])})`);
+  ok(a.folge, 'Ebenen in 3D: erst alles Liegende, dann alles Stehende (sonst wird das Gelände mehrfach gezeichnet)');
   ok(a.nah < 0.3 && a.nah > 0.005, `Kriegerhorn: ${Math.round(a.nah * 100)} % der Kachel über 45°`);
   await b.close(); console.log(fail ? fail + ' Fehler' : 'alle ok'); process.exit(fail ? 1 : 0);
 })();

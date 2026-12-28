@@ -1,11 +1,11 @@
 // A2B Ski Service Worker: App + Pistendaten offline, angesehene Kartenkacheln zwischenspeichern
-const VERSION = 'v103';
+const VERSION = 'v104';
 const SHELL = ['./', 'index.html', 'style.css', 'boot.js', 'app.js', 'nav.js', 'cut.js', 'areas.js', 'graph.js', 'lifts.js', 'search.js', 'poi.js', 'dem.js', 'terrain.js', 'bauten.js', 'weather.js', 'basemap.js', 'icons.js', 'i18n.js', 'rec.js', 'bus.js', 'apres.js', 'sos.js', 'datenschutz.html', 'nutzungsbedingungen.html', 'impressum.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'qr.svg'];
 const TILE_HOSTS = /(elevation-tiles-prod\/terrarium|tiles\.openfreemap\.org\/(planet\/\d|fonts))/;
 const MAX_TILES = 6000;
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open('shell-' + VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open('shell-' + VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('shell-') && k !== 'shell-' + VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -44,17 +44,19 @@ self.addEventListener('fetch', e => {
     }));
     return;
   }
-  // Eigener Code: Netz zuerst (immer aktuell); bei schlechtem Netz am Berg nach 3 s den gespeicherten nehmen
+  // Eigener Code: sofort aus dem Speicher dieser Fassung (früher: bei jedem Start ~25 Dateien übers Netz, am Berg bis 3 s Warten).
+  // Im Hintergrund nachfragen, damit sich eine beim Update halb gemischte Fassung von selbst heilt. Neue Fassung = VERSION hochzählen.
+  const own = SHELL.includes(url.pathname.slice(1) || './');
   e.respondWith((async () => {
     const cache = await caches.open('shell-' + VERSION);
-    const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; });
     // Cloudflare leitet x.html auf /x um; eine umgeleitete Antwort lehnt der Browser beim Seitenaufruf ab → als normale Antwort ausgeben
     const plain = r => (r && r.redirected ? new Response(r.body, { status: r.status, headers: r.headers }) : r);
     const cached = async () => plain(await caches.match(e.request, { ignoreSearch: true }));
+    const hit = own && plain(await cache.match(e.request, { ignoreSearch: true }));
+    if (hit) { e.waitUntil(new Promise(r => setTimeout(r, 4000)).then(() => fetch(url.origin + url.pathname, { cache: 'no-cache' })).then(r => r.ok && cache.put(url.origin + url.pathname, r)).catch(() => {})); return hit; }
+    // Übriges (Events, Après-Ski): Netz zuerst, nach 3 s der Speicher
+    const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request, r.clone()); return r; });
     const slow = new Promise(res => setTimeout(async () => res(await cached()), 3000));
-    try {
-      const r = await Promise.race([net, slow.then(c => c || net)]);
-      return r;
-    } catch (err) { return (await cached()) || plain(await caches.match('./')); }
+    try { return await Promise.race([net, slow.then(c => c || net)]); } catch (err) { return (await cached()) || plain(await caches.match('./')); }
   })());
 });

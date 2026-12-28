@@ -5,31 +5,21 @@ const SkiTerrain = (() => {
   const ASP_DE = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
   let meta = null, px = null, loading = null;
   let hang = null, aus = null, hoehe = null, sch = null, hw = 0, hh = 0; // Lawinengelände (tools/hang.py): Neigung im Umkreis, Auslauf, Höhe für die Simulation; sch = Wald und Verbauung (tools/schutz.py)
-  // PNG → Uint8 (n Kanäle je Punkt), Zwischen-Canvas gleich wieder frei (iPhone-Speicher)
-  async function pngData(url, n) {
-    const img = new Image(); img.src = url; await img.decode();
-    const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
-    const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0);
-    const d = cx.getImageData(0, 0, cv.width, cv.height).data, o = new Uint8Array(cv.width * cv.height * n);
-    for (let i = 0, j = 0; i < d.length; i += 4) for (let k = 0; k < n; k++) o[j++] = d[i + k];
-    cv.width = cv.height = 0;
-    return o;
-  }
+  // PNG → Uint8 (n Kanäle je Punkt), ohne Canvas (siehe dem.js)
+  const pngData = (url, n) => Dem.png(url, n);
   const merc = (lon, lat) => [(lon + 180) / 360, (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2];
 
   function load() {
     if (loading) return loading;
     loading = (async () => {
-      meta = await (await fetch(AREA.files.terrain + '.json')).json();
-      const img = new Image(); img.src = AREA.files.terrain + '.png'; await img.decode();
-      const cv = document.createElement('canvas'); cv.width = meta.w; cv.height = meta.h;
-      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(img, 0, 0);
-      px = cx.getImageData(0, 0, meta.w, meta.h).data;
+      const [j, d] = await Promise.all([fetch(AREA.files.terrain + '.json').then(r => r.json()), Dem.png(AREA.files.terrain + '.png', 4, true)]);
+      meta = j;
       const [a, b] = [merc(...meta.corners[0]), merc(...meta.corners[2])];
       hw = meta.w >> 1; hh = meta.h >> 1;
       meta.mx0 = a[0]; meta.my0 = a[1]; meta.mx1 = b[0]; meta.my1 = b[1];
-      return true;
+      px = d; return true;
     })();
+    loading.catch(() => { loading = null; }); // Funkloch: nächster Aufruf versucht es neu
     return loading;
   }
   // Lawinengelände extra laden: Bus und Fußwege brauchen nur die Höhe und sollen darauf nicht warten.
@@ -358,13 +348,10 @@ const SkiTerrain = (() => {
   function overlay(map, mode) {
     if (!px) return;
     const subtle = mode === 'slope-subtle'; if (subtle) mode = 'slope'; // Normalzustand der Karte: Neigung nur zart
+    if (mode !== 'slope') { // Gefahr: auf ein Canvas malen; die Neigung kommt je Kachel aus dem Hintergrund-Thread (schnellerer Start, ~30 MB weniger)
     if (!canvas) { canvas = document.createElement('canvas'); canvas.width = meta.w; canvas.height = meta.h; }
     const cx = canvas.getContext('2d'), out = cx.createImageData(meta.w, meta.h), o = out.data, W = meta.w, H = meta.h;
     const put = (i, c, a) => { o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = a; };
-    if (mode === 'slope') {
-      const SL = [[45, [123, 31, 162]], [40, [213, 0, 0]], [35, [245, 124, 0]], [30, [253, 216, 53]]];
-      for (let i = 0; i < px.length; i += 4) if (px[i] >= 30) put(i, SL.find(z => px[i] >= z[0])[1], 190);
-    } else {
       const RC = [null, [253, 216, 53], [245, 124, 0], [213, 0, 0], [110, 0, 30]];
       // Gefahr hängt nur von Region, Höhe, Ausrichtung und Neigung ab → wirksame Stufe je Kombination einmal rechnen, dann nachschlagen
       const REG = new Map(), effs = [], clsA = new Int8Array(W * H), sizeA = [], regA = new Uint8Array(W * H);
@@ -388,8 +375,8 @@ const SkiTerrain = (() => {
         const sx = ((x >> 1) + aus[i] - 128) * 2, sy = ((y >> 1) + aus[i + 1] - 128) * 2, q = sy * W + sx;
         if (Math.max(clsA[q], clsA[q + 1], clsA[q + W], clsA[q + W + 1]) >= 3 && ang >= REACH[sizeA[regA[q]] || 2]) put(k * 4, [57, 73, 200], (x + y) % 8 < 4 ? 190 : 80);
       }
-    }
-    cx.putImageData(out, 0, 0);
+      cx.putImageData(out, 0, 0);
+    } else if (canvas) { canvas.width = canvas.height = 0; canvas = null; }
     // Als Kacheln ausliefern (Bild-/Canvas-Quellen werden im 3D-Gelände nur teilweise gezeichnet)
     ovVersion++;
     if (map.getLayer('terrain-ov')) map.removeLayer('terrain-ov');
@@ -400,69 +387,23 @@ const SkiTerrain = (() => {
     shown = mode; full = !subtle;
   }
   let ovVersion = 0;
-  // Aus der Nähe (ab Zoom 14) wird die Neigung direkt aus den Höhenkacheln gerechnet, die das 3D-Gelände ohnehin lädt: 6,5 statt 13 m je
-  // Bildpunkt und scharfe Grenzen statt verwaschener Flecken (Flo 27.12.: „überarbeite auch die Genauigkeit“). Gefahr bleibt am Raster.
-  async function slopeFine(url, z, x, y, pt) {
-    const mk = n => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(n, n) : Object.assign(document.createElement('canvas'), { width: n, height: n });
-    const C = self.a2bSlope || (self.a2bSlope = { h: new Map(), s: new Map() }), k = Math.pow(2, z - 14), tx = Math.floor(x / k), ty = Math.floor(y / k), key = tx + '/' + ty;
-    const memo = (m, id, max, f) => { let p = m.get(id); if (!p) { p = f(); m.set(id, p); p.catch(() => m.delete(id)); if (m.size > max) m.delete(m.keys().next().value); } return p; };
-    const load = (X, Y) => memo(C.h, X + '/' + Y, 30, async () => {
-      const res = await fetch(url.replace('{x}', X).replace('{y}', Y)); if (!res.ok) throw new Error('dem ' + res.status);
-      const bmp = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), g = mk(256).getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
-      const d = g.getImageData(0, 0, 256, 256).data, H = new Float32Array(65536);
-      for (let i = 0; i < 65536; i++) H[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
-      return H;
-    });
-    // Höhen mit 2 und Neigung mit 1 Bildpunkt Rand aus den Nachbarkacheln (lädt das Gelände auch), sonst sieht man die Kachelkanten
-    const { S, H } = await memo(C.s, key, 16, async () => {
-      const soft = p => p.catch(() => null), [M, w, e, n, u] = await Promise.all([load(tx, ty), soft(load(tx - 1, ty)), soft(load(tx + 1, ty)), soft(load(tx, ty - 1)), soft(load(tx, ty + 1))]);
-      const H = new Float32Array(260 * 260), S = new Float32Array(258 * 258), mpp = 40075016.7 / Math.cosh(Math.PI * (1 - 2 * (ty + 0.5) / 16384)) / (256 * 16384);
-      const cl = v => Math.max(0, Math.min(255, v)), get = (i, j) => { // fehlt der Nachbar: Gefälle am Rand fortsetzen
-        const N = i < 0 ? w : i > 255 ? e : j < 0 ? n : j > 255 ? u : M, out = (i < 0 || i > 255) && (j < 0 || j > 255);
-        if (N && !out) return N[((j + 256) % 256) * 256 + (i + 256) % 256];
-        const a = cl(i), b = cl(j); return 2 * M[b * 256 + a] - M[cl(2 * b - j) * 256 + cl(2 * a - i)];
-      };
-      for (let j = -2; j < 258; j++) for (let i = -2; i < 258; i++) H[(j + 2) * 260 + i + 2] = i >= 0 && j >= 0 && i < 256 && j < 256 ? M[j * 256 + i] : get(i, j);
-      for (let j = 0; j < 258; j++) for (let i = 0; i < 258; i++) { const q = (j + 1) * 260 + i + 1; S[j * 258 + i] = Math.atan(Math.hypot(H[q + 1] - H[q - 1], H[q + 260] - H[q - 260]) / 2 / mpp) * 57.29578; }
-      return { S, H };
-    });
-    const at = (A, u, v) => { // bilinear zwischen den Messpunkten; r = Rand des Feldes
-      const r = A === H ? 2 : 1, W = 256 + 2 * r; u = Math.max(0, Math.min(W - 1.001, u - 0.5 + r)); v = Math.max(0, Math.min(W - 1.001, v - 0.5 + r)); const i = u | 0, j = v | 0, a = u - i, b = v - j, q = j * W + i;
-      return (A[q] * (1 - a) + A[q + 1] * a) * (1 - b) + (A[q + W] * (1 - a) + A[q + W + 1] * a) * b;
-    };
-    if (pt) { const w = at(H, pt[0] + 1, pt[1]) - at(H, pt[0] - 1, pt[1]), n = at(H, pt[0], pt[1] + 1) - at(H, pt[0], pt[1] - 1); return { slope: Math.round(at(S, pt[0], pt[1])), ele: Math.round(at(H, pt[0], pt[1])), dir: (Math.atan2(-w, n) * 57.29578 + 360) % 360 }; }
-    const cv = mk(256), g = cv.getContext('2d'), out = g.createImageData(256, 256), o = out.data, x0 = (x % k) * 256 / k, y0 = (y % k) * 256 / k;
-    for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) {
-      const s = at(S, x0 + (i + 0.5) / k, y0 + (j + 0.5) / k); if (s < 29.5) continue;
-      const c = s >= 45 ? [123, 31, 162] : s >= 40 ? [213, 0, 0] : s >= 35 ? [245, 124, 0] : [253, 216, 53], q = (j * 256 + i) * 4;
-      o[q] = c[0]; o[q + 1] = c[1]; o[q + 2] = c[2]; o[q + 3] = 190 * Math.min(1, s - 29.5); // unterste Grenze weich
-    }
-    g.putImageData(out, 0, 0);
-    const b = cv.convertToBlob ? await cv.convertToBlob({ type: 'image/png' }) : await new Promise(r => cv.toBlob(r, 'image/png'));
-    return b.arrayBuffer();
-  }
-  let fineW = null, fineN = 0; const fineQ = new Map();
-  try {
-    if (typeof OffscreenCanvas !== 'undefined' && new OffscreenCanvas(1, 1).getContext('2d')) {
-      fineW = new Worker(URL.createObjectURL(new Blob([slopeFine.toString() + '\nonmessage = async e => { const { id, url, z, x, y } = e.data; try { const buf = await slopeFine(url, z, x, y); postMessage({ id, buf }, [buf]); } catch (err) { postMessage({ id, err: String(err) }); } };'], { type: 'text/javascript' })));
-      fineW.onmessage = e => { const w = fineQ.get(e.data.id); if (!w) return; fineQ.delete(e.data.id); e.data.err ? w.rej(new Error(e.data.err)) : w.res(e.data.buf); };
-      fineW.onerror = () => { fineW = null; fineQ.forEach(w => w.rej(new Error('worker'))); fineQ.clear(); };
-    }
-  } catch (e) { fineW = null; }
-  function slopeTile(z, x, y) {
-    const url = DEM_URL.replace('{z}', 14);
-    return fineW ? new Promise((res, rej) => { const id = ++fineN; fineQ.set(id, { res, rej }); fineW.postMessage({ id, url, z, x, y }); }) : slopeFine(url, z, x, y);
-  }
+  // Neigung aus der Nähe (ab Zoom 14) direkt aus den Höhenkacheln des 3D-Geländes: 6,5 statt 13 m je Bildpunkt und scharfe Grenzen
+  // (Flo 27.12.: „überarbeite auch die Genauigkeit“). Weiter weg und ohne Netz aus dem Raster. Gefahr bleibt am Raster.
+  const slopeTile = (z, x, y) => {
+    const far = () => Dem.raster({ mx0: meta.mx0, mx1: meta.mx1, my0: meta.my0, my1: meta.my1 }, z, x, y);
+    return z >= 14 ? Dem.slope(z, x, y).catch(far) : far();
+  };
   // Neigung, Ausrichtung, Höhe an einer Stelle aus den feinen Höhendaten; null = nicht erreichbar
   async function fine(c) {
     const m = maplibregl.MercatorCoordinate.fromLngLat(c), u = m.x * 16384, v = m.y * 16384, x = Math.floor(u), y = Math.floor(v);
-    try { const r = await Promise.race([slopeFine(DEM_URL.replace('{z}', 14), 14, x, y, [(u - x) * 256, (v - y) * 256]), new Promise((a, b) => setTimeout(b, 3000))]); return { slope: r.slope, ele: r.ele, asp: Math.round(r.dir / 45) % 8 }; } catch (e) { return null; }
+    try { const r = await Promise.race([Dem.point(x, y, (u - x) * 256, (v - y) * 256), new Promise((a, b) => setTimeout(b, 3000))]); return { slope: r.slope, ele: r.ele, asp: Math.round(r.dir / 45) % 8 }; } catch (e) { return null; }
   }
   // Kachel z/x/y aus dem Overlay-Canvas schneiden
   maplibregl.addProtocol('skiov', async (params) => {
     const m = /skiov:\/\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
     const z = +m[1], x = +m[2], y = +m[3], n = Math.pow(2, z);
-    if (z >= 14 && shown === 'slope') try { return { data: await slopeTile(z, x, y) }; } catch (e) { /* kein Netz: Raster unten */ }
+    if (shown === 'slope') return { data: await slopeTile(z, x, y) };
+    if (!canvas) throw new Error('keine Gefahr-Karte');
     const tx0 = x / n, tx1 = (x + 1) / n, ty0 = y / n, ty1 = (y + 1) / n;
     const sx = (tx0 - meta.mx0) / (meta.mx1 - meta.mx0) * meta.w, sw = (tx1 - tx0) / (meta.mx1 - meta.mx0) * meta.w;
     const sy = (ty0 - meta.my0) / (meta.my1 - meta.my0) * meta.h, sh = (ty1 - ty0) / (meta.my1 - meta.my0) * meta.h;
@@ -471,8 +412,7 @@ const SkiTerrain = (() => {
     // Quellbereich auf das Bild begrenzen (Safari zeichnet sonst nichts)
     const cx0 = Math.max(0, sx), cy0 = Math.max(0, sy), cx1 = Math.min(meta.w, sx + sw), cy1 = Math.min(meta.h, sy + sh);
     if (cx1 > cx0 && cy1 > cy0) g.drawImage(canvas, cx0, cy0, cx1 - cx0, cy1 - cy0, (cx0 - sx) / sw * 256, (cy0 - sy) / sh * 256, (cx1 - cx0) / sw * 256, (cy1 - cy0) / sh * 256);
-    const blob = await new Promise(r => t.toBlob(r, 'image/png'));
-    return { data: await blob.arrayBuffer() };
+    return { data: await createImageBitmap(t) };
   });
   function hideOverlay(map) { if (map.getLayer('terrain-ov')) map.setLayoutProperty('terrain-ov', 'visibility', 'none'); shown = null; full = false; }
 

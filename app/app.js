@@ -332,16 +332,7 @@ function skierEl(cls) {
 const DEM = { z: 13, tiles: new Map() };
 async function demTile(x, y) {
   const k = x + '/' + y;
-  if (!DEM.tiles.has(k)) DEM.tiles.set(k, (async () => {
-    const r = await fetch(DEM_URL.replace('{z}', DEM.z).replace('{x}', x).replace('{y}', y));
-    if (!r.ok) throw new Error('dem ' + r.status);
-    const bmp = await createImageBitmap(await r.blob());
-    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
-    const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
-    const d = g.getImageData(0, 0, 256, 256).data, H = new Float32Array(65536);
-    for (let i = 0; i < 65536; i++) H[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
-    return H;
-  })().catch(() => null));
+  if (!DEM.tiles.has(k)) DEM.tiles.set(k, Dem.heights(DEM.z, x, y).catch(() => null));
   return DEM.tiles.get(k);
 }
 async function demAt(ll) {
@@ -1040,7 +1031,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v102';
+window.SKINAVI_VER = 'v103';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -2623,7 +2614,7 @@ map.on('contextmenu', e => { if (state.mode !== 'dir') showPlace(droppedPin(e.ln
 // keep: gleiche Ansicht nur aktualisiert (z. B. Gehwege nachgeladen) → Größe und Scroll-Position bleiben, wie Flo sie gezogen hat
 function sheet(html, keep) { syncMode(); const b = $('sheetBody'), y = b.scrollTop; b.innerHTML = html; $('sheet').classList.remove('hidden'); if (keep) b.scrollTop = y; else { $('sheet').classList.remove('mini'); b.scrollTop = 0; } adjustFabs(); }
 function hideSheet() { syncMode(); $('sheet').classList.add('hidden'); adjustFabs(); }
-function adjustFabs() { const s = $('sheet'); $('fabs').style.bottom = (s.classList.contains('hidden') ? 24 : s.offsetHeight + 12) + 'px'; }
+function adjustFabs() { const s = $('sheet'); $('fabs').style.bottom = (s.classList.contains('hidden') ? 46 : s.offsetHeight + 12) + 'px'; }
 new ResizeObserver(adjustFabs).observe($('sheet'));
 // Blatt unten wie bei Google Maps: nach oben/unten ziehen, rastet ein (klein · halb · groß); Tippen auf den Griff wechselt
 (() => {

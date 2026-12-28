@@ -4,64 +4,10 @@ const DEM_URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}
 const FONT = { r: ['Noto Sans Regular'], b: ['Noto Sans Bold'], i: ['Noto Sans Italic'] };
 const NAME = ['coalesce', ['get', 'name:de'], ['get', 'name']];
 
-// Fels: steile Hänge (> ~35°) halten keinen Schnee → grau getönt, aus den Höhendaten je Kachel berechnet.
-// Die Rechnerei läuft in einem Hintergrund-Thread (Worker), damit Karte und Vorschau dabei nicht ruckeln.
-async function rockCompute(url, z, x, y, signal) {
-  const mk = () => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(256, 256) : Object.assign(document.createElement('canvas'), { width: 256, height: 256 });
-  const res = await fetch(url, { signal });
-  if (!res.ok) throw new Error('dem ' + res.status);
-  const bmp = await createImageBitmap(await res.blob());
-  const cv = mk();
-  const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0);
-  const src = g.getImageData(0, 0, 256, 256), d = src.data, out = g.createImageData(256, 256), o = out.data;
-  const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + 0.5) / Math.pow(2, z)))) ;
-  const mpp = 40075016 * Math.cos(lat) / (256 * Math.pow(2, z));
-  const H = new Float32Array(65536);
-  for (let i = 0; i < 65536; i++) H[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
-  const h = (xx, yy) => H[Math.min(255, Math.max(0, yy)) * 256 + Math.min(255, Math.max(0, xx))];
-  // Neigung mit breiterem Kern (±2 px) und weichem Übergang → keine Treppen-Kacheln beim Hineinzoomen
-  const A = new Float32Array(65536), K = 2;
-  for (let yy = 0; yy < 256; yy++) for (let xx = 0; xx < 256; xx++) {
-    const dx = (h(xx + K, yy) - h(xx - K, yy)) / (2 * K * mpp), dy = (h(xx, yy + K) - h(xx, yy - K)) / (2 * K * mpp);
-    const s = Math.atan(Math.hypot(dx, dy)) * 57.2958;
-    const t = Math.max(0, Math.min(1, (s - 31) / 19)); // 31° → 50°: Schnee → Fels
-    A[yy * 256 + xx] = t * t * (3 - 2 * t);
-  }
-  for (let yy = 0; yy < 256; yy++) for (let xx = 0; xx < 256; xx++) {
-    let a = 0, n = 0;
-    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-      const X = xx + ox, Y = yy + oy; if (X < 0 || Y < 0 || X > 255 || Y > 255) continue; a += A[Y * 256 + X]; n++;
-    }
-    a /= n; if (a < 0.02) continue;
-    const i = (yy * 256 + xx) * 4;
-    o[i] = 112; o[i + 1] = 122; o[i + 2] = 138; o[i + 3] = Math.round(185 * a);
-  }
-  g.putImageData(out, 0, 0);
-  const blob = cv.convertToBlob ? await cv.convertToBlob({ type: 'image/png' }) : await new Promise(r => cv.toBlob(r, 'image/png'));
-  return blob.arrayBuffer();
-}
-let rockWorker = null, rockSeq = 0;
-const rockWait = new Map();
-try {
-  if (typeof OffscreenCanvas !== 'undefined' && new OffscreenCanvas(1, 1).getContext('2d')) {
-    const src = `${rockCompute.toString()}\nonmessage = async e => { const { id, url, z, x, y } = e.data; try { const buf = await rockCompute(url, z, x, y); postMessage({ id, buf }, [buf]); } catch (err) { postMessage({ id, err: String(err) }); } };`;
-    rockWorker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-    rockWorker.onmessage = e => { const w = rockWait.get(e.data.id); if (!w) return; rockWait.delete(e.data.id); e.data.err ? w.rej(new Error(e.data.err)) : w.res(e.data.buf); };
-    rockWorker.onerror = () => { rockWorker = null; rockWait.forEach(w => w.rej(new Error('worker'))); rockWait.clear(); };
-  }
-} catch (e) { rockWorker = null; }
-maplibregl.addProtocol('skirock', async (params, ctrl) => {
+// Fels-Kacheln aus den Höhendaten, gerechnet im Hintergrund-Thread (dem.js)
+maplibregl.addProtocol('skirock', async params => {
   const m = /skirock:\/\/(\d+)\/(\d+)\/(\d+)/.exec(params.url);
-  const z = +m[1], x = +m[2], y = +m[3];
-  const url = DEM_URL.replace('{z}', z).replace('{x}', x).replace('{y}', y);
-  if (rockWorker) {
-    try {
-      const id = ++rockSeq;
-      const buf = await new Promise((res, rej) => { rockWait.set(id, { res, rej }); rockWorker.postMessage({ id, url, z, x, y }); });
-      return { data: buf };
-    } catch (e) { if (rockWorker) throw e; } // Worker kaputt → unten im Hauptthread
-  }
-  return { data: await rockCompute(url, z, x, y, ctrl && ctrl.signal) };
+  return { data: await Dem.rock(+m[1], +m[2], +m[3]) };
 });
 
 const BASEMAP_STYLE = {

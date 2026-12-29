@@ -54,14 +54,14 @@ let fail = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); i
   })(), ...[['Flachau', { longitude: 13.392, latitude: 47.344 }], ['Arlberg', { longitude: 10.268, latitude: 47.129 }], ['zu Hause', { longitude: 16.37, latitude: 48.2 }], ['gesperrt', null]].map(([n, geo]) => (async () => { // 2) erster Start: zuerst Standort
     const p = await open('', {}, geo);
     await p.waitForSelector('.welcome', { timeout: 20000 });
-    ok(!(await p.$('.welcome [data-area]')) && /Zuerst dein Standort/.test(await p.textContent('.welcome')), `Erster Start (${n}): Standort zuerst, keine Gebietsauswahl`);
+    ok(!(await p.$('.welcome [data-area]')) && /nach deinem Standort/.test(await p.textContent('.welcome')), `Erster Start (${n}): Standort zuerst, keine Gebietsauswahl`);
     if (OUT && n === 'Flachau') await p.screenshot({ path: OUT + '/willkommen.png' });
     if (n === 'Flachau') {
-      await p.click('#wNo'); ok(await p.evaluate(() => !$('sheet').classList.contains('hidden') && needWelcome()), 'ohne Häkchen geht es nicht weiter'); await p.check('#tmChk'); await Promise.all([p.waitForNavigation(), p.click('#wNo')]); await ready(p); await p.waitForFunction(() => me && $('toast').textContent, null, { timeout: 15000 }).catch(() => {});
+      await p.click('#wGo'); ok(await p.evaluate(() => !$('sheet').classList.contains('hidden') && needWelcome()), 'ohne Häkchen geht es nicht weiter'); await p.check('#tmChk'); await Promise.all([p.waitForNavigation(), p.click('#wGo')]); await ready(p); await p.waitForFunction(() => me && $('toast').textContent, null, { timeout: 15000 }).catch(() => {});
       const r = await p.evaluate(() => ({ a: AREA_ID, sheet: $('sheet').classList.contains('hidden'), toast: $('toast').textContent, chip: $('areaChip').textContent, me, c: map.getCenter().toArray() }));
       ok(r.a === 'flachau' && r.sheet && /Standort erkannt: Flachau/.test(r.toast) && /Flachau/.test(r.chip) && !!r.me, 'öffnet Flachau von selbst, Umschalter oben ' + JSON.stringify(r)); if (OUT) await p.screenshot({ path: OUT + '/nach-standort.png' });
     } else {
-      await p.check('#tmChk'); await p.click('#wNo'); await p.waitForTimeout(2500);
+      await p.check('#tmChk'); await p.click('#wGo'); await p.waitForTimeout(2500);
       const r = await p.evaluate(() => ({ a: AREA_ID, hid: $('sheet').classList.contains('hidden'), t: $('sheetBody').textContent, pins: document.querySelectorAll('#sheetBody [data-area]').length }));
       if (n === 'Arlberg') ok(r.a === 'arlberg' && r.hid, 'bleibt am Arlberg'); else { ok(r.pins === 2 && /Wo fährst du/.test(r.t), n + ': Gebiet selbst wählen'); if (OUT) await p.screenshot({ path: `${OUT}/${n.replace(' ', '-')}.png` });
         await Promise.all([p.waitForNavigation(), p.click('[data-area=flachau]')]); await ready(p); ok(await p.evaluate(() => AREA_ID === 'flachau' && !needWelcome()), n + ': gewähltes Gebiet lädt'); }

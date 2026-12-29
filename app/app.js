@@ -1042,7 +1042,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v104';
+window.SKINAVI_VER = 'v105';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1060,11 +1060,10 @@ const firstRun = () => !I18N.chosen || !localStorage.getItem(BETA_KEY) || !REC.a
 const needWelcome = () => firstRun() || !termsOk();
 // Das Wichtigste steht sichtbar beim Häkchen, auch die Haftung: versteckte, ungewöhnliche Klauseln gelten nicht (§ 864a ABGB)
 const termsKey = () => `<ul class="tmkey"><li>Karte und Routen können falsch, unvollständig oder veraltet sein.</li><li>Sperren, Schilder und die Pistenrettung vor Ort gehen immer vor.</li><li>Ein Hang ohne Farbe oder mit Verbauungen ist nicht automatisch sicher.</li><li>Bei Verletzungen haften wir nach dem Gesetz, für andere Schäden nur bei Vorsatz oder grober Fahrlässigkeit.</li></ul>`;
-const termsBox = () => `<label class="riskchk" id="tmBox"><input type="checkbox" id="tmChk"><span>Ja, ich fahre auf eigenes Risiko und bin mit den Nutzungsbedingungen einverstanden.</span></label>
-      <div class="sm tmlink"><a href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen lesen</a></div>`;
+const termsBox = () => `<label class="riskchk" id="tmBox"><input type="checkbox" id="tmChk"><span><span>Ich fahre auf eigenes Risiko und akzeptiere die</span> <a href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen.</a></span></label>`;
 // Häkchen gesetzt? Sonst darauf hinweisen und nichts speichern
 function takeTerms() {
-  if (!$('tmChk').checked) { const b = $('tmBox'); b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss'); b.scrollIntoView({ block: 'center' }); toast('Bitte zuerst das Häkchen setzen'); return false; }
+  if (!$('tmChk').checked) { const b = $('tmBox'); b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss'); b.scrollIntoView({ block: 'nearest' }); toast('Bitte zuerst das Häkchen setzen'); return false; }
   localStorage.setItem(TERMS_KEY, TERMS_VER); return true;
 }
 // Wer die App schon kennt, bestätigt nur die Bedingungen (Sprache und Mitmachen sind schon beantwortet)
@@ -1085,20 +1084,18 @@ function showWelcome() {
   sheet(`<h2>Willkommen bei A2B Ski</h2>
     <div class="beta welcome">
       ${langButtons()}
-      <div class="wq">Zuerst dein Standort</div>
-      <div class="sm">Dein Skigebiet öffnet sich dann von selbst. Oben kannst du jederzeit umschalten.</div>
-      <div class="betabox"><b>Testversion.</b>${termsKey()}</div>
+      <div class="betabox"><ul class="tmkey"><li>Testversion: Karte, Routen und Hangfarben können falsch sein.</li><li>Sperren und Schilder vor Ort gehen immer vor.</li><li>Bei Verletzungen haften wir nach dem Gesetz, für andere Schäden nur bei Vorsatz oder grober Fahrlässigkeit.</li></ul></div>
       ${termsBox()}
-      <div class="sm wjoin">Hilf mit: Deine Fahrten zeigen uns anonym, wo die Navigation danebenliegt. So werden die Routen für alle besser. Jederzeit abschaltbar. <a href="datenschutz.html" target="_blank">Datenschutz</a></div>
-      <div class="wact"><button class="btn primary wide" id="wGo">Mitmachen und los</button>
-      <button class="btn wide wno" id="wNo">Nein danke, nur starten</button></div>
-      <div class="sm muted">Danach fragt das Handy einmal nach Standort und Kompass: bitte „Erlauben“.</div>
+      <label class="riskchk"><input type="checkbox" id="wShare"><span><b>Freiwillig:</b> <span>Fahrten anonym senden, damit die Routen besser werden. Jederzeit abschaltbar.</span> <a href="datenschutz.html" target="_blank">Datenschutz</a></span></label>
+      <button class="btn primary wide" id="wGo">Los geht’s</button>
+      <div class="sm muted wloc">Danach fragt das Handy nach deinem Standort: bitte „Erlauben“.</div>
     </div>`);
   $('sheet').classList.add('expanded'); // ganz offen: Knöpfe ohne Scrollen sichtbar
   bindLang(() => showWelcome()); // Sprache wechseln: Blatt bleibt offen, gleich übersetzt
-  // Einwilligung nur durch eigenen Tipp (kein vorab gesetztes Häkchen, DSGVO/EuGH Planet49)
-  const go = rec => () => {
+  // Fahrten senden ist freiwillig und ein eigenes Häkchen (Flo 29.12.: nur ein Startknopf; kein vorab gesetztes Häkchen, DSGVO/EuGH Planet49)
+  $('wGo').onclick = () => {
     if (!takeTerms()) return;
+    const rec = $('wShare').checked;
     localStorage.setItem('skinavi.lang', I18N.lang); localStorage.setItem(BETA_KEY, '1');
     REC.setConsent(rec); if (rec) { REC.set(true); toast('Danke fürs Mitmachen!'); }
     hideSheet(); $('btnLocate').classList.remove('pulse');
@@ -1108,7 +1105,6 @@ function showWelcome() {
     if (navigator.geolocation) { if (pendingArea) searchArea(); wantCenter = true; navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); } else if (pendingArea) { pendingArea = false; chooseArea('Ich habe keinen Standort bekommen.'); }
     routeAfterTerms();
   };
-  $('wGo').onclick = go(true); $('wNo').onclick = go(false);
 }
 function firstRunNext() { if (!localStorage.getItem(BETA_KEY)) showBeta(() => { if (!REC.asked) showJoin(); }); else if (!REC.asked) showJoin(); }
 function showAbout() {

@@ -486,8 +486,6 @@ body.mode-dir #sheet.mini .summary { cursor: pointer; }
 .welcome .langs button .fl { font-size: 22px; }
 .welcome .betabox { margin: 6px 0; font-size: 13.5px; }
 .welcome .fbchk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; margin: 8px 0 12px; }
-.welcome .wjoin { margin: 6px 0 8px; line-height: 1.4; color: #3c4043; }
-.welcome .wno { margin-top: 6px; background: none; border: none; color: #5f6368; font-size: 14px; box-shadow: none; }
 .frtog { display: flex; align-items: center; gap: 8px; width: 100%; margin: 4px 0 8px; padding: 10px 12px; border: 1.5px dashed #c9a400; border-radius: 12px; background: #fffbea; font: 600 14px system-ui, sans-serif; color: #5c4a00; text-align: left; }
 .frtog b { margin-left: auto; color: #8a7300; }
 .frtog.on { background: #ffe94d; border-style: solid; color: #222; }
@@ -592,7 +590,7 @@ b.zu { color: #c5221f; } #chips .badge.zu { background: #c5221f; color: #fff; } 
 .rnote { font-size: 12.5px; line-height: 1.4; color: #5b3d00; background: #fff4cc; border-radius: 10px; padding: 7px 10px; margin: 8px 0; }
 .nowarn ul { margin: 6px 0 0; padding-left: 18px; } .nowarn li { margin: 3px 0; }
 .riskchk { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; line-height: 1.4; margin: 12px 0; cursor: pointer; } .riskchk input { width: 24px; height: 24px; flex: none; margin: 0; }
-.welcome .riskchk { margin: 10px 0 2px; } .tmlink { margin: 0 0 10px 36px; }
+.welcome .riskchk { margin: 10px 0; font-size: 14.5px; line-height: 1.35; }
 .tmkey { margin: 4px 0 0; padding-left: 18px; line-height: 1.35; } .tmkey li { margin: 2px 0; } .welcome .betabox .tmkey { font-size: 13px; margin-bottom: 0; }
 .riskchk.miss { animation: miss .35s; outline: 2px solid #d93025; outline-offset: 6px; border-radius: 6px; } @keyframes miss { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 #riskGo:disabled { opacity: .45; }
@@ -606,7 +604,8 @@ b.zu { color: #c5221f; } #chips .badge.zu { background: #c5221f; color: #fff; } 
 /* Willkommen-Blatt ist hoch: nur der Notruf-Knopf bleibt darüber stehen, damit er sichtbar ist */
 body:has(#sheet:not(.hidden) .welcome) #fabs > :not(#btnSos) { display: none; }
 body:has(#sheet:not(.hidden) .welcome) #fabs { z-index: 60; transform: translateY(68px); } /* sitzt neben der Überschrift statt unter der Suchleiste */
-.welcome .wact { position: sticky; bottom: -16px; background: #f8fbff; padding: 6px 0 12px; } /* Knöpfe auch auf kleinen Handys ohne Scrollen sichtbar */
+body:has(#sheet:not(.hidden) .welcome) #chips { display: none; } /* sonst liegt die Auswahlleiste über den Sprachen */
+.welcome .betabox { padding: 8px 12px; } .welcome .langs { margin-bottom: 8px; } .welcome .langs button { padding: 5px 4px; gap: 1px; } .welcome .wloc { margin: 8px 0 0; }
 /* Lawinenverbauungen + Luftbild (v102) */
 .bkey { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 2px; font-size: 13px; } .bkey i { font-style: normal; display: inline-flex; align-items: center; gap: 6px; } .bkey em { font-style: normal; } .bkey span { width: 18px; height: 4px; border-radius: 2px; }
 #btnPhoto.act { background: var(--blue); color: #fff; }

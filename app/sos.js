@@ -96,11 +96,11 @@ const SOS = (() => {
     if ($('sosGps')) $('sosGps').onclick = () => { toast('Suche deinen Standort …'); if (navigator.geolocation) navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }); startGps(); };
     if ($('sosShare')) $('sosShare').onclick = share;
     if ($('sosRoute')) $('sosRoute').onclick = () => {
-      hide(); if (Nav.active) Nav.stop();
+      gate.lift(); hide(); if (Nav.active) Nav.stop();
       setChip(null); poiFocus(null);
       state.from = null; state.to = { name: st.s.name + ' ' + st.what, sub: st.what, icon: '🚡', coord: st.c, sos: true }; computeRoute();
     };
-    $('sosDoc').onclick = () => { hide(); if (Nav.active) Nav.stop(); showCatQuery(CAT_WORDS.find(c => c[0] === 'health')); };
+    $('sosDoc').onclick = () => { gate.lift(); hide(); if (Nav.active) Nav.stop(); showCatQuery(CAT_WORDS.find(c => c[0] === 'health')); };
     drawn = { me: me && me.slice(), t: Date.now(), g: !!G };
   }
 

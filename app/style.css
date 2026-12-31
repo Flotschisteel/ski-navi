@@ -609,3 +609,7 @@ body:has(#sheet:not(.hidden) .welcome) #chips { display: none; } /* sonst liegt 
 /* Lawinenverbauungen + Luftbild (v102) */
 .bkey { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 2px; font-size: 13px; } .bkey i { font-style: normal; display: inline-flex; align-items: center; gap: 6px; } .bkey em { font-style: normal; } .bkey span { width: 18px; height: 4px; border-radius: 2px; }
 #btnPhoto.act { background: var(--blue); color: #fff; }
+/* Sperre bis die Nutzungsbedingungen bestätigt sind (gate in app.js): Schleier über allem außer Blatt und Notruf */
+body.gate::after { content: ''; position: fixed; inset: 0; z-index: 50; background: #0b2a5a59; }
+body.gate #sheet { z-index: 55; } body.gate #fabs { z-index: 60; } body.gate #sos { z-index: 65; } body.gate #toast { z-index: 70; }
+body.gate #fabs > :not(#btnSos) { display: none; } body.gate .grip { visibility: hidden; }

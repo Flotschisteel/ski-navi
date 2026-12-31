@@ -298,7 +298,8 @@ onMapReady(async () => {
   geoInit(); afterAreaSwitch();
   // Erster Start: Testversion-Hinweis sofort nach dem Startbild, Mitmach-Frage später; nicht über ein offenes Blatt legen
   // Erster Start: EIN Blatt (Sprache, Testversion, Mitmachen) und EIN Knopf, der Standort + Kompass gleich mit anfragt (Flo 21.12.: „alles mit einmal“)
-  if (needWelcome()) { let n = 0; const first = () => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) { if (needWelcome()) askTerms(); } else if (++n < 40) setTimeout(first, 800); }; setTimeout(first, 400); }
+  if (gate.on) { const first = () => $('splash').classList.contains('done') ? askTerms() : setTimeout(first, 100); first(); }
+  else if (firstRun()) { let n = 0; const first = () => { if ($('splash').classList.contains('done') && $('sheet').classList.contains('hidden')) { if (firstRun()) askTerms(); } else if (++n < 40) setTimeout(first, 800); }; setTimeout(first, 400); }
   SkiTerrain.loadAvalanche().then(ok => {
     if (!ok) return;
     updateAvBtn();
@@ -711,6 +712,7 @@ function onGps(p) {
 // die nach einem „Nicht erlauben“ hängen bleibt, auch wenn Safari den Standort darf → Symbol neu hinzufügen hilft.
 let gpsErrInfo = '', pendingArea = false, areaLater = false;
 function showGpsHelp() {
+  if (gate.on) { toast(GPS_ERR[1] || 'Standort nicht verfügbar'); return; } // Sperre: kein anderes Blatt
   const ios = /iPhone|iPad|iPod/.test(navigator.userAgent), home = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const ua = navigator.userAgent, chromeIos = ios && /CriOS/.test(ua), android = /Android/.test(ua);
   const settings = chromeIos ? [
@@ -1042,7 +1044,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v105';
+window.SKINAVI_VER = 'v106';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1058,13 +1060,24 @@ function showBeta(then) {
 const TERMS_KEY = 'skinavi.terms', TERMS_VER = '2', termsOk = () => localStorage.getItem(TERMS_KEY) === TERMS_VER;
 const firstRun = () => !I18N.chosen || !localStorage.getItem(BETA_KEY) || !REC.asked;
 const needWelcome = () => firstRun() || !termsOk();
+// Sperre bis zum Häkchen (Flo 31.12.: Bedingungen ließen sich umgehen – Fenster wegwischen, auf Karte, Suche oder Leiste tippen).
+// Karte, Suche und Leisten sind solange nicht bedienbar, das Blatt lässt sich nicht schließen oder ersetzen. Nur der Notruf geht immer:
+// Weg und Arztsuche daraus heben die Sperre auf (lift), danach kommt sie zurück.
+const gate = {
+  on: false, lifted: false,
+  set(on) { this.on = on; document.body.classList.toggle('gate', on); ['map', 'top', 'legend', 'wxBar'].forEach(id => { $(id).inert = on; }); },
+  lift() { if (this.on) { this.set(false); this.lifted = true; $('sheet').classList.add('hidden'); } },
+  done() { this.lifted = false; this.set(false); },
+  back() { if (this.lifted && !termsOk() && state.mode !== 'dir' && !Nav.active && !SOS.open && $('sheet').classList.contains('hidden')) askTerms(); }
+};
+gate.set(!termsOk());
 // Das Wichtigste steht sichtbar beim Häkchen, auch die Haftung: versteckte, ungewöhnliche Klauseln gelten nicht (§ 864a ABGB)
 const termsKey = () => `<ul class="tmkey"><li>Karte und Routen können falsch, unvollständig oder veraltet sein.</li><li>Sperren, Schilder und die Pistenrettung vor Ort gehen immer vor.</li><li>Ein Hang ohne Farbe oder mit Verbauungen ist nicht automatisch sicher.</li><li>Bei Verletzungen haften wir nach dem Gesetz, für andere Schäden nur bei Vorsatz oder grober Fahrlässigkeit.</li></ul>`;
 const termsBox = () => `<label class="riskchk" id="tmBox"><input type="checkbox" id="tmChk"><span><span>Ich fahre auf eigenes Risiko und akzeptiere die</span> <a href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen.</a></span></label>`;
 // Häkchen gesetzt? Sonst darauf hinweisen und nichts speichern
 function takeTerms() {
   if (!$('tmChk').checked) { const b = $('tmBox'); b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss'); b.scrollIntoView({ block: 'nearest' }); toast('Bitte zuerst das Häkchen setzen'); return false; }
-  localStorage.setItem(TERMS_KEY, TERMS_VER); return true;
+  localStorage.setItem(TERMS_KEY, TERMS_VER); gate.done(); return true;
 }
 // Wer die App schon kennt, bestätigt nur die Bedingungen (Sprache und Mitmachen sind schon beantwortet)
 function showTerms() {
@@ -1077,7 +1090,7 @@ function showTerms() {
   $('sheet').classList.add('expanded');
   $('tmGo').onclick = () => { if (!takeTerms()) return; hideSheet(); startGps(); routeAfterTerms(); };
 }
-const askTerms = () => firstRun() ? showWelcome() : showTerms();
+const askTerms = () => { if (!termsOk()) gate.set(true); if (firstRun()) showWelcome(); else showTerms(); };
 // Wollte jemand schon eine Route, wird sie nach dem Bestätigen gerechnet
 const routeAfterTerms = () => { if (state.mode === 'dir' && state.to) computeRoute(); };
 function showWelcome() {
@@ -2619,8 +2632,8 @@ map.on('contextmenu', e => { if (state.mode !== 'dir') showPlace(droppedPin(e.ln
 
 // ---------- Blatt unten ----------
 // keep: gleiche Ansicht nur aktualisiert (z. B. Gehwege nachgeladen) → Größe und Scroll-Position bleiben, wie Flo sie gezogen hat
-function sheet(html, keep) { syncMode(); const b = $('sheetBody'), y = b.scrollTop; b.innerHTML = html; $('sheet').classList.remove('hidden'); if (keep) b.scrollTop = y; else { $('sheet').classList.remove('mini'); b.scrollTop = 0; } adjustFabs(); }
-function hideSheet() { syncMode(); $('sheet').classList.add('hidden'); adjustFabs(); }
+function sheet(html, keep) { if (gate.on && !html.includes('id="tmChk"')) return; syncMode(); const b = $('sheetBody'), y = b.scrollTop; b.innerHTML = html; $('sheet').classList.remove('hidden'); if (keep) b.scrollTop = y; else { $('sheet').classList.remove('mini'); b.scrollTop = 0; } adjustFabs(); }
+function hideSheet() { if (gate.on) return; syncMode(); $('sheet').classList.add('hidden'); adjustFabs(); if (gate.lifted) setTimeout(() => gate.back(), 600); }
 function adjustFabs() { const s = $('sheet'); $('fabs').style.bottom = (s.classList.contains('hidden') ? 46 : s.offsetHeight + 12) + 'px'; }
 new ResizeObserver(adjustFabs).observe($('sheet'));
 // Blatt unten wie bei Google Maps: nach oben/unten ziehen, rastet ein (klein · halb · groß); Tippen auf den Griff wechselt
@@ -2629,12 +2642,12 @@ new ResizeObserver(adjustFabs).observe($('sheet'));
   const snaps = () => [Math.min(150, innerHeight * 0.2), innerHeight * 0.4, innerHeight * 0.85];
   const setLevel = i => { sh.classList.toggle('mini', i === 0); sh.classList.toggle('expanded', i === 2); };
   const level = () => sh.classList.contains('expanded') ? 2 : sh.classList.contains('mini') ? 0 : 1;
-  grip.onclick = () => setLevel(level() === 2 ? 1 : 2);
+  grip.onclick = () => gate.on || setLevel(level() === 2 ? 1 : 2);
   // eingeklappt: Tippen auf Dauer/Ankunft klappt wieder auf
   body.addEventListener('click', e => { if (level() === 0 && e.target.closest('.summary, .subsum')) setLevel(1); });
   let st = null;
   sh.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1 || gate.on) return;
     const t = e.touches[0];
     st = { l0: level(), y0: t.clientY, h0: sh.getBoundingClientRect().height, onGrip: !body.contains(e.target), drag: false, top: body.scrollTop <= 0, hist: [[t.clientY, e.timeStamp]] };
   }, { passive: true });

@@ -19,6 +19,6 @@ const GL = ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu
   for (const [n, userAgent, re] of [
     ['chrome-iphone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/143.0.7499.38 Mobile/15E148 Safari/604.1', /Apps › Chrome › Standort/],
     ['chrome-android', 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36', /Berechtigungen › Standort/],
-    ['chrome-pc', undefined, /Der Browser gibt/]]) await run(n, GL, { userAgent }, null, async (p, s) => { const t = await p.evaluate(() => { showGpsHelp(); return document.getElementById('sheetBody').innerText; }); ok(re.test(t) && !/Safari/.test(t), n + ': passende Standort-Hilfe'); });
+    ['chrome-pc', undefined, /Der Browser gibt/]]) await run(n, GL, { userAgent }, () => localStorage.setItem('skinavi.terms', '2'), async (p, s) => { const t = await p.evaluate(() => { showGpsHelp(); return document.getElementById('sheetBody').innerText; }); ok(re.test(t) && !/Safari/.test(t), n + ': passende Standort-Hilfe'); });
   console.log(fail ? fail + ' Fehler' : 'alle ok'); process.exit(fail ? 1 : 0);
 })();

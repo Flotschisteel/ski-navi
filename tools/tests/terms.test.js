@@ -23,7 +23,7 @@ let bad = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if
     if (OUT) await p.screenshot({ path: `${OUT}/bestaetigen-${l}.png` });
     if (l === 'de') {
       await p.click('#tmGo'); ok(await p.evaluate(() => !termsOk() && !!$('tmChk')), 'ohne Häkchen wird nichts gespeichert');
-      const go = sos => p.evaluate(s => { hideSheet(); state.from = { name: 'A', coord: [10.2695, 47.1291] }; state.to = { name: 'Ulmer Hütte', coord: [10.209241, 47.147059], sos: s }; state.alts = null; computeRoute(); return { asks: !!$('tmChk'), alts: (state.alts || []).length }; }, sos);
+      const go = sos => p.evaluate(s => { hideSheet(); state.from = { name: 'A', coord: [10.2695, 47.1291] }; state.to = { name: 'Ulmer Hütte', coord: [10.209241, 47.147059], sos: s }; state.alts = null; if (s) gate.lift(); computeRoute(); return { asks: !!$('tmChk'), alts: (state.alts || []).length }; }, sos);
       let r = await go(true); ok(!r.asks && r.alts > 0, 'Weg aus dem Notruf geht ohne Bestätigung ' + JSON.stringify(r));
       r = await go(false); ok(r.asks && !r.alts, 'normale Route fragt zuerst ' + JSON.stringify(r));
       await p.check('#tmChk'); await p.click('#tmGo'); await p.waitForTimeout(1500);

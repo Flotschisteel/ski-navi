@@ -6,7 +6,7 @@ hang.png    R = maßgebliche Neigung: 85. Perzentil im Umkreis 40 m ohne Gegenha
 hang-auslauf.png (halbe Auflösung)  B = Winkel zum oberen Rand des Anrissgebiets darüber (Fahrböschung, 0 = kein Auslauf)
             Hat das Gebiet hang-schutz.png (tools/schutz.py, vorher laufen lassen), ist die Bremswirkung des Waldes schon im Winkel; aus dichtem Wald und Verbauungen startet nichts
             R, G = Versatz (+128 Zellen) zur steilsten Stelle dieses Anrissgebiets; dessen Gefahr entscheidet in der App
-hang-hoehe.png    (halbe Auflösung)  Höhe in m = R * 256 + G, nur für die Auslauf-Simulation (wird erst beim Antippen geladen)
+hang-fein.png     (volle Auflösung, ~13 m)  Höhe in 1/4 m = R * 256 + G, nur für die Auslauf-Simulation (wird erst beim Antippen geladen)
 """
 import io, json, math, os, sys, urllib.request, concurrent.futures as cf
 import numpy as np
@@ -96,8 +96,9 @@ hw, hh, rh = w // 2, h // 2, res13 * 2
 core = gaussian_filter(D, 1.5)[PAD:PAD + 4 * hh, PAD:PAD + 4 * hw]
 E = core.reshape(hh, 4, hw, 4).mean((1, 3)).astype(np.float64)
 M = o[:2 * hh, :2 * hw, 0].reshape(hh, 2, hw, 2).max((1, 3)).astype(np.int32)
-He = np.clip(E.round(), 0, 65535).astype(np.uint16)
-Image.fromarray(np.dstack([(He >> 8).astype(np.uint8), (He & 255).astype(np.uint8), np.zeros((hh, hw), np.uint8)])).save(out + '-hoehe.png', optimize=True)
+Ef = gaussian_filter(D, 1.0)[PAD:PAD + 2 * h, PAD:PAD + 2 * w].reshape(h, 2, w, 2).mean((1, 3))
+He = np.clip((Ef * 4).round(), 0, 65535).astype(np.uint16)
+Image.fromarray(np.dstack([(He >> 8).astype(np.uint8), (He & 255).astype(np.uint8), np.zeros((h, w), np.uint8)])).save(out + '-fein.png', optimize=True)
 TAN_MIN = math.tan(math.radians(22))  # flachste Fahrböschung, die die App je braucht (sehr große Lawinen)
 
 

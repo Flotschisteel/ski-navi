@@ -18,7 +18,7 @@ const B = lvl => ({ bulletins: [bul(['AT-07-07', 'AT-07-10', 'AT-07-11', 'AT-07-
     await p.route(/^https?:\/\/(?!localhost)/, r => {
       const u = r.request().url();
       if (/CAAMLv6/.test(u)) return r.fulfill({ json: B(lvl), headers: { 'access-control-allow-origin': '*' } });
-      if (/open-meteo/.test(u) && /700hPa/.test(u)) { const h0 = Math.floor(now / 36e5) * 3600, time = Array.from({ length: 145 }, (_, i) => h0 + (i - 121) * 3600), f = v => time.map(() => v); return r.fulfill({ json: { hourly: { time, wind_speed_700hPa: f(62), wind_direction_700hPa: f(180), snowfall: f(0.3), temperature_2m: f(-8), snow_depth: f(1) } }, headers: { 'access-control-allow-origin': '*' } }); }
+      if (/open-meteo/.test(u) && /700hPa/.test(u)) { const h0 = Math.floor(now / 36e5) * 3600, time = Array.from({ length: 145 }, (_, i) => h0 + (i - 121) * 3600), f = v => time.map(() => v); const o = { hourly: { time, wind_speed_700hPa: f(62), wind_direction_700hPa: f(180), snowfall: f(0.3), temperature_2m: f(-8), snow_depth: f(1) } }, n = decodeURIComponent(u).match(/latitude=([^&]*)/)[1].split(',').length; return r.fulfill({ json: n > 1 ? Array(n).fill(o) : o, headers: { 'access-control-allow-origin': '*' } }); }
       if (OUT && /elevation-tiles-prod/.test(u)) return execFile('curl', ['-s', '-m', '20', u], { encoding: 'buffer', maxBuffer: 1e7 }, (e, o) => e ? r.fulfill({ status: 404, body: '' }) : r.fulfill({ body: o, contentType: 'image/png', headers: { 'access-control-allow-origin': '*' } }));
       return r.fulfill({ status: 404, body: '' });
     });

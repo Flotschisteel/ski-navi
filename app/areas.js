@@ -11,6 +11,7 @@ const AREAS = {
   arlberg: {
     name: 'Arlberg', sub: 'St. Anton · Lech · Zürs · Stuben · Warth', at: 'am Arlberg',
     box: [10.03, 47.08, 10.34, 47.28], center: [10.2, 47.17], wxView: [10.19, 47.19],
+    wind: [[10.213, 47.157], [10.115, 47.212], [10.183, 47.257], [10.285, 47.105], [10.14, 47.118]], // Wind + Neuschnee für die Gefahr pro Hang: Valluga, Kriegerhorn, Warth, Rendl, Albona
     files: { ski: 'data/arlberg.json', poi: 'data/poi.json', bus: 'data/bus.json', terrain: 'data/terrain', bauten: 'data/bauten.json', hang: 'data/hang', events: 'data/events.json', apres: 'data/apres.json' },
     places: [ // Ortsmitte (ungefähr), [Name, Länge, Breite, Suchwörter]
       ['St. Anton am Arlberg', 10.2645, 47.1290, 'sankt anton st anton'], ['Nasserein', 10.2780, 47.1315], ['St. Jakob am Arlberg', 10.2950, 47.1360, 'sankt jakob'],
@@ -159,6 +160,7 @@ const AREAS = {
   flachau: {
     name: 'Flachau · Zauchensee', sub: 'Flachau · Wagrain · Alpendorf · Flachauwinkl · Kleinarl · Zauchensee · Altenmarkt · Radstadt · Eben', at: 'in Flachau · Zauchensee',
     box: [13.18, 47.255, 13.50, 47.41], center: [13.36, 47.33], wxView: [13.36, 47.33],
+    wind: [[13.345, 47.324], [13.255, 47.302], [13.445, 47.285], [13.445, 47.352]], // Grießenkar, Sonntagskogel, Zauchensee, Kemahdhöhe
     hutByHeight: true,
     // Liftzeiten offiziell: 8:30–16:00, ab 1. Februar bis 16:15 (snow-space.com/operationhours, shuttleberg.com opening-hours, Winter 2026/27)
     liftEnd: d => d.getMonth() >= 1 && d.getMonth() <= 4 ? 16.25 : 16,

@@ -121,30 +121,31 @@ const SkiTerrain = (() => {
   // Wind in 700 hPa (rund 3000 m, Kammhöhe) und Neuschnee aus dem Wettermodell, ein Punkt je Skigebiet. Tiefere Schichten bremst das Modellgelände aus.
   // Verfrachtung: lockerer Schnee wandert ab rund 15 km/h am Boden, die Menge wächst etwa mit der dritten Potenz des Windes. Der freie
   // Höhenwind ist stärker als der Wind am Boden → hier erst ab 25 km/h (eigene, vorsichtige Annahme), nur mit ≥ 5 cm Neuschnee in 72 h und unter 0 °C.
-  let wind = null, windAt = 0, windTry = 0, windP = null;
+  // Wind und Neuschnee an mehreren Punkten im Gebiet (AREA.wind); jeder Hang nimmt den nächsten. winds = [{ c, w: Stundenwerte }]
+  let winds = [], windAt = 0, windTry = 0, windP = null;
   function loadWind() {
-    if (windP && Date.now() - windTry < (wind && windAt === windTry ? 60 : 5) * 60e3) return windP;
+    if (windP && Date.now() - windTry < (winds.length && windAt === windTry ? 60 : 5) * 60e3) return windP;
     const at = windTry = Date.now(), ctl = new AbortController(), stop = setTimeout(() => ctl.abort(), 4000);
     return windP = (async () => {
       try {
-        const q = new URLSearchParams({ latitude: AREA.center[1], longitude: AREA.center[0], elevation: '2400', hourly: 'wind_speed_700hPa,wind_direction_700hPa,snowfall,temperature_2m,snow_depth', past_days: '5', forecast_days: '1', timeformat: 'unixtime', timezone: 'GMT' });
+        const P = AREA.wind || [AREA.center], q = new URLSearchParams({ latitude: P.map(c => c[1]).join(), longitude: P.map(c => c[0]).join(), elevation: P.map(() => 2400).join(), hourly: 'wind_speed_700hPa,wind_direction_700hPa,snowfall,temperature_2m,snow_depth', past_days: '5', forecast_days: '1', timeformat: 'unixtime', timezone: 'GMT' });
         const j = await (await fetch('https://api.open-meteo.com/v1/forecast?' + q, { signal: ctl.signal })).json();
-        if (j.hourly && j.hourly.time) { setWind(j.hourly); windAt = at; }
+        const a = [].concat(j); if (a.length === P.length && a.every(o => o.hourly && o.hourly.time)) { setWind(a.map((o, i) => ({ c: P[i], h: o.hourly }))); windAt = at; }
       } catch (e) {} finally { clearTimeout(stop); }
-      return !!wind;
+      return !!winds.length;
     })();
   }
-  function setWind(h) {
-    drKey = '';
-    wind = h.time.map((t, i) => {
+  function setWind(list) { drKey = ''; winds = [].concat(list).map(o => ({ c: o.c || AREA.center, w: hours(o.h || o) })); } // ein Punkt oder Liste [{ c, h }]
+  const hours = h => h.time.map((t, i) => {
       if (h.wind_speed_700hPa[i] == null || h.wind_direction_700hPa[i] == null) return null;
       let sn = 0; for (let k = Math.max(0, i - 71); k <= i; k++) sn += h.snowfall[k] || 0;
       return { t: t * 1000, v: h.wind_speed_700hPa[i], d: h.wind_direction_700hPa[i], sn, s: h.snowfall[i] || 0, T: h.temperature_2m[i], hs: h.snow_depth && h.snow_depth[i] != null ? h.snow_depth[i] * 100 : null };
     }).filter(Boolean);
-  }
+  function nearWind(c) { let k = 0, m = 1e9; if (c && winds.length > 1) winds.forEach((o, i) => { const d = ((o.c[0] - c[0]) * 0.68) ** 2 + (o.c[1] - c[1]) ** 2; if (d < m) { m = d; k = i; } }); return k; }
+  const windOf = c => (winds[nearWind(c)] || {}).w;
   // Was der Wind seit „from“ getan hat. lee(dir): 1 = Windschatten (bis 45° neben der Leerichtung), 0 = ab 90° daneben (Windseite)
-  function drift(from) {
-    const now = Date.now();
+  function drift(from, c) {
+    const now = Date.now(), wind = windOf(c);
     if (!wind || !wind.length || wind[wind.length - 1].t < now - 3 * 36e5) return null; // kein oder alter Wind
     const hs = wind.filter(h => h.t >= from && h.t <= now); if (!hs.length) return null;
     const w = hs.map(h => h.v >= 25 && h.sn >= 5 && h.T != null && h.T < 0 ? h.v ** 3 : 0), sum = w.reduce((a, b) => a + b, 0);
@@ -167,9 +168,9 @@ const SkiTerrain = (() => {
   function aspShare(list, dir) { if (!list || !list.length || list.length >= 8) return 1; let s = 0; for (let k = -3; k <= 3; k++) if (list.includes(ASP[Math.round(((dir + k + 64) % 64) / 8) % 8])) s++; return s / 7; }
   // je Bericht und Windstand nur einmal rechnen (die Karte fragt tausendfach)
   let drMemo = new Map(), drKey = '';
-  function sinceReport(b) { const k = windAt + ':' + Math.floor(Date.now() / 6e5); if (k !== drKey) { drKey = k; drMemo = new Map(); } if (!drMemo.has(b)) drMemo.set(b, drift(Date.parse(b.publicationTime))); return drMemo.get(b); }
+  function sinceReport(b, c) { const k = windAt + ':' + Math.floor(Date.now() / 6e5); if (k !== drKey) { drKey = k; drMemo = new Map(); } const n = nearWind(c); if (!drMemo.has(b)) drMemo.set(b, []); const m = drMemo.get(b); if (m[n] === undefined) m[n] = drift(Date.parse(b.publicationTime), c); return m[n]; }
   // Wirksame Gefahrenstufe an einem Hang (Kommastufe) + Grund
-  function effective(b, ele, dir) {
+  function effective(b, ele, dir, c) {
     const rs = (b.dangerRatings || []).filter(inPeriod).map(r => ({ l: LEVEL[r.mainValue] || 0, e: r.elevation })).filter(r => r.l);
     if (!rs.length) return null;
     const top = Math.max(...rs.map(r => r.l)), base = Math.max(0, ...rs.filter(r => !inBand(r.e, ele)).map(r => r.l)) || top;
@@ -188,7 +189,7 @@ const SkiTerrain = (() => {
       if (realProblems(b).some(p => p.problemType === 'gliding_snow' && !inBand(p.elevation, ele) && aspShare(p.aspects, dir) > 0)) red = Math.min(red, LN_ASP / STEP);
       // Hat der Wind SEIT dem Bericht Schnee in diesen Hang geblasen, gilt der Abzug für „Hangrichtung nicht genannt“ nicht mehr.
       // Nur in diese Richtung: Wind macht einen Hang nie harmloser und nie gefährlicher als die Stufe im Bericht (der Warndienst hat den Wind davor schon eingerechnet)
-      const dr = red > 0 && ele > 1800 && b.publicationTime ? sinceReport(b) : null;
+      const dr = red > 0 && ele > 1800 && b.publicationTime ? sinceReport(b, c) : null;
       if (dr && dr.active) { const r = (1 - dr.lee(dir)) * LN_ASP / STEP + Math.min(1, Math.max(0, 2000 - ele) / 200); if (red * STEP - up > r * STEP + 0.05) { red = r; up = 0; blown = true; } }
       if (lvl > 3) red = Math.min(red, 1); // ab Stufe 4 höchstens eine Stufe Abzug
     }
@@ -225,10 +226,10 @@ const SkiTerrain = (() => {
     if (!t) return null;
     const d = dangerAt(c, t.ele, t.asp);
     if (!d || !d.level) return null;
-    const e = effective(d.b, t.ele, t.dir), x = score(e, t.steep), raw0 = clsOf(x, t.steep, t.slope), cls = shield(raw0, t.prot, e ? e.lvl : 0);
+    const e = effective(d.b, t.ele, t.dir, c), x = score(e, t.steep), raw0 = clsOf(x, t.steep, t.slope), cls = shield(raw0, t.prot, e ? e.lvl : 0);
     let from = null;
     const a = t.x == null ? null : above(t.x, t.y);
-    if (a) { const ca = coordOf(a.x, a.y), ba = bulletinFor(ca), ea = ba && effective(ba, a.ele, a.dir), k = ea ? shield(clsOf(score(ea, a.steep), a.steep, a.slope), a.prot, ea.lvl) : 0; if (k >= 3 && a.ang >= REACH[ea.size]) from = { cls: k, steep: a.steep, ele: a.ele, c: ca }; }
+    if (a) { const ca = coordOf(a.x, a.y), ba = bulletinFor(ca), ea = ba && effective(ba, a.ele, a.dir, ca), k = ea ? shield(clsOf(score(ea, a.steep), a.steep, a.slope), a.prot, ea.lvl) : 0; if (k >= 3 && a.ang >= REACH[ea.size]) from = { cls: k, steep: a.steep, ele: a.ele, c: ca }; }
     return Object.assign(d, { x, cls, prot: raw0 >= 0 && t.steep >= 25 ? t.prot : 0, less: cls < raw0, eff: e, times: Math.exp(x - REF), slope: t.slope, steep: t.steep, asp: t.asp, from, stale: isStale(d.b) });
   }
   // Gefährlichste Stelle entlang einer Linie (Skiroute)
@@ -250,14 +251,15 @@ const SkiTerrain = (() => {
   // Alles folgt aus der Dicke der abrutschenden Schicht (Gleitschicht, D in m): Schneebretter sind sich ähnlich, Breite und Länge des Anrisses wachsen mit der Dicke.
   //   Anrissfläche ≈ 20.000 · D² m² (Schweizer Daten: 45 cm → 50 × 80 m, Schweizer/Lütschg; McClung 2009: 10.000–20.000 · D²), Volumen = Fläche × Dicke
   const slab = cm => { const D = cm / 100, area = 2e4 * D * D, vol = area * D; return { area, vol, size: vol < 316 ? 1 : vol < 3162 ? 2 : vol < 31623 ? 3 : 4 }; }; // EAWS-Größen: rund 100 / 1.000 / 10.000 / 100.000 m³
-  // Auslaufwinkel nach Volumen (log10): üblich = geeicht an den mittleren Längen von 13.802 Lawinen bei Davos (Schweizer u. a. 2020: 37 / 144 / 430 / 1.196 m); weit = flachste gemessene Bereiche
-  const ANG_T = [38, 34, 31, 27], ANG_F = [34, 30, 26, 22];
+  // Auslaufwinkel nach Volumen (log10): üblich = geeicht an den mittleren Längen von 13.802 Lawinen bei Davos (Schweizer u. a. 2020: 37 / 144 / 430 / 1.196 m; für das 13-m-Raster am 31.12.2026 nachgezogen); weit = flachste gemessene Bereiche
+  const ANG_T = [39, 36, 31, 27], ANG_F = [34, 30, 26, 22];
   const angle = (A, vol) => { const x = Math.max(0, Math.min(3, Math.log10(vol) - 2)), i = Math.min(2, Math.floor(x)); return A[i] + (A[i + 1] - A[i]) * (x - i); };
-  const SPREAD = 13; // Verteilung nach Flow-Py (D'Amboise u. a. 2022): dort Exponent 8 bei 10-m-Raster; 13 gibt im 26-m-Raster dieselbe Streuung je Meter
+  const SPREAD = 16; // Verteilung wie in Flow-Py (D'Amboise u. a. 2022, dort Exponent 8 bei 10-m-Raster); höher gewählt, weil die Lawinen sonst breiter werden als echte (tools/tests/echte-lawinen.test.js)
+  const LONG = 1.26; // Wurzel aus Länge : Breite des Anrisses (80 : 50)
   // Startwert für die Gleitschicht an einer Stelle: geschätzt, nicht gemessen!
   const CAP = [0, 25, 50, 110, 160]; // dicker nur, wenn der Bericht so große Lawinen nennt
-  function layer(rk, t) {
-    const w = wind && wind.length ? wind.filter(h => h.t <= Date.now()).pop() : null, n72 = w ? Math.round(w.sn) : null, hs = w && w.hs != null ? Math.round(w.hs) : null;
+  function layer(rk, t, c) {
+    const wind = windOf(c), w = wind && wind.length ? wind.filter(h => h.t <= Date.now()).pop() : null, n72 = w ? Math.round(w.sn) : null, hs = w && w.hs != null ? Math.round(w.hs) : null;
     const ps = rk ? rk.raw.map(p => p.problemType) : [], big = rk ? Math.max(0, ...rk.raw.map(p => +p.avalancheSize || 0)) : 0, o = [];
     if (n72 != null && ps.includes('new_snow')) o.push([n72, 'new']);
     if (n72 != null && ps.includes('wind_slab')) o.push([n72 * 2, 'wind']); // Faustregel: im Windschatten rund das Doppelte des Neuschnees
@@ -272,61 +274,65 @@ const SkiTerrain = (() => {
     const S = slab(cm), size = S.size;
     await loadHang();
     if (!aus) return null;
-    if (!hoehe) hoehe = await pngData(AREA.files.hang + '-hoehe.png', 2);
+    if (!hoehe) hoehe = await pngData(AREA.files.hang + '-fein.png', 2);
     const p = at(c); if (!p) return null;
-    const Z = i => hoehe[i * 2] * 256 + hoehe[i * 2 + 1], steepH = (x, y) => { let m = null; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k = cell(x * 2 + a, y * 2 + b); if (!m || k.steep > m.steep) m = k; } return m; };
-    let x0 = Math.min(hw - 1, p.x >> 1), y0 = Math.min(hh - 1, p.y >> 1), s0 = steepH(x0, y0);
-    if (s0.steep < 30) { const a = above(p.x, p.y); if (!a) return null; x0 = a.x >> 1; y0 = a.y >> 1; s0 = steepH(x0, y0); } // unten im Auslauf getippt → Hang darüber
+    const gw = meta.w, gh = meta.h, FI = i => { const x = i % gw; return FOR(half(x, (i - x) / gw)); };
+    const Z = i => hoehe[i * 2] * 64 + hoehe[i * 2 + 1] / 4;
+    let x0 = p.x, y0 = p.y, s0 = cell(x0, y0);
+    if (s0.steep < 30) { const a = above(p.x, p.y); if (!a) return null; x0 = a.x; y0 = a.y; s0 = cell(x0, y0); } // unten im Auslauf getippt → Hang darüber
     if (s0.steep < 30) return null;
     // Anriss: zusammenhängend ≥ 30°, ähnliche Ausrichtung, vom getippten Punkt nach außen
     // Aus dichtem Wald und Verbauungen startet nichts mit; steht der angetippte Hang selbst darin, wird trotzdem gerechnet („falls doch“)
-    const res = meta.res * 2, own = prot(y0 * hw + x0), rel = new Set([y0 * hw + x0]), q = [y0 * hw + x0], nRel = Math.max(1, Math.round(S.area / (res * res)));
-    for (let h = 0; h < q.length && rel.size < nRel; h++) {
-      const x = q[h] % hw, y = (q[h] - x) / hw;
+    const res = meta.res, own = s0.prot, i0 = y0 * gw + x0, rel = new Set([i0]), nRel = Math.max(1, Math.round(S.area / (res * res)));
+    const th = s0.dir * 5.625 * Math.PI / 180, vx = Math.sin(th), vy = -Math.cos(th);
+    // Schneebretter sind länger als breit (Mittel 50 × 80 m, Schweizer/Lütschg): Anriss wächst als Ellipse, Länge in Falllinie
+    const cand = new Map([[i0, 0]]), seen = new Set([i0]); rel.clear();
+    while (cand.size && rel.size < nRel) {
+      let i = -1, bd = 1e9; cand.forEach((d, k) => { if (d < bd) { bd = d; i = k; } }); cand.delete(i); rel.add(i);
+      const x = i % gw, y = (i - x) / gw;
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const xx = x + a, yy = y + b, i = yy * hw + xx; if (xx < 1 || yy < 1 || xx >= hw - 1 || yy >= hh - 1 || rel.has(i) || rel.size >= nRel) continue;
-        const k = steepH(xx, yy), dd = Math.abs(((k.dir - s0.dir + 96) % 64) - 32);
-        if (k.steep >= 30 && k.steep <= 60 && dd <= 9 && (own || !prot(i))) { rel.add(i); q.push(i); }
+        const xx = x + a, yy = y + b, n = yy * gw + xx; if (xx < 1 || yy < 1 || xx >= gw - 1 || yy >= gh - 1 || seen.has(n)) continue; seen.add(n);
+        const k = cell(xx, yy), dd = Math.abs(((k.dir - s0.dir + 96) % 64) - 32), al = (xx - x0) * vx + (yy - y0) * vy, cr = (xx - x0) * vy - (yy - y0) * vx;
+        if (k.steep >= 30 && k.steep <= 60 && dd <= 9 && (own || !k.prot)) cand.set(n, (al / LONG) ** 2 + (cr * LONG) ** 2);
       }
     }
-    const th = s0.dir * 5.625 * Math.PI / 180, vx = Math.sin(th), vy = -Math.cos(th);
     const thin = Math.max(0.2, Math.min(0.6, 10 / cm)); // wo weniger als rund 10 cm ankommen, endet die Lawine
     const tan = Math.tan(angle(ANG_F, S.vol) * Math.PI / 180), tanT = Math.tan(angle(ANG_T, S.vol) * Math.PI / 180), cells = new Map(), heap = [], done = new Set();
     const push = i => { let k = heap.push(i) - 1; while (k) { const u = (k - 1) >> 1; if (Z(heap[u]) >= Z(heap[k])) break; [heap[u], heap[k]] = [heap[k], heap[u]]; k = u; } };
     const pop = () => { const r = heap[0], l = heap.pop(); if (heap.length) { heap[0] = l; let k = 0; for (;;) { let m = k; for (const u of [2 * k + 1, 2 * k + 2]) if (u < heap.length && Z(heap[u]) > Z(heap[m])) m = u; if (m === k) break; [heap[m], heap[k]] = [heap[k], heap[m]]; k = m; } } return r; };
     // Je Zelle: Schneemenge q (Anriss = 1), Bewegungsrichtung mx/my, Energiehöhe für den weitesten (head) und den üblichen (typ) Auslauf
-    const open = new Map(); rel.forEach(i => { open.set(i, { q: 1, mx: vx, my: vy, head: Z(i) + 1, typ: Z(i) + 1, path: 0 }); push(i); });
+    const open = new Map(); rel.forEach(i => { open.set(i, { q: 1, mx: vx, my: vy, head: Z(i) + 1, typ: Z(i) + 1, path: 0, way: 0 }); push(i); });
     const N8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]; let edge = false;
     while (heap.length) {
-      const i = pop(), x = i % hw, y = (i - x) / hw, z = Z(i), me = open.get(i); done.add(i);
+      const i = pop(), x = i % gw, y = (i - x) / gw, z = Z(i), me = open.get(i); done.add(i);
       if (me.q < thin && !rel.has(i)) continue;
       cells.set(i, me);
-      if (x < 1 || y < 1 || x >= hw - 1 || y >= hh - 1) { edge = true; continue; }
-      // Menge auf die Nachbarn verteilen: steilste Richtung zuerst (tan^8), und nur dorthin, wohin der Schnee schon fließt
+      if (x < 1 || y < 1 || x >= gw - 1 || y >= gh - 1) { edge = true; continue; }
+      // Menge auf die Nachbarn verteilen: steilste Richtung zuerst (tan^SPREAD), und nur dorthin, wohin der Schnee schon fließt
       const ml = Math.hypot(me.mx, me.my) || 1, w = []; let sum = 0;
       for (const [a, b] of N8) {
-        const d = Math.hypot(a, b), j = (y + b) * hw + x + a, dz = z - Z(j); if (dz < 0 || done.has(j)) { w.push(0); continue; }
+        const d = Math.hypot(a, b), j = (y + b) * gw + x + a, dz = z - Z(j); if (dz < 0 || done.has(j)) { w.push(0); continue; }
         const dir = Math.max(0, (a * me.mx + b * me.my) / d / ml), t = Math.tan((Math.atan(dz / (d * res)) + Math.PI / 2) / 2) ** SPREAD * dir;
         w.push(t); sum += t;
       }
       if (!sum) continue;
       N8.forEach(([a, b], n) => {
         const q = me.q * w[n] / sum; if (q < 1e-3) return;
-        const d = Math.hypot(a, b), j = (y + b) * hw + x + a, zj = Z(j), L = d * res * 0.95, f = FOR(j), head = me.head - brems(tan, f, me.head - z) * L; if (head <= zj) return;
+        const d = Math.hypot(a, b), j = (y + b) * gw + x + a, zj = Z(j), L = d * res * 0.95, f = FI(j), head = me.head - brems(tan, f, me.head - z) * L; if (head <= zj) return;
         const o = open.get(j), e = Math.max(0.1, head - zj) * q;
         const typ = me.typ > z ? me.typ - brems(tanT, f, me.typ - z) * L : -1;
-        if (o) { o.q += q; o.mx += a / d * e; o.my += b / d * e; if (head > o.head) { o.head = head; o.path = me.path + L; } o.typ = Math.max(o.typ, typ); }
-        else { open.set(j, { q, mx: a / d * e, my: b / d * e, head, typ, path: me.path + L }); push(j); }
+        if (o) { o.q += q; o.mx += a / d * e; o.my += b / d * e; if (head > o.head) { o.head = head; o.path = me.path + L; o.way = me.way + Math.hypot(L, z - zj); } o.typ = Math.max(o.typ, typ); }
+        else { open.set(j, { q, mx: a / d * e, my: b / d * e, head, typ, path: me.path + L, way: me.way + Math.hypot(L, z - zj) }); push(j); }
       });
     }
-    let zt = -1, zb = 1e9, len = 0, zbT = 1e9, lenT = 0, wood = 0, nT = 0; const usual = (v, i) => rel.has(i) || v.typ > Z(i);
-    cells.forEach((v, i) => { const z = Z(i); v.path += res; if (rel.has(i)) zt = Math.max(zt, z); zb = Math.min(zb, z); len = Math.max(len, v.path); v.t = usual(v, i) ? 1 : 0; if (v.t && !rel.has(i)) { nT++; if (FOR(i) >= 0.5) wood++; } if (v.t) { lenT = Math.max(lenT, v.path); zbT = Math.min(zbT, z); } });
-    // Fläche als Streifen in Viertel-Zellgröße (glatterer Rand); d = Weg ab Anriss für die Animation
-    const F = [], xy = (x, y) => { const my = meta.my0 + y * 2 / meta.h * (meta.my1 - meta.my0); return [(meta.mx0 + x * 2 / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI]; };
-    const has = (x, y) => cells.get(y * hw + x), M = (x, y) => has(x, y) ? 1 : 0;
-    const xs = [], ys = []; cells.forEach((v, i) => { xs.push(i % hw); ys.push(Math.floor(i / hw)); });
+    let zt = -1, zb = 1e9, len = 0, zbT = 1e9, lenT = 0, way = 0, wayT = 0, wood = 0, nT = 0; const usual = (v, i) => rel.has(i) || v.typ > Z(i);
+    cells.forEach((v, i) => { const z = Z(i); v.path += res; if (rel.has(i)) zt = Math.max(zt, z); zb = Math.min(zb, z); len = Math.max(len, v.path); way = Math.max(way, v.way + res); v.t = usual(v, i) ? 1 : 0; if (v.t && !rel.has(i)) { nT++; if (FI(i) >= 0.5) wood++; } if (v.t) { lenT = Math.max(lenT, v.path); wayT = Math.max(wayT, v.way + res); zbT = Math.min(zbT, z); } });
+    // Fläche als Streifen in halber Zellgröße (glatterer Rand); d = Weg ab Anriss für die Animation
+    const F = [], xy = (x, y) => { const my = meta.my0 + y / meta.h * (meta.my1 - meta.my0); return [(meta.mx0 + x / meta.w * (meta.mx1 - meta.mx0)) * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI]; };
+    const has = (x, y) => cells.get(y * gw + x), M = (x, y) => has(x, y) ? 1 : 0;
+    const xs = [], ys = []; cells.forEach((v, i) => { xs.push(i % gw); ys.push(Math.floor(i / gw)); });
     const X0 = Math.min(...xs) - 1, X1 = Math.max(...xs) + 1, Y0 = Math.min(...ys) - 1, Y1 = Math.max(...ys) + 1;
-    const U = 4;
+    const U = 3;
     for (let Y = Y0 * U; Y < (Y1 + 1) * U; Y++) {
       let run = null; const end = X => { if (run) { const a = xy(run.x / U, Y / U), b = xy(X / U, (Y + 1) / U); F.push({ type: 'Feature', properties: { d: run.d, r: run.r, t: run.t }, geometry: { type: 'Polygon', coordinates: [[a, [b[0], a[1]], b, [a[0], b[1]], a]] } }); run = null; } };
       const v = (Y + 0.5) / U - 0.5, y = Math.floor(v), fy = v - y;
@@ -334,13 +340,13 @@ const SkiTerrain = (() => {
         const u = (X + 0.5) / U - 0.5, x = Math.floor(u), fx = u - x, nx = fx < 0.5 ? x : x + 1, ny = fy < 0.5 ? y : y + 1;
         const m = (M(x, y) * (1 - fx) + M(x + 1, y) * fx) * (1 - fy) + (M(x, y + 1) * (1 - fx) + M(x + 1, y + 1) * fx) * fy;
         const k = X < (X1 + 1) * U && m >= 0.45 ? has(nx, ny) || has(x, y) || has(x + 1, y) || has(x, y + 1) || has(x + 1, y + 1) : null;
-        const d = k ? Math.round(k.path / 40) * 40 : 0, r = k && rel.has(ny * hw + nx) ? 1 : 0, t = k ? k.t : 0;
+        const d = k ? Math.round(k.path / 40) * 40 : 0, r = k && rel.has(ny * gw + nx) ? 1 : 0, t = k ? k.t : 0;
         if (run && (!k || run.d !== d || run.r !== r || run.t !== t)) end(X);
         if (k && !run) run = { x: X, d, r, t };
       }
     }
-    return { geo: { type: 'FeatureCollection', features: F }, len: Math.round(len), drop: Math.round(zt - zb), lenT: Math.round(lenT), dropT: Math.round(zt - zbT), cm, size, vol: S.vol, steep: s0.steep, edge, prot: own, wood: nT ? wood / nT : 0,
-      from: coordOf(x0 * 2, y0 * 2), hits: c => { const t = at(c), k = t && cells.get(Math.min(hh - 1, t.y >> 1) * hw + Math.min(hw - 1, t.x >> 1)); return k ? (k.t ? 2 : 1) : 0; } };
+    return { geo: { type: 'FeatureCollection', features: F }, len: Math.round(len), drop: Math.round(zt - zb), lenT: Math.round(lenT), way: Math.round(way), wayT: Math.round(wayT), dropT: Math.round(zt - zbT), cm, size, vol: S.vol, steep: s0.steep, edge, prot: own, wood: nT ? wood / nT : 0,
+      from: coordOf(x0, y0), hits: c => { const t = at(c), k = t && cells.get(t.y * gw + t.x); return k ? (k.t ? 2 : 1) : 0; } };
   }
 
   // ---------- Kartenschicht (Neigung oder Risiko) ----------
@@ -353,17 +359,17 @@ const SkiTerrain = (() => {
     const cx = canvas.getContext('2d'), out = cx.createImageData(meta.w, meta.h), o = out.data, W = meta.w, H = meta.h;
     const put = (i, c, a) => { o[i] = c[0]; o[i + 1] = c[1]; o[i + 2] = c[2]; o[i + 3] = a; };
       const RC = [null, [253, 216, 53], [245, 124, 0], [213, 0, 0], [110, 0, 30]];
-      // Gefahr hängt nur von Region, Höhe, Ausrichtung und Neigung ab → wirksame Stufe je Kombination einmal rechnen, dann nachschlagen
+      // Gefahr hängt nur von Region, Wetterpunkt, Höhe, Ausrichtung und Neigung ab → wirksame Stufe je Kombination einmal rechnen, dann nachschlagen
       const REG = new Map(), effs = [], clsA = new Int8Array(W * H), sizeA = [], regA = new Uint8Array(W * H);
       for (let y = 0; y < H; y++) {
         let last = -1, ri = 0;
         for (let x = 0; x < W; x++) {
           const k = y * W + x, s = hang ? hang[k * 2] : px[k * 4];
-          if ((x >> 3) !== last) { last = x >> 3; const c = coordOf(x, y), id = regionOf(c); if (!REG.has(id)) { REG.set(id, REG.size); effs.push({ b: bulletinFor(c), m: new Array(64 * 256) }); } ri = REG.get(id); }
+          if ((x >> 3) !== last) { last = x >> 3; const c = coordOf(x, y), id = regionOf(c) + ':' + nearWind(c); if (!REG.has(id)) { REG.set(id, REG.size); effs.push({ b: bulletinFor(c), c, m: new Array(64 * 256) }); } ri = REG.get(id); }
           regA[k] = ri;
           if (s < 25 || !effs[ri].b) continue;
           const ez = px[k * 4 + 2], dir = hang ? hang[k * 2 + 1] >> 2 : (Math.round(px[k * 4 + 1] / 32) % 8) * 8, mk = dir * 256 + ez;
-          let e = effs[ri].m[mk]; if (e === undefined) { e = effective(effs[ri].b, ez * 20, dir); effs[ri].m[mk] = e; if (e) sizeA[ri] = e.size; }
+          let e = effs[ri].m[mk]; if (e === undefined) { e = effective(effs[ri].b, ez * 20, dir, effs[ri].c); effs[ri].m[mk] = e; if (e) sizeA[ri] = e.size; }
           const cls = shield(clsOf(score(e, s), s, px[k * 4]), prot(half(x, y)), e ? e.lvl : 0); clsA[k] = cls;
           if (cls > 0) put(k * 4, RC[cls], 130 + cls * 25);
         }

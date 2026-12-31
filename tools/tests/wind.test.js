@@ -26,6 +26,11 @@ const B = (asp, v = 'considerable', type = 'persistent_weak_layers') => ({ publi
   T.setWind({ time: [], wind_speed_700hPa: [], wind_direction_700hPa: [], snowfall: [], temperature_2m: [] }); const base = cases.map(sc);
   for (const w of [0, 45, 135, 270]) { set(60, w, 0.5); cases.forEach((c, i) => { const q = sc(c); if (q < base[i] - 1e-9 || q > Math.max(base[i], full(c)) + 1e-9) bad++; }); }
   ok(!bad, cases.length * 4 + ' Fälle: nie harmloser, nie über der Stufe im Bericht');
+  // mehrere Wetterpunkte: jeder Hang nimmt den nächsten
+  const hr = (d, sn) => ({ time, wind_speed_700hPa: f(50), wind_direction_700hPa: f(d), snowfall: f(sn), temperature_2m: f(-8), snow_depth: f(2) }), P1 = [10.213, 47.157], P2 = [10.183, 47.257];
+  T.setWind([{ c: P1, h: hr(270, 0.1) }, { c: P2, h: hr(180, 0.4) }]);
+  ok(T.ASP_DE[T.drift(from, [10.22, 47.15]).from] === 'West' && T.ASP_DE[T.drift(from, [10.18, 47.25]).from] === 'Süd' && T.layer(null, {}, P1).n72 === 7 && T.layer(null, {}, P2).n72 === 29, 'zwei Wetterpunkte: jeder Hang nimmt Wind und Neuschnee vom nächsten');
+  { const n = B(['S']), a = T.effective(n, 2300, O, P1), b = T.effective(n, 2300, O, P2); ok(a.blown && !b.blown, 'derselbe Osthang: bei Westwind verweht, am anderen Punkt nicht'); }
   // Startwert der Gleitschicht und Volumen
   const L = (types, size, s, hs) => { const h = { time, wind_speed_700hPa: f(20), wind_direction_700hPa: f(270), snowfall: f(s), temperature_2m: f(-8) }; if (hs != null) h.snow_depth = f(hs / 100); T.setWind(h); return T.layer(types && { raw: types.map(problemType => ({ problemType, avalancheSize: size })) }, {}); };
   ok(L(['new_snow'], 2, 0.5).cm === 35 && L(['wind_slab'], 3, 0.5).cm === 70, 'Startwert: 36 cm Neuschnee → 35 cm, als Triebschnee das Doppelte');

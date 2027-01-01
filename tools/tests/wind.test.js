@@ -31,6 +31,16 @@ const B = (asp, v = 'considerable', type = 'persistent_weak_layers') => ({ publi
   T.setWind([{ c: P1, h: hr(270, 0.1) }, { c: P2, h: hr(180, 0.4) }]);
   ok(T.ASP_DE[T.drift(from, [10.22, 47.15]).from] === 'West' && T.ASP_DE[T.drift(from, [10.18, 47.25]).from] === 'Süd' && T.layer(null, {}, P1).n72 === 7 && T.layer(null, {}, P2).n72 === 29, 'zwei Wetterpunkte: jeder Hang nimmt Wind und Neuschnee vom nächsten');
   { const n = B(['S']), a = T.effective(n, 2300, O, P1), b = T.effective(n, 2300, O, P2); ok(a.blown && !b.blown, 'derselbe Osthang: bei Westwind verweht, am anderen Punkt nicht'); }
+  // Neuschnee aus dem Berichtstext (echte Sätze vom 27.12.2026 bis 1.1.2027)
+  const S_ = x => { const r = T.snowText({ snowpackStructure: { comment: x } }); return r && [r.cm, r.lo, r.hi].join(); };
+  for (const [x, w] of [['In den letzten Tagen fielen verbreitet 50 bis 90 cm Schnee, lokal auch mehr.', '70,50,90'], ['Bis am Freitagmorgen fallen mit starkem bis stürmischem Südwestwind bis zu 20 cm Schnee.', '20,20,20'],
+    ['Am Silvestertag fielen etwa 10 cm Neuschnee, weitere 5 cm kommen noch hinzu.', '15,15,15'], ['Oberhalb rund 1000 m fielen lokal bis 15 cm Neuschnee, der vom Wind verfrachtet wurde. Es kommen weitere 5 cm hinzu.', '20,20,20'],
+    ['Over the last few days 15 to 25 cm of snow fell.', '20,15,25'], ['Die Schneehöhe beträgt auf 2000 m 120 cm. Schwachschichten liegen 40 cm tief.', null], ['Die Altschneedecke ist störanfällig.', null], ['', null]])
+    ok(S_(x) === w, `Bericht „${x.slice(0, 60)}“ → ${w}`);
+  ok(T.snowText(null) === null && T.snowText({}) === null, 'Bericht ohne Text: kein Wert');
+  { T.setWind(hr(270, 0.1)); const rk = (x, size, pt) => ({ raw: [{ problemType: pt, avalancheSize: size }], b: { snowpackStructure: { comment: x } } }), N9 = 'In den letzten Tagen fielen 50 bis 90 cm Schnee.';
+    const a = T.layer(rk(N9, 3, 'new_snow'), {}), b = T.layer(rk('', 3, 'new_snow'), {}), c = T.layer(rk(N9, 2, 'wind_slab'), {});
+    ok(a.cm === 70 && a.rep && b.cm === 10 && !b.rep && c.cm === 50 && c.cut, 'Zahl im Bericht geht vor Wettermodell, Lawinengröße begrenzt'); }
   // Startwert der Gleitschicht und Volumen
   const L = (types, size, s, hs) => { const h = { time, wind_speed_700hPa: f(20), wind_direction_700hPa: f(270), snowfall: f(s), temperature_2m: f(-8) }; if (hs != null) h.snow_depth = f(hs / 100); T.setWind(h); return T.layer(types && { raw: types.map(problemType => ({ problemType, avalancheSize: size })) }, {}); };
   ok(L(['new_snow'], 2, 0.5).cm === 35 && L(['wind_slab'], 3, 0.5).cm === 70, 'Startwert: 36 cm Neuschnee → 35 cm, als Triebschnee das Doppelte');

@@ -258,15 +258,28 @@ const SkiTerrain = (() => {
   const LONG = 1.26; // Wurzel aus Länge : Breite des Anrisses (80 : 50)
   // Startwert für die Gleitschicht an einer Stelle: geschätzt, nicht gemessen!
   const CAP = [0, 25, 50, 110, 160]; // dicker nur, wenn der Bericht so große Lawinen nennt
+  // Neuschnee aus dem Text des Berichts (Schneedeckenaufbau), z. B. „fielen 50 bis 90 cm Schnee“, „etwa 10 cm Neuschnee, weitere 5 cm kommen noch hinzu“.
+  // Nur Sätze über gefallenen oder erwarteten Schnee, nicht Schneehöhen oder Tiefe von Schichten. null = der Bericht nennt keine Zahl
+  function snowText(b) {
+    const s = (((b || {}).snowpackStructure || {}).comment || '').replace(/<[^>]*>/g, ' '); let max = null, lo = 0, hi = 0, more = 0;
+    for (const z of s.match(/[^.!?\n]+/g) || []) {
+      if (!/neuschnee|new snow|fresh snow|\bfielen|\bfallen|\bfiel\b|gefallen|hinzu|\bfell\b|\bfall\b|fallen|accumulat/i.test(z) || /schneehöhe|snow depth|mächtig|unterhalb der oberfläche|below the surface/i.test(z)) continue;
+      for (const m of z.matchAll(/(weitere[rn]?|another|additional|further)?\s*(?:(\d{1,3})\s*(?:cm)?\s*(?:bis|to|-|–)\s*(?:zu\s*)?)?(\d{1,3})\s*cm/gi)) {
+        const a = m[2] ? +m[2] : +m[3], e = +m[3]; if (a > e || e > 250) continue;
+        if (m[1]) more += (a + e) / 2; else if (max == null || e > max) { max = e; lo = a; hi = e; }
+      }
+    }
+    return max == null && !more ? null : { cm: Math.round((lo + hi) / 2 + more), lo: Math.round(lo + more), hi: Math.round(hi + more) };
+  }
   function layer(rk, t, c) {
-    const wind = windOf(c), w = wind && wind.length ? wind.filter(h => h.t <= Date.now()).pop() : null, n72 = w ? Math.round(w.sn) : null, hs = w && w.hs != null ? Math.round(w.hs) : null;
+    const wind = windOf(c), w = wind && wind.length ? wind.filter(h => h.t <= Date.now()).pop() : null, rep = snowText(rk && rk.b), n72 = rep ? rep.cm : w ? Math.round(w.sn) : null, hs = w && w.hs != null ? Math.round(w.hs) : null;
     const ps = rk ? rk.raw.map(p => p.problemType) : [], big = rk ? Math.max(0, ...rk.raw.map(p => +p.avalancheSize || 0)) : 0, o = [];
     if (n72 != null && ps.includes('new_snow')) o.push([n72, 'new']);
     if (n72 != null && ps.includes('wind_slab')) o.push([n72 * 2, 'wind']); // Faustregel: im Windschatten rund das Doppelte des Neuschnees
     if (ps.includes('persistent_weak_layers')) o.push([Math.max(45, n72 || 0), 'old']); // 45 cm = mittlere Anrissdicke bei Skifahrer-Lawinen
     if (!o.length) o.push(!rk || n72 == null ? [45, 'std'] : n72 >= 10 ? [n72, 'new'] : ps.length ? [45, 'old'] : [20, 'none']);
-    let [cm, why] = o.sort((a, b) => b[0] - a[0])[0]; cm = Math.min(cm, CAP[Math.min(4, big || 2)]); if (hs >= 20) cm = Math.min(cm, hs);
-    return { cm: Math.max(10, Math.min(200, Math.round(cm / 5) * 5)), why, n72, hs, big };
+    let [cm, why] = o.sort((a, b) => b[0] - a[0])[0]; const top = CAP[Math.min(4, big || 2)], cut = !!big && cm > top; cm = Math.min(cm, top); if (hs >= 20) cm = Math.min(cm, hs);
+    return { cm: Math.max(10, Math.min(200, Math.round(cm / 5) * 5)), why, n72, hs, big, rep, cut };
   }
   const FOR = i => sch ? Math.max(0, Math.min(1, (sch[i * 3] - 20) / 40)) : 0; // Bremswirkung: 0 bis 20 % Kronendeckung, voll ab 60 % (wie tools/hang.py)
   const brems = (tan, f, e) => f > 0 ? Math.tan(Math.atan(tan) + f * Math.max(2, 10 - 8 * e / 45.9) * Math.PI / 180) : tan;
@@ -422,6 +435,6 @@ const SkiTerrain = (() => {
   });
   function hideOverlay(map) { if (map.getLayer('terrain-ov')) map.setLayoutProperty('terrain-ov', 'visibility', 'none'); shown = null; full = false; }
 
-  return { fine, load, reload, loadHang, loadWind, setWind, drift, get windAt() { return windAt; }, ready, grid, at, profile, loadAvalanche, dangerAt, risk, worst, simulate, slab, layer, effective, score, clsOf, shield, REACH, isStale, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get opacity() { return opacity; }, get full() { return full; }, get bulletins() { return bulletins; },
+  return { fine, load, reload, loadHang, loadWind, setWind, drift, get windAt() { return windAt; }, ready, grid, at, profile, loadAvalanche, dangerAt, risk, worst, simulate, slab, layer, snowText, effective, score, clsOf, shield, REACH, isStale, bulletinFor, TEND_DE, overlay, hideOverlay, get shown() { return shown; }, get opacity() { return opacity; }, get full() { return full; }, get bulletins() { return bulletins; },
     ASP_DE, LEVEL_DE, LEVEL_COL, PROB_DE, RISK_DE, RISK_COL, REGION_DE, regionOf };
 })();

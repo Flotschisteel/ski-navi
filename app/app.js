@@ -1045,7 +1045,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v108';
+window.SKINAVI_VER = 'v109';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1793,15 +1793,19 @@ async function hangInfo(p) {
   const t = SkiTerrain.at(p.coord); if (!t) return;
   const rk = SkiTerrain.risk(p.coord, t), top = t.steep >= 30 ? t : null;
   const el = document.createElement('div'), L = SkiTerrain.layer(rk, top || t, p.coord);
-  const WHY = { new: `Startwert: Neuschnee der letzten 3 Tage (${L.n72} cm).`, wind: `Startwert: Triebschnee, geschätzt aus ${L.n72} cm Neuschnee und Wind.`, old: 'Startwert: mittlere Dicke bei Skifahrer-Lawinen, der Bericht nennt eine schwache Schicht.', std: 'Startwert: mittlere Dicke bei Skifahrer-Lawinen, aktuelle Daten fehlen.', none: 'Startwert: kaum Neuschnee, kein Lawinenproblem im Bericht genannt.' }[L.why];
+  const own = +localStorage.getItem('skinavi.simCm') || 0, cm0 = own || L.cm, rep = L.rep && (L.rep.lo < L.rep.hi ? `${L.rep.lo} bis ${L.rep.hi}` : L.rep.hi); // eigener Wert bleibt für alle Hänge gespeichert (Flo 1.1.2027)
+  const WHY = { new: rep ? `Laut Lawinenbericht: ${rep} cm Neuschnee.` : `Startwert: Neuschnee der letzten 3 Tage (${L.n72} cm).`, wind: rep ? `Laut Lawinenbericht: Triebschnee bei ${rep} cm Neuschnee, im Windschatten rund doppelt so dick.` : `Startwert: Triebschnee, geschätzt aus ${L.n72} cm Neuschnee und Wind.`, old: 'Startwert: mittlere Dicke bei Skifahrer-Lawinen, der Bericht nennt eine schwache Schicht.', std: 'Startwert: mittlere Dicke bei Skifahrer-Lawinen, aktuelle Daten fehlen.', none: 'Startwert: kaum Neuschnee, kein Lawinenproblem im Bericht genannt.' }[L.why];
   el.innerHTML = `<ul class="info"><li><span class="li">${ico('slope')}</span><span>Genau hier <b>${t.slope}°</b> · Ausrichtung ${SkiTerrain.ASP_DE[t.asp]} · ${nf(t.ele)} m</span></li>${rk ? riskHtml(rk) + snowHtml(rk, t, p.coord) : '<li><span class="li"></span><span class="muted">Lawinenbericht gerade nicht erreichbar</span></li>'}</ul>
-    ${top || (rk && rk.from) ? `<div class="simh">Lawine simulieren</div><div class="nowarn"><b>Kein Verlass! Nur zum Ausprobieren.</b> <span>Entscheide damit nie, ob du in einen Hang fährst. Echte Lawinen laufen oft weiter als hier gezeigt.</span></div><label class="simr"><span>So viel Schnee rutscht ab: <b id="simCm" class="notranslate">${L.cm} cm</b></span><input type="range" id="simIn" min="10" max="200" step="5" value="${L.cm}" aria-label="Dicke der Gleitschicht"></label>
-    <div class="muted small">${WHY} Geschätzt, nicht gemessen.${L.hs != null ? ` <span>Schneehöhe laut Wettermodell: ${L.hs} cm.</span>` : ''}</div><div id="simOut" class="small"></div>` : ''}
+    ${top || (rk && rk.from) ? `<div class="simh">Lawine simulieren</div><div class="nowarn"><b>Kein Verlass! Nur zum Ausprobieren.</b> <span>Entscheide damit nie, ob du in einen Hang fährst. Echte Lawinen laufen oft weiter als hier gezeigt.</span></div><label class="simr"><span>So viel Schnee rutscht ab: <b id="simCm" class="notranslate">${cm0} cm</b></span><input type="range" id="simIn" min="10" max="200" step="5" value="${cm0}" aria-label="Dicke der Gleitschicht"></label>
+    <div class="simx small" id="simOwn"${own ? '' : ' hidden'}><span>Dein Wert, gespeichert.</span> <button class="simb" id="simRep">${rk ? 'Laut Bericht' : 'Startwert'}: ${L.cm} cm</button></div>
+    <div class="muted small">${WHY} Geschätzt, nicht gemessen.${L.cut ? ` <span>Begrenzt, weil der Bericht nur Lawinen bis Größe ${L.big} nennt.</span>` : ''}${L.hs != null ? ` <span>Schneehöhe laut Wettermodell: ${L.hs} cm.</span>` : ''}</div><div id="simOut" class="small"></div>` : ''}
     <div class="disc">⚠️ Nur ein Hinweis, keine Freigabe. Wind und Neuschnee kommen aus einem Wettermodell (Open-Meteo), die Schneedecke aus dem Bericht für die Region. Genau diesen Hang kennt die App nicht.</div>`;
   $('sheetBody').appendChild(el);
   const inp = el.querySelector('#simIn'); if (!inp) return;
-  let wait = 0; inp.oninput = () => { el.querySelector('#simCm').textContent = inp.value + ' cm'; clearTimeout(wait); wait = setTimeout(() => simRun(p, +inp.value, el, L), 120); };
-  simRun(p, L.cm, el, L, true);
+  let wait = 0; const box = el.querySelector('#simOwn'), show = () => { el.querySelector('#simCm').textContent = inp.value + ' cm'; };
+  box.querySelector('#simRep').onclick = () => { try { localStorage.removeItem('skinavi.simCm'); } catch (e) {} box.hidden = true; inp.value = L.cm; show(); simRun(p, L.cm, el, L); };
+  inp.oninput = () => { show(); box.hidden = false; try { localStorage.setItem('skinavi.simCm', inp.value); } catch (e) {} clearTimeout(wait); wait = setTimeout(() => simRun(p, +inp.value, el, L), 120); };
+  simRun(p, cm0, el, L, true);
 }
 let simTimer = 0, simTok = 0;
 // Kartenfarben während der Simulation blasser, damit die Lawine heraussticht

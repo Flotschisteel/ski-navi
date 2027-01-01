@@ -8,9 +8,9 @@ let bad = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if
     const p = await cx.newPage(), errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript(o => { for (const k in o) if (localStorage.getItem(k) === null) localStorage.setItem(k, o[k]); }, ls);
     await p.route(/^https?:\/\/(?!localhost)/, r => r.fulfill({ status: 404, body: '' }));
-    const load = async () => { await p.goto(`http://localhost:${PORT}/index.html${qs}`); await p.waitForTimeout(3000); await p.evaluate(() => { if (!G) map.fire('load'); }); await p.waitForFunction(() => typeof G !== 'undefined' && G, null, { timeout: 60000 }); await p.waitForSelector('#tmChk', { timeout: 40000 }); await p.waitForTimeout(400); };
+    const load = async () => { await p.goto(`http://localhost:${PORT}/index.html${qs}`); await p.waitForTimeout(3000); await p.evaluate(() => { if (!G) map.fire('load'); }); await p.waitForFunction(() => typeof G !== 'undefined' && G, null, { timeout: 60000 }); await p.waitForSelector('#tmOk', { timeout: 40000 }); await p.waitForTimeout(400); };
     // steht das Bestätigungsblatt noch da und ist alles andere gesperrt?
-    const held = () => p.evaluate(() => !!$('tmChk') && !$('sheet').classList.contains('hidden') && $('sheet').getBoundingClientRect().top < innerHeight - 200 && ['q', 'btnSettings', 'areaChip'].every(id => { const r = $(id).getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !(t && $(id).contains(t)); }));
+    const held = () => p.evaluate(() => !!$('tmOk') && !$('sheet').classList.contains('hidden') && $('sheet').getBoundingClientRect().top < innerHeight - 200 && ['q', 'btnSettings', 'areaChip'].every(id => { const r = $(id).getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !(t && $(id).contains(t)); }));
     const tap = async (x, y) => { await p.touchscreen.tap(x, y); await p.waitForTimeout(700); };
     const swipe = async (x, y1, y2) => { const c = await cx.newCDPSession(p), t = (type, y) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] }); await t('touchStart', y1); for (let i = 1; i <= 8; i++) { await t('touchMove', y1 + (y2 - y1) * i / 8); await p.waitForTimeout(16); } await t('touchEnd'); await p.waitForTimeout(700); };
     await load(); await steps({ p, held, tap, swipe, load, ok: (c, t) => ok(c, name + ': ' + t) }); ok(!errs.length, name + ': keine Fehler ' + errs.join('|')); await cx.close();
@@ -34,8 +34,8 @@ let bad = 0; const ok = (c, t) => { console.log((c ? 'OK   ' : 'FAIL ') + t); if
       await p.evaluate(() => SOS.hide()); ok(await held(), 'nach dem Schließen wieder gesperrt');
       await p.evaluate(() => { onGps({ coords: { longitude: 10.2695, latitude: 47.1291, accuracy: 10 }, timestamp: Date.now() }); SOS.show(); }); await p.waitForTimeout(600);
       if (await p.$('#sosRoute')) { await p.evaluate(() => $('sosRoute').click()); await p.waitForTimeout(2000); ok(await p.evaluate(() => !gate.on && state.alts && state.alts.length > 0 && !$('sheet').classList.contains('hidden')), 'Weg zur Station geht ohne Häkchen'); await p.evaluate(() => toBrowse()); await p.waitForTimeout(1200); ok(await held(), 'danach wieder gesperrt'); } else ok(false, 'Knopf Weg zur Station fehlt');
-      await p.evaluate(() => { SOS.show(); $('sosDoc').click(); }); await p.waitForTimeout(1500); ok(await p.evaluate(() => !$('sheet').classList.contains('hidden') && !$('tmChk')), 'Arztliste geht'); await p.evaluate(() => hideSheet()); await p.waitForTimeout(1200); ok(await held(), 'nach der Arztliste wieder gesperrt');
-      await p.check('#tmChk'); await p.tap('#tmGo'); await p.waitForTimeout(500); await p.tap('#btnSettings'); await p.waitForTimeout(400); ok(await p.evaluate(() => termsOk() && !gate.on && !!$('setAbout')), 'nach dem Häkchen ist alles frei');
+      await p.evaluate(() => { SOS.show(); $('sosDoc').click(); }); await p.waitForTimeout(1500); ok(await p.evaluate(() => !$('sheet').classList.contains('hidden') && !$('tmOk')), 'Arztliste geht'); await p.evaluate(() => hideSheet()); await p.waitForTimeout(1200); ok(await held(), 'nach der Arztliste wieder gesperrt');
+      await p.tap('#tmGo'); await p.waitForTimeout(500); await p.tap('#btnSettings'); await p.waitForTimeout(400); ok(await p.evaluate(() => termsOk() && !gate.on && !!$('setAbout')), 'nach dem Häkchen ist alles frei');
     })]);
   await b.close(); console.log(bad ? bad + ' FAIL' : 'alle ok'); process.exit(bad ? 1 : 0);
 })();

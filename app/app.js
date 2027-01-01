@@ -795,10 +795,11 @@ function onOrient(e) {
   meHeading = (meHeading + 360) % 360;
   updateMeHeading();
 }
+const compassAsks = () => !!window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function';
 function startCompass() {
   if (compassOn) return;
   const go = () => { compassOn = true; window.addEventListener('deviceorientationabsolute', onOrient); window.addEventListener('deviceorientation', onOrient); };
-  if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') go(); }).catch(() => {});
+  if (compassAsks()) DeviceOrientationEvent.requestPermission().then(r => { if (r === 'granted') go(); }).catch(() => {});
   else go();
 }
 map.on('rotate', updateMeHeading);
@@ -1044,7 +1045,7 @@ function showSettings() {
 $('btnSettings').onclick = showSettings;
 
 // ---------- Testphase: mitmachen + Feedback ----------
-window.SKINAVI_VER = 'v107';
+window.SKINAVI_VER = 'v108';
 const BETA_KEY = 'skinavi.beta1';
 // Testversion-Hinweis: einmal beim ersten Start (nach der Sprachwahl), danach jederzeit über ❄ oben links bzw. Einstellungen › Über.
 function showBeta(then) {
@@ -1073,12 +1074,9 @@ const gate = {
 gate.set(!termsOk());
 // Das Wichtigste steht sichtbar beim Häkchen, auch die Haftung: versteckte, ungewöhnliche Klauseln gelten nicht (§ 864a ABGB)
 const termsKey = () => `<ul class="tmkey"><li>Karte und Routen können falsch, unvollständig oder veraltet sein.</li><li>Sperren, Schilder und die Pistenrettung vor Ort gehen immer vor.</li><li>Ein Hang ohne Farbe oder mit Verbauungen ist nicht automatisch sicher.</li><li>Bei Verletzungen haften wir nach dem Gesetz, für andere Schäden nur bei Vorsatz oder grober Fahrlässigkeit.</li></ul>`;
-const termsBox = () => `<label class="riskchk" id="tmBox"><input type="checkbox" id="tmChk"><span><span>Ich fahre auf eigenes Risiko und akzeptiere die</span> <a href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen.</a></span></label>`;
-// Häkchen gesetzt? Sonst darauf hinweisen und nichts speichern
-function takeTerms() {
-  if (!$('tmChk').checked) { const b = $('tmBox'); b.classList.remove('miss'); void b.offsetWidth; b.classList.add('miss'); b.scrollIntoView({ block: 'nearest' }); toast('Bitte zuerst das Häkchen setzen'); return false; }
-  localStorage.setItem(TERMS_KEY, TERMS_VER); gate.done(); return true;
-}
+// Ein Tipp statt Häkchen + Knopf (Flo 1.1.: zu viel zu bestätigen): der Text steht direkt über dem Knopf, der „Bestätigen“ heißt
+const termsBox = () => `<div class="tmok" id="tmOk"><span>Mit dem Knopf bestätigst du:</span> <b>Ich fahre auf eigenes Risiko und akzeptiere die</b> <a href="nutzungsbedingungen.html#${I18N.lang}" target="_blank">Nutzungsbedingungen.</a></div>`;
+function takeTerms() { localStorage.setItem(TERMS_KEY, TERMS_VER); gate.done(); }
 // Wer die App schon kennt, bestätigt nur die Bedingungen (Sprache und Mitmachen sind schon beantwortet)
 function showTerms() {
   sheet(`<h2>${localStorage.getItem(TERMS_KEY) ? 'Neue Nutzungsbedingungen' : 'Bitte einmal bestätigen'}</h2>
@@ -1088,7 +1086,7 @@ function showTerms() {
       <button class="btn primary wide" id="tmGo">Bestätigen und weiter</button>
     </div>`);
   $('sheet').classList.add('expanded');
-  $('tmGo').onclick = () => { if (!takeTerms()) return; hideSheet(); startGps(); routeAfterTerms(); };
+  $('tmGo').onclick = () => { takeTerms(); hideSheet(); startGps(); routeAfterTerms(); };
 }
 const askTerms = () => { if (!termsOk()) gate.set(true); if (firstRun()) showWelcome(); else showTerms(); };
 // Wollte jemand schon eine Route, wird sie nach dem Bestätigen gerechnet
@@ -1098,22 +1096,23 @@ function showWelcome() {
     <div class="beta welcome">
       ${langButtons()}
       <div class="betabox"><ul class="tmkey"><li>Testversion: Karte, Routen und Hangfarben können falsch sein.</li><li>Sperren und Schilder vor Ort gehen immer vor.</li><li>Bei Verletzungen haften wir nach dem Gesetz, für andere Schäden nur bei Vorsatz oder grober Fahrlässigkeit.</li></ul></div>
-      ${termsBox()}
       <label class="riskchk"><input type="checkbox" id="wShare"><span><b>Freiwillig:</b> <span>Fahrten anonym senden, damit die Routen besser werden. Jederzeit abschaltbar.</span> <a href="datenschutz.html" target="_blank">Datenschutz</a></span></label>
-      <button class="btn primary wide" id="wGo">Los geht’s</button>
+      ${termsBox()}
+      <button class="btn primary wide" id="wGo">Bestätigen und los</button>
       <div class="sm muted wloc">Danach fragt das Handy nach deinem Standort: bitte „Erlauben“.</div>
     </div>`);
   $('sheet').classList.add('expanded'); // ganz offen: Knöpfe ohne Scrollen sichtbar
   bindLang(() => showWelcome()); // Sprache wechseln: Blatt bleibt offen, gleich übersetzt
   // Fahrten senden ist freiwillig und ein eigenes Häkchen (Flo 29.12.: nur ein Startknopf; kein vorab gesetztes Häkchen, DSGVO/EuGH Planet49)
   $('wGo').onclick = () => {
-    if (!takeTerms()) return;
+    takeTerms();
     const rec = $('wShare').checked;
     localStorage.setItem('skinavi.lang', I18N.lang); localStorage.setItem(BETA_KEY, '1');
     REC.setConsent(rec); if (rec) { REC.set(true); toast('Danke fürs Mitmachen!'); }
     hideSheet(); $('btnLocate').classList.remove('pulse');
     // alles aus diesem einen Tipp heraus anfragen (iOS fragt nur nach einem Tippen)
-    startCompass(); try { Nav.unlock(); } catch (e) {}
+    if (!compassAsks()) startCompass(); // iPhone fragt dafür extra nach → erst beim Tippen auf ◎ (Flo 1.1.: weniger bestätigen)
+    try { Nav.unlock(); } catch (e) {}
     pendingArea = !areaPinned();
     if (navigator.geolocation) { if (pendingArea) searchArea(); wantCenter = true; navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 10000, timeout: 20000 }); startGps(); } else if (pendingArea) { pendingArea = false; chooseArea('Ich habe keinen Standort bekommen.'); }
     routeAfterTerms();
@@ -1352,7 +1351,7 @@ function afterAreaSwitch() {
   if (!c || Date.now() - c.t > 60000) return;
   wantCenter = true; onGps({ coords: { longitude: c.p[0], latitude: c.p[1], accuracy: c.a }, timestamp: c.t });
   toast(`Standort erkannt: ${AREA.name}. Oben kannst du umschalten.`);
-  if (c.welcome) document.addEventListener('click', () => startCompass(), { once: true }); // iPhone: Kompass-Freigabe gilt erst nach einem Tippen auf der neuen Seite
+  if (c.welcome && !compassAsks()) startCompass();
 }
 // Standort liegt im anderen Gebiet: gleich wechseln. Selbst umgeschaltet → bleiben. Schon mitten in einer Route → fragen (nie während der Navigation)
 function offerArea(c) {
@@ -1685,7 +1684,7 @@ async function showAvSheet() {
   });
 }
 // „Gefahr pro Hang“ erst nach eigener Bestätigung (Flo 27.12.): nur beim Antippen, einmal pro Tag, Häkchen nie vorab gesetzt
-const RISK_KEY = 'skinavi.riskOk', riskDay = () => '1:' + new Date().toLocaleDateString('sv-SE'); // 1 = Textfassung; ändert sich der Text, neu bestätigen lassen
+const RISK_KEY = 'skinavi.riskOk', RISK_VER = '1'; // Textfassung; ändert sich der Text, neu bestätigen lassen. Gilt einmal je Gerät (bis v107 täglich als „1:Datum“)
 // Gefahr pro Hang + Simulation seit v96 nur für Flo (27.12.): Freischaltung je Gerät mit dem Admin-Passwort, der Server prüft es, gespeichert wird nur „an“.
 // Das blendet aus, es ist kein Tresor: der Programmcode selbst ist wie bei jeder Web-App öffentlich.
 const ME_KEY = 'skinavi.riskMe', riskOn = () => localStorage.getItem(ME_KEY) === '1';
@@ -1704,7 +1703,7 @@ function showUnlock() {
     else toast(st === 403 ? 'Passwort falsch' : 'Server nicht erreichbar');
   };
 }
-const riskOk = () => localStorage.getItem(RISK_KEY) === riskDay();
+const riskOk = () => (localStorage.getItem(RISK_KEY) || '').split(':')[0] === RISK_VER;
 function confirmRisk() {
   sheet(`<h2>Gefahr pro Hang: bitte bestätigen</h2>
     <div class="nowarn"><b>Kein Verlass! Nur zum Ausprobieren.</b><ul><li>Farben und Simulation sind eine eigene Schätzung von A2B Ski, nicht amtlich, und können falsch sein.</li><li>Auch ein Hang ohne Farbe kann gefährlich sein.</li><li>Es zählen der offizielle Lawinenbericht, Sperren und die Fachleute vor Ort.</li></ul></div>
@@ -1716,7 +1715,7 @@ function confirmRisk() {
   $('riskNo').onclick = () => showAvSheet();
   $('riskGo').onclick = async () => {
     if (!$('riskChk').checked) return;
-    localStorage.setItem(RISK_KEY, riskDay()); USE.x('feat', 'Gefahr bestätigt');
+    localStorage.setItem(RISK_KEY, RISK_VER); USE.x('feat', 'Gefahr bestätigt');
     await showAvSheet(); const b = document.querySelector('.segb[data-m="risk"]'); if (b && !b.disabled) b.click();
   };
 }
@@ -2632,7 +2631,7 @@ map.on('contextmenu', e => { if (state.mode !== 'dir') showPlace(droppedPin(e.ln
 
 // ---------- Blatt unten ----------
 // keep: gleiche Ansicht nur aktualisiert (z. B. Gehwege nachgeladen) → Größe und Scroll-Position bleiben, wie Flo sie gezogen hat
-function sheet(html, keep) { if (gate.on && !html.includes('id="tmChk"')) return; syncMode(); const b = $('sheetBody'), y = b.scrollTop; b.innerHTML = html; $('sheet').classList.remove('hidden'); if (keep) b.scrollTop = y; else { $('sheet').classList.remove('mini'); b.scrollTop = 0; } adjustFabs(); }
+function sheet(html, keep) { if (gate.on && !html.includes('id="tmOk"')) return; syncMode(); const b = $('sheetBody'), y = b.scrollTop; b.innerHTML = html; $('sheet').classList.remove('hidden'); if (keep) b.scrollTop = y; else { $('sheet').classList.remove('mini'); b.scrollTop = 0; } adjustFabs(); }
 function hideSheet() { if (gate.on) return; syncMode(); $('sheet').classList.add('hidden'); adjustFabs(); if (gate.lifted) setTimeout(() => gate.back(), 600); }
 function adjustFabs() { const s = $('sheet'); $('fabs').style.bottom = (s.classList.contains('hidden') ? 46 : s.offsetHeight + 12) + 'px'; }
 new ResizeObserver(adjustFabs).observe($('sheet'));
